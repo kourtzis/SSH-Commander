@@ -697,6 +697,87 @@ export interface OperationsHealth {
   counts: OperationsHealthCounts;
 }
 
+export type ShiftEntryCode =
+  (typeof ShiftEntryCode)[keyof typeof ShiftEntryCode];
+
+export const ShiftEntryCode = {
+  paused: "paused",
+  interrupted: "interrupted",
+  busy: "busy",
+  global: "global",
+  upgrade: "upgrade",
+  backup: "backup",
+  group: "group",
+  unknown: "unknown",
+  "run-paused": "run-paused",
+  continue: "continue",
+  delay: "delay",
+  previous: "previous",
+  preparing: "preparing",
+  window: "window",
+  stopping: "stopping",
+  "verify-device": "verify-device",
+  scheduled: "scheduled",
+  checking: "checking",
+  held: "held",
+  verify: "verify",
+  missed: "missed",
+  skipped: "skipped",
+  deferred: "deferred",
+  review: "review",
+  approved: "approved",
+  rejected: "rejected",
+  withdrawn: "withdrawn",
+  expired: "expired",
+  queued: "queued",
+  running: "running",
+  completed: "completed",
+  partial: "partial",
+  failed: "failed",
+  cancelled: "cancelled",
+  unavailable: "unavailable",
+  no_destination: "no_destination",
+  legacy_failed: "legacy_failed",
+  legacy_partial: "legacy_partial",
+  legacy_no_destination: "legacy_no_destination",
+} as const;
+
+export interface ShiftEntry {
+  code: ShiftEntryCode;
+  /** @minimum 1 */
+  count: number;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  id?: number;
+  at?: string;
+  paused?: boolean;
+}
+
+export interface ShiftSection {
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  total: number | null;
+  incomplete: boolean;
+  /** @maxItems 20 */
+  entries: ShiftEntry[];
+}
+
+export interface ShiftHandover {
+  generatedAt: string;
+  from: string;
+  to: string;
+  /** @maxLength 80 */
+  zone: string;
+  queue: ShiftSection;
+  changes: ShiftSection;
+  schedules: ShiftSection;
+  deliveries: ShiftSection;
+}
+
 export interface QueueReason {
   key: string;
   label: string;
@@ -2821,6 +2902,22 @@ export type ManageOperations200 = {
   revision?: string;
 };
 
+export type GetShiftHandoverParams = {
+  /**
+   * @pattern ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$
+   */
+  from: string;
+  /**
+   * @pattern ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$
+   */
+  to: string;
+  /**
+   * @minLength 1
+   * @maxLength 80
+   */
+  zone: string;
+};
+
 export type GetMyNextActionsParams = {
   /**
    * @minimum 1
@@ -2925,6 +3022,10 @@ export type ListSnippetsParams = {
 };
 
 export type GetScheduleHistoryParams = {
+  /**
+   * @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$
+   */
+  planned?: string;
   /**
    * @minimum 1
    * @maximum 2147483647
@@ -3092,6 +3193,11 @@ export type ListAlertEventsParams = {
    */
   offset?: number;
   status?: ListAlertEventsStatus;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  event?: number;
   channelType?: ListAlertEventsChannelType;
 };
 

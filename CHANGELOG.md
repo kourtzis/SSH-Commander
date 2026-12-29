@@ -14,6 +14,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.6.0] - 2026-12-29
 
+### Redacted shift handover
+
+- Administrators can preview up to 48 hours in a selected time zone under **Operations → Shift handover**. Current blockers and open changes are separate from scheduled occurrences and delivery failures during the shift.
+- Follow internal references to the matching records. Incomplete or unavailable evidence and truncated sections are labeled. Print or download the timestamped text separately, without device addresses, credentials, commands, messages or notes.
+
 ### Runbook version comparison
 
 - **Runbooks & changes → Library → Compare versions** shows added, removed and modified input bindings, template references, ordered steps, rollout settings, checks and failure rules. Clear **Changes only** to inspect the other saved fields.

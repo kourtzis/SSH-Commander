@@ -3,7 +3,7 @@ import { useState, useMemo } from "react";
 import { useListSchedules, useListJobs, getListJobsQueryKey, getListSchedulesQueryKey } from "@workspace/api-client-react";
 import { useSchedulesMutations } from "@/hooks/use-mutations";
 import { useConfirm } from "@/components/confirm-dialog";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,7 @@ import { Plus, Clock, Calendar, Repeat, Trash2, CalendarClock, CalendarDays, Pen
 import { useToast } from "@/hooks/use-toast";
 import { FilterSortBar, ActiveSort, applySort } from "@/components/filter-sort-bar";
 import ScheduleCalendarView from "./calendar";
-import ScheduleHistoryButton from "./history";
+import ScheduleHistoryButton, { LinkedOccurrence } from "./history";
 
 // Persist the selected view across navigations within the session so the
 // user lands on whichever view they were last using when they come back.
@@ -72,6 +72,12 @@ function typeIcon(type: string) {
 }
 
 export default function SchedulerList() {
+  const params = new URLSearchParams(useSearch());
+  if (params.has("history")) return <LinkedOccurrence params={params} />;
+  return <ScheduleBrowser />;
+}
+
+function ScheduleBrowser() {
   const [view, setView] = useState<SchedulerView>(readInitialView);
   const { data: schedules = [], isLoading } = useListSchedules({
     query: { queryKey: getListSchedulesQueryKey(), enabled: view === "list" },

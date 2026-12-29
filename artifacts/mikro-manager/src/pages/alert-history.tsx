@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import {
   useListAlertEvents,
@@ -136,11 +136,14 @@ function HistoryEntry({ item, admin }: { item: AlertEvent; admin: boolean }) {
 export default function AlertHistoryTab() {
   const { user } = useAuth();
   const admin = user?.role === "admin";
+  const linked = new URLSearchParams(useSearch()).get("event");
+  const event = linked && /^[1-9]\d{0,9}$/.test(linked) && +linked <= 2147483647 ? +linked : undefined;
   const [status, setStatus] = useState<AlertEventStatus | "">("");
   const [channel, setChannel] = useState<ChannelDeliveryType | "">("");
   const [page, setPage] = useState(1);
   const limit = 25;
   const params = {
+    event,
     limit,
     offset: (page - 1) * limit,
     ...(admin && status && { status }),
@@ -149,13 +152,14 @@ export default function AlertHistoryTab() {
   const query = useListAlertEvents(params, {
     query: {
       queryKey: [...getListAlertEventsQueryKey(params), user?.id, user?.role, user?.accessRevision],
-      enabled: !!user,
+      enabled: !!user && (linked === null || (admin && !!event)),
       retry: false,
       staleTime: 0,
       gcTime: 0,
     },
   });
   const data = query.isError ? undefined : query.data;
+  if (linked !== null && (!admin || !event)) return <p role="alert">Delivery record unavailable.</p>;
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / limit));
   const selectStyle = "mt-1 block h-10 w-full rounded-lg border bg-background px-3 text-sm text-foreground";
   return (
@@ -176,7 +180,9 @@ export default function AlertHistoryTab() {
         <p className="text-sm text-muted-foreground">
           Sent means the provider accepted the notification. It does not confirm that anyone read it.
         </p>
-        {admin && (
+        {event ? (
+          <p className="mt-3 text-sm">Event #{event} · <Link className="underline" href="/alerts?tab=history">Show all events</Link></p>
+        ) : admin && (
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <label className="w-full text-xs font-medium sm:w-auto">
               Delivery result

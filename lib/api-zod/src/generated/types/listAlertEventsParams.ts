@@ -20,5 +20,10 @@ export type ListAlertEventsParams = {
    */
   offset?: number;
   status?: ListAlertEventsStatus;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  event?: number;
   channelType?: ListAlertEventsChannelType;
 };

@@ -1040,6 +1040,299 @@ export const ManageOperationsResponse = zod.object({
 });
 
 /**
+ * Local wall minutes in an IANA zone, inclusive start and exclusive end. Up to 48 elapsed hours, ending no later than now. Ambiguous or skipped minutes require UTC.
+ * @summary Administrator-only read-only shift handover
+ */
+export const getShiftHandoverQueryFromRegExp = new RegExp(
+  "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$",
+);
+export const getShiftHandoverQueryToRegExp = new RegExp(
+  "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$",
+);
+export const getShiftHandoverQueryZoneMax = 80;
+
+export const GetShiftHandoverQueryParams = zod.object({
+  from: zod.coerce.string().regex(getShiftHandoverQueryFromRegExp),
+  to: zod.coerce.string().regex(getShiftHandoverQueryToRegExp),
+  zone: zod.coerce.string().min(1).max(getShiftHandoverQueryZoneMax),
+});
+
+export const getShiftHandoverResponseZoneMax = 80;
+
+export const getShiftHandoverResponseQueueTotalMin = 0;
+
+export const getShiftHandoverResponseQueueEntriesItemIdMax = 2147483647;
+
+export const getShiftHandoverResponseQueueEntriesMax = 20;
+
+export const getShiftHandoverResponseChangesTotalMin = 0;
+
+export const getShiftHandoverResponseChangesEntriesItemIdMax = 2147483647;
+
+export const getShiftHandoverResponseChangesEntriesMax = 20;
+
+export const getShiftHandoverResponseSchedulesTotalMin = 0;
+
+export const getShiftHandoverResponseSchedulesEntriesItemIdMax = 2147483647;
+
+export const getShiftHandoverResponseSchedulesEntriesMax = 20;
+
+export const getShiftHandoverResponseDeliveriesTotalMin = 0;
+
+export const getShiftHandoverResponseDeliveriesEntriesItemIdMax = 2147483647;
+
+export const getShiftHandoverResponseDeliveriesEntriesMax = 20;
+
+export const GetShiftHandoverResponse = zod.object({
+  generatedAt: zod.date(),
+  from: zod.date(),
+  to: zod.date(),
+  zone: zod.string().max(getShiftHandoverResponseZoneMax),
+  queue: zod.object({
+    total: zod.number().min(getShiftHandoverResponseQueueTotalMin).nullable(),
+    incomplete: zod.boolean(),
+    entries: zod
+      .array(
+        zod.object({
+          code: zod.enum([
+            "paused",
+            "interrupted",
+            "busy",
+            "global",
+            "upgrade",
+            "backup",
+            "group",
+            "unknown",
+            "run-paused",
+            "continue",
+            "delay",
+            "previous",
+            "preparing",
+            "window",
+            "stopping",
+            "verify-device",
+            "scheduled",
+            "checking",
+            "held",
+            "verify",
+            "missed",
+            "skipped",
+            "deferred",
+            "review",
+            "approved",
+            "rejected",
+            "withdrawn",
+            "expired",
+            "queued",
+            "running",
+            "completed",
+            "partial",
+            "failed",
+            "cancelled",
+            "unavailable",
+            "no_destination",
+            "legacy_failed",
+            "legacy_partial",
+            "legacy_no_destination",
+          ]),
+          count: zod.number().min(1),
+          id: zod
+            .number()
+            .min(1)
+            .max(getShiftHandoverResponseQueueEntriesItemIdMax)
+            .optional(),
+          at: zod.date().optional(),
+          paused: zod.boolean().optional(),
+        }),
+      )
+      .max(getShiftHandoverResponseQueueEntriesMax),
+  }),
+  changes: zod.object({
+    total: zod.number().min(getShiftHandoverResponseChangesTotalMin).nullable(),
+    incomplete: zod.boolean(),
+    entries: zod
+      .array(
+        zod.object({
+          code: zod.enum([
+            "paused",
+            "interrupted",
+            "busy",
+            "global",
+            "upgrade",
+            "backup",
+            "group",
+            "unknown",
+            "run-paused",
+            "continue",
+            "delay",
+            "previous",
+            "preparing",
+            "window",
+            "stopping",
+            "verify-device",
+            "scheduled",
+            "checking",
+            "held",
+            "verify",
+            "missed",
+            "skipped",
+            "deferred",
+            "review",
+            "approved",
+            "rejected",
+            "withdrawn",
+            "expired",
+            "queued",
+            "running",
+            "completed",
+            "partial",
+            "failed",
+            "cancelled",
+            "unavailable",
+            "no_destination",
+            "legacy_failed",
+            "legacy_partial",
+            "legacy_no_destination",
+          ]),
+          count: zod.number().min(1),
+          id: zod
+            .number()
+            .min(1)
+            .max(getShiftHandoverResponseChangesEntriesItemIdMax)
+            .optional(),
+          at: zod.date().optional(),
+          paused: zod.boolean().optional(),
+        }),
+      )
+      .max(getShiftHandoverResponseChangesEntriesMax),
+  }),
+  schedules: zod.object({
+    total: zod
+      .number()
+      .min(getShiftHandoverResponseSchedulesTotalMin)
+      .nullable(),
+    incomplete: zod.boolean(),
+    entries: zod
+      .array(
+        zod.object({
+          code: zod.enum([
+            "paused",
+            "interrupted",
+            "busy",
+            "global",
+            "upgrade",
+            "backup",
+            "group",
+            "unknown",
+            "run-paused",
+            "continue",
+            "delay",
+            "previous",
+            "preparing",
+            "window",
+            "stopping",
+            "verify-device",
+            "scheduled",
+            "checking",
+            "held",
+            "verify",
+            "missed",
+            "skipped",
+            "deferred",
+            "review",
+            "approved",
+            "rejected",
+            "withdrawn",
+            "expired",
+            "queued",
+            "running",
+            "completed",
+            "partial",
+            "failed",
+            "cancelled",
+            "unavailable",
+            "no_destination",
+            "legacy_failed",
+            "legacy_partial",
+            "legacy_no_destination",
+          ]),
+          count: zod.number().min(1),
+          id: zod
+            .number()
+            .min(1)
+            .max(getShiftHandoverResponseSchedulesEntriesItemIdMax)
+            .optional(),
+          at: zod.date().optional(),
+          paused: zod.boolean().optional(),
+        }),
+      )
+      .max(getShiftHandoverResponseSchedulesEntriesMax),
+  }),
+  deliveries: zod.object({
+    total: zod
+      .number()
+      .min(getShiftHandoverResponseDeliveriesTotalMin)
+      .nullable(),
+    incomplete: zod.boolean(),
+    entries: zod
+      .array(
+        zod.object({
+          code: zod.enum([
+            "paused",
+            "interrupted",
+            "busy",
+            "global",
+            "upgrade",
+            "backup",
+            "group",
+            "unknown",
+            "run-paused",
+            "continue",
+            "delay",
+            "previous",
+            "preparing",
+            "window",
+            "stopping",
+            "verify-device",
+            "scheduled",
+            "checking",
+            "held",
+            "verify",
+            "missed",
+            "skipped",
+            "deferred",
+            "review",
+            "approved",
+            "rejected",
+            "withdrawn",
+            "expired",
+            "queued",
+            "running",
+            "completed",
+            "partial",
+            "failed",
+            "cancelled",
+            "unavailable",
+            "no_destination",
+            "legacy_failed",
+            "legacy_partial",
+            "legacy_no_destination",
+          ]),
+          count: zod.number().min(1),
+          id: zod
+            .number()
+            .min(1)
+            .max(getShiftHandoverResponseDeliveriesEntriesItemIdMax)
+            .optional(),
+          at: zod.date().optional(),
+          paused: zod.boolean().optional(),
+        }),
+      )
+      .max(getShiftHandoverResponseDeliveriesEntriesMax),
+  }),
+});
+
+/**
  * @summary Sanitized operational totals only
  */
 export const GetSupportBundleResponse = zod.object({
@@ -3899,6 +4192,9 @@ export const GetScheduleHistoryParams = zod.object({
   id: zod.coerce.number().min(1).max(getScheduleHistoryPathIdMax),
 });
 
+export const getScheduleHistoryQueryPlannedRegExp = new RegExp(
+  "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+);
 export const getScheduleHistoryQueryPageMax = 2147483647;
 
 export const getScheduleHistoryQueryZoneMax = 100;
@@ -3911,6 +4207,10 @@ export const getScheduleHistoryQueryToRegExp = new RegExp(
 );
 
 export const GetScheduleHistoryQueryParams = zod.object({
+  planned: zod.coerce
+    .string()
+    .regex(getScheduleHistoryQueryPlannedRegExp)
+    .optional(),
   page: zod.coerce
     .number()
     .min(1)
@@ -5213,6 +5513,8 @@ export const listAlertEventsQueryLimitMax = 100;
 export const listAlertEventsQueryOffsetMin = 0;
 export const listAlertEventsQueryOffsetMax = 2147483647;
 
+export const listAlertEventsQueryEventMax = 2147483647;
+
 export const ListAlertEventsQueryParams = zod.object({
   limit: zod.coerce
     .number()
@@ -5234,6 +5536,11 @@ export const ListAlertEventsQueryParams = zod.object({
       "legacy",
       "inbox_only",
     ])
+    .optional(),
+  event: zod.coerce
+    .number()
+    .min(1)
+    .max(listAlertEventsQueryEventMax)
     .optional(),
   channelType: zod.enum(["telegram", "email", "webhook", "unknown"]).optional(),
 });

@@ -9,6 +9,10 @@ import type { OccurrenceStatus } from "./occurrenceStatus";
 
 export type GetScheduleHistoryParams = {
   /**
+   * @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$
+   */
+  planned?: string;
+  /**
    * @minimum 1
    * @maximum 2147483647
    */

@@ -93,6 +93,33 @@ function Occurrence({ item }: { item: ScheduleOccurrence }) {
   );
 }
 
+// Open the exact planned instant, even if new occurrences pushed it off
+// the first page. Rely on the history endpoint for current access checks.
+export function LinkedOccurrence({ params }: { params: URLSearchParams }) {
+  const { user } = useAuth();
+  const raw = params.get("history") ?? "";
+  const id = Number(raw), planned = params.get("planned") ?? "";
+  const valid = /^[1-9]\d{0,9}$/.test(raw) && id <= 2147483647 && planned.length === 24 &&
+    Number.isFinite(Date.parse(planned)) && new Date(planned).toISOString() === planned;
+  const filters = { planned };
+  const query = useGetScheduleHistory(id, filters, {
+    query: {
+      queryKey: [...getGetScheduleHistoryQueryKey(id, filters), user?.id, user?.role, user?.accessRevision],
+      enabled: valid && !!user, retry: false, gcTime: 0, staleTime: 0,
+    },
+  });
+  const row = valid && user && !query.isError ? query.data?.items.find(r => r.plannedAt === planned) : undefined;
+  return (
+    <section className="mx-auto max-w-3xl space-y-4 rounded-xl border bg-card p-4">
+      <Link href="/scheduler" className={linkStyle}>Back to Scheduler</Link>
+      <h1 className="text-xl font-bold">Schedule history{valid && ` · #${id}`}</h1>
+      {row ? <><p className="text-sm text-muted-foreground">Times in {zone}</p><ol><Occurrence item={row} /></ol></>
+        : query.isFetching ? <p role="status">Loading occurrence…</p>
+        : <p role="alert">Occurrence unavailable. Check your access or the retained history.</p>}
+    </section>
+  );
+}
+
 function HistoryPanel({ id }: { id: number }) {
   const { user } = useAuth();
   const [from, setFrom] = useState("");

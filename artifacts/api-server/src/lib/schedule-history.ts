@@ -28,7 +28,7 @@ type Evidence = Pick<ScheduleOccurrence, "plannedAt" | "observedAt" | "jobId" | 
 
 // Never render a saved error, policy message, review comment or task output.
 // A "running" parent can still be waiting for its very first device task.
-function outcome(row: Evidence, started: boolean): [OccurrenceStatus, string] {
+export function outcome(row: Evidence, started: boolean): [OccurrenceStatus, string] {
   switch (row.decision) {
     case "missed":
       return [
@@ -165,6 +165,7 @@ export async function scheduleHistory(
         .orderBy(desc(history.plannedAt))
         .limit(historyCapacity);
       const dated = rows.filter((row) => {
+        if (params.planned && row.plannedAt.toISOString() !== params.planned) return false;
         const date = day.format(row.plannedAt);
         return (!params.from || date >= params.from) && (!params.to || date <= params.to);
       });

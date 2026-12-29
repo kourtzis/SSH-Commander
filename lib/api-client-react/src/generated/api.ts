@@ -94,6 +94,7 @@ import type {
   GetRoutersUptime200,
   GetScheduleCalendarParams,
   GetScheduleHistoryParams,
+  GetShiftHandoverParams,
   GoldenConfig,
   GoldenConfigInput,
   GoldenConfigUpdate,
@@ -151,6 +152,7 @@ import type {
   ScheduleHistory,
   SearchJobOutputsParams,
   SetupVisibility,
+  ShiftHandover,
   SidebarPins,
   SmartFilter,
   SmartGroupDraft,
@@ -1279,6 +1281,104 @@ export const useManageOperations = <
 > => {
   return useMutation(getManageOperationsMutationOptions(options));
 };
+
+/**
+ * Local wall minutes in an IANA zone, inclusive start and exclusive end. Up to 48 elapsed hours, ending no later than now. Ambiguous or skipped minutes require UTC.
+ * @summary Administrator-only read-only shift handover
+ */
+export const getGetShiftHandoverUrl = (params: GetShiftHandoverParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/operations/handover?${stringifiedParams}`
+    : `/api/operations/handover`;
+};
+
+export const getShiftHandover = async (
+  params: GetShiftHandoverParams,
+  options?: RequestInit,
+): Promise<ShiftHandover> => {
+  return customFetch<ShiftHandover>(getGetShiftHandoverUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetShiftHandoverQueryKey = (
+  params?: GetShiftHandoverParams,
+) => {
+  return [`/api/operations/handover`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetShiftHandoverQueryOptions = <
+  TData = Awaited<ReturnType<typeof getShiftHandover>>,
+  TError = ErrorType<void>,
+>(
+  params: GetShiftHandoverParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getShiftHandover>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetShiftHandoverQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getShiftHandover>>
+  > = ({ signal }) => getShiftHandover(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getShiftHandover>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetShiftHandoverQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getShiftHandover>>
+>;
+export type GetShiftHandoverQueryError = ErrorType<void>;
+
+/**
+ * @summary Administrator-only read-only shift handover
+ */
+
+export function useGetShiftHandover<
+  TData = Awaited<ReturnType<typeof getShiftHandover>>,
+  TError = ErrorType<void>,
+>(
+  params: GetShiftHandoverParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getShiftHandover>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetShiftHandoverQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Sanitized operational totals only

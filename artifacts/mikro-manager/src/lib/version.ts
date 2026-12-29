@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Redacted shift handover",
+        items: [
+          "Administrators can preview up to 48 hours in Operations → Shift handover. Check current blockers and open changes separately from schedule outcomes and delivery failures during the shift.",
+          "Open authorized records in a new tab. Print or download a timestamped text summary with incomplete-data warnings and no device addresses, credentials, commands, messages or notes.",
+        ],
+      },
+      {
         title: "Runbook version comparison",
         items: [
           "Use Compare versions in the runbook Library to see changes in inputs, template references, ordered steps, rollout settings, checks and failure rules. Clear Changes only to see all comparable fields.",

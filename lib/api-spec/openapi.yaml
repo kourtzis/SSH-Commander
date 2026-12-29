@@ -117,6 +117,26 @@ paths:
                   archive: { type: integer }
                   purge: { type: integer }
                   revision: { type: string }
+  /operations/handover:
+    get:
+      operationId: getShiftHandover
+      summary: Administrator-only read-only shift handover
+      description: Local wall minutes in an IANA zone, inclusive start and exclusive end. Up to 48 elapsed hours, ending no later than now. Ambiguous or skipped minutes require UTC.
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, pattern: '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$' } }
+        - { name: to, in: query, required: true, schema: { type: string, pattern: '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$' } }
+        - { name: zone, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 80 } }
+      responses:
+        '200':
+          description: Point-in-time snapshot with capped sections, null totals for unavailable data
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShiftHandover' }
+        '400': { description: Invalid time range or zone }
+        '401': { description: Sign in required }
+        '403': { description: Administrator browser session required }
+        '429': { description: Request limit reached }
+        '503': { description: Snapshot unavailable }
   /operations/support:
     get:
       operationId: getSupportBundle
@@ -1530,6 +1550,7 @@ paths:
       summary: Recorded occurrences for the owner or an administrator, newest planned time first
       description: Inclusive planned dates in the display zone (UTC by default). No backfill or replay. Observed time is the scheduler check, not a device start.
       parameters:
+        - { in: query, name: planned, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$' } }
         - { in: path, name: id, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
         - { in: query, name: zone, schema: { type: string, minLength: 1, maxLength: 100 } }
@@ -2455,6 +2476,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 2147483647 } }
         - { name: status, in: query, schema: { type: string, enum: [sent, partial, failed, suppressed, no_destination, legacy, inbox_only] } }
+        - { name: event, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
         - { name: channelType, in: query, schema: { type: string, enum: [telegram, email, webhook, unknown] } }
       responses:
         "200":
@@ -2955,6 +2977,39 @@ components:
         purgeDays: { type: integer }
         purge: { type: boolean }
         automatic: { type: boolean }
+    ShiftHandover:
+      type: object
+      required: [generatedAt, from, to, zone, queue, changes, schedules, deliveries]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        zone: { type: string, maxLength: 80 }
+        queue: { $ref: '#/components/schemas/ShiftSection' }
+        changes: { $ref: '#/components/schemas/ShiftSection' }
+        schedules: { $ref: '#/components/schemas/ShiftSection' }
+        deliveries: { $ref: '#/components/schemas/ShiftSection' }
+    ShiftSection:
+      type: object
+      required: [total, incomplete, entries]
+      properties:
+        total: { type: [integer, 'null'], minimum: 0 }
+        incomplete: { type: boolean }
+        entries:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/ShiftEntry' }
+    ShiftEntry:
+      type: object
+      required: [code, count]
+      properties:
+        code:
+          type: string
+          enum: [paused, interrupted, busy, global, upgrade, backup, group, unknown, run-paused, continue, delay, previous, preparing, window, stopping, verify-device, scheduled, checking, held, verify, missed, skipped, deferred, review, approved, rejected, withdrawn, expired, queued, running, completed, partial, failed, cancelled, unavailable, no_destination, legacy_failed, legacy_partial, legacy_no_destination]
+        count: { type: integer, minimum: 1 }
+        id: { type: integer, minimum: 1, maximum: 2147483647 }
+        at: { type: string, format: date-time }
+        paused: { type: boolean }
     QueueReason:
       type: object
       required: [key, label, count, oldestSeconds]

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "wouter";
-import { Download, RefreshCw, ShieldAlert } from "lucide-react";
+import { Link, useSearch } from "wouter";
+import { ClipboardList, Download, RefreshCw, ShieldAlert } from "lucide-react";
 import {
   useInspectOperations,
   getInspectOperationsQueryKey,
@@ -14,19 +14,25 @@ import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { QueueBottlenecks } from "@/components/queue-bottlenecks";
+import { Handover } from "./handover";
 const panel = "rounded-xl border bg-card p-4 space-y-4 min-w-0";
 const muted = "text-sm text-muted-foreground";
 export default function Operations() {
   const { user } = useAuth();
-  return user?.role === "admin" ? (
-    <Console key={user.id} viewer={user.id} />
-  ) : (
-    <p>Administrator access required.</p>
-  );
+  const search = useSearch();
+  const params = new URLSearchParams(search);
+  if (user?.role !== "admin") return <p>Administrator access required.</p>;
+  const scope = `${user.id}:${user.accessRevision}`;
+  // A queue failure must not block access to the other handover sections.
+  if (params.get("view") === "handover") return <Handover key={scope} viewer={user.id} />;
+  const reason = params.get("reason") ?? "";
+  return <Console key={`${scope}:${search}`} viewer={user.id}
+    initialReason={/^(?:[a-z-]{1,20}|(?:busy|group):[1-9]\d{0,9})$/.test(reason) ? reason : undefined}
+    interrupted={params.get("state") === "interrupted"} />;
 }
-function Console({ viewer }: { viewer: number }) {
-  const [state, filter] = useState("all"),
-    [reason, setReason] = useState<string>(),
+function Console({ viewer, initialReason, interrupted }: { viewer: number; initialReason?: string; interrupted: boolean }) {
+  const [state, filter] = useState(interrupted && !initialReason ? "interrupted" : "all"),
+    [reason, setReason] = useState(initialReason),
     [page, go] = useState(1),
     [view, setView] = useState("Queue"),
     [status, report] = useState(""),
@@ -88,6 +94,9 @@ function Console({ viewer }: { viewer: number }) {
       report("Support download failed. Try again.");
     }
   }
+  const reportLink = <Button asChild variant="outline">
+    <Link href="/admin/operations?view=handover"><ClipboardList aria-hidden className="size-4" />Shift handover</Link>
+  </Button>;
   if (!data)
     return (
       <div role="status">
@@ -95,6 +104,7 @@ function Console({ viewer }: { viewer: number }) {
           ? "Cannot load operations. Check the database and your administrator session."
           : "Loading operations…"}{" "}
         {query.isError && <Button onClick={() => query.refetch()}>Retry</Button>}
+        {query.isError && !denied && reportLink}
       </div>
     );
   const info = data.status;
@@ -107,10 +117,13 @@ function Console({ viewer }: { viewer: number }) {
             Fleet work and server health · updated {new Date(info.generatedAt).toLocaleTimeString()}
           </p>
         </div>
-        <Button variant="outline" onClick={download}>
-          <Download className="size-4" />
-          Download support summary
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {reportLink}
+          <Button variant="outline" onClick={download}>
+            <Download className="size-4" />
+            Download support summary
+          </Button>
+        </div>
       </header>
       {query.isError && <p role="alert">Refresh failed. Showing the last known state.</p>}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

@@ -17,6 +17,8 @@ import { getSetting } from "../lib/app-settings.js";
 import { PolicyError } from "../lib/rollout-policy.js";
 import { limitsKey, defaults, waiting, wake, mutex, log } from "../lib/operations/queue.js";
 import { observe, reasonFilter } from "../lib/operations/observation.js";
+import { handover } from "../lib/operations/handover.js";
+import { shiftWindow } from "../lib/operations/shift-window.js";
 import { health } from "../lib/operations/worker.js";
 import { schedulerHealth } from "../lib/scheduler.js";
 import { getPolicy, policy, restore, retention } from "../lib/operations/retention.js";
@@ -91,6 +93,23 @@ async function diagnostics(counts: Record<string, number>) {
 }
 router.get("/operations/support", async (_req, res) => {
   res.attachment("ssh-commander-support.json").json(await diagnostics(await queueCounts(db)));
+});
+router.get("/operations/handover", rateLimit({
+  limit: 12, windowMs: 60000,
+  keyGenerator: async req => String((await requireAdminAuth(req)).id),
+  message: {error:"Wait a minute before generating another report."},
+}), async (req, res) => {
+  const range = shiftWindow(req.query);
+  if (!range) {
+    res.status(400).json({error:"Select a past shift up to 48 hours. Use UTC for skipped or repeated local times."});
+    return;
+  }
+  try {
+    res.json(await handover(range));
+  } catch {
+    log.warn({section:"handover"}, "Handover snapshot unavailable");
+    res.status(503).json({error:"Could not read the handover. Try again."});
+  }
 });
 router.get("/operations", async (req, res) => {
   const input = z

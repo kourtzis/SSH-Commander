@@ -25,3 +25,9 @@ respond happened to be correct.
 **How to apply:** prefer a single shared helper (e.g. `apiUrl(path)`), and when editing fetch
 calls in mikro-manager, check which `baseUrl` variant is actually in scope before adding/removing
 the leading slash. Grep `${baseUrl}api/` vs `${baseUrl}/api/` to spot mismatches.
+
+## New tabs
+
+**Why:** The installed Wouter `Link` intercepts unmodified clicks even with `target="_blank"`. A link can have the expected href and target in the DOM yet discard the current page and its in-memory work.
+
+**How to apply:** When another tab must open, use a native anchor with the app base prefix and `rel="noopener noreferrer"`. Keep normal same-tab navigation on Wouter.

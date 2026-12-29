@@ -332,12 +332,12 @@ router.get("/alert-events", historyLimit, async (req, res) => {
   if (!parsed || !parsed.success) {
     res.status(400).json({error:"Invalid delivery history filters."}); return;
   }
-  const {limit=50,offset=0,status,channelType}=parsed.data;
-  if (!admin && (status || channelType)) {
+  const {limit=50,offset=0,status,channelType,event}=parsed.data;
+  if (!admin && (status || channelType || event)) {
     res.status(403).json({error:"Delivery filters require administrator access."}); return;
   }
   const events = alertEventsTable;
-  const where = and(visibleAlert(user), status && eq(deliveryStatus,status),
+  const where = and(visibleAlert(user), event ? eq(events.id,event) : undefined, status && eq(deliveryStatus,status),
     channelType && sql`${events.outcomes} @> ${JSON.stringify([{type:channelType}])}::jsonb`);
   try {
     const page = await db.transaction(async tx=>{
