@@ -8,6 +8,11 @@ import {
 import { cn } from "@/lib/utils";
 
 type Destination = { name: string; href: string; icon: LucideIcon };
+const pinned = [
+  { name: "Dashboard", href: "/", icon: LayoutDashboard },
+  { name: "Alerts", href: "/alerts", icon: Bell },
+];
+const security = { name: "Account & Security", href: "/security", icon: ShieldCheck };
 const sections = [
   { name: "Fleet", items: [
     { name: "Devices", href: "/routers", icon: Server },
@@ -30,6 +35,14 @@ const sections = [
     { name: "Audit Log", href: "/audit", icon: ScrollText },
   ] },
 ];
+
+function visibleSections(admin: boolean) {
+  return sections.filter(section => admin || !section.adminOnly);
+}
+
+export function sidebarDestinations(admin: boolean): Destination[] {
+  return [...pinned, ...visibleSections(admin).flatMap(section => section.items), security];
+}
 
 export function WaitingBadge({ count }: { count: number }) {
   if (!count) return null;
@@ -108,11 +121,10 @@ export function SidebarNav({ admin, count }: { admin: boolean; count: number }) 
   return (
     <nav aria-label="Main" className="flex min-h-64 flex-1 flex-col px-3">
       <div className="border-b border-sidebar-border pb-2">
-        <SidebarLink name="Dashboard" href="/" icon={LayoutDashboard} />
-        <SidebarLink name="Alerts" href="/alerts" icon={Bell} />
+        {pinned.map(item => <SidebarLink key={item.href} {...item} />)}
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain py-2">
-        {sections.filter(section => admin || !section.adminOnly).map(section => (
+        {visibleSections(admin).map(section => (
           <NavSection key={section.name} section={section} count={section.name === "Automation" ? count : 0} />
         ))}
       </div>
@@ -121,5 +133,5 @@ export function SidebarNav({ admin, count }: { admin: boolean; count: number }) 
 }
 
 export function SecurityLink() {
-  return <SidebarLink name="Account & Security" href="/security" icon={ShieldCheck} />;
+  return <SidebarLink {...security} />;
 }
