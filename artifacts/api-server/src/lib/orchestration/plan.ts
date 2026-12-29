@@ -1,3 +1,4 @@
+import { z } from "zod/v4";
 import { isIP as requireAddress } from "node:net";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -18,10 +19,11 @@ import type {
   Proposal,
   SaveRunbookInput,
   ProposedDevice,
+  WindowOverlap,
 } from "@workspace/api-zod";
 import { access, actor, positive, denied } from "../governance/access.js";
 import { results } from "../governance/compliance.js";
-import { batchSizes, compile, windowOpen, PolicyError } from "../rollout-policy.js";
+import { batchSizes, compile, windowOpen, planningEnd, PolicyError } from "../rollout-policy.js";
 import { fingerprint, type Tx } from "../operations/queue.js";
 import { resolveRouterIds } from "../resolve-routers.js";
 import { health, signal } from "./inventory.js";
@@ -216,11 +218,9 @@ export async function render(owner: number, x: ChangePreviewInput) {
           throw new PolicyError("Use an IP address for DNS.", 400);
         if (prefix.endsWith("enabled=") && !["yes", "no", "true", "false"].includes(value))
           throw new PolicyError("Use a boolean for NTP.", 400);
-        if ((prefix === "hostname " || prefix.endsWith(" name=")) && !/^[\w.-]{1,63}$/.test(value))
+        if (prefix.endsWith(" name=") && !/^[\w.-]{1,63}$/.test(value))
           throw new PolicyError("Provide a simple host name.", 400);
-        if (
-          prefix === "hostname " ? !/cisco/i.test(r.vendor ?? "") : !/mikrotik|routeros/i.test(r.vendor ?? "")
-        )
+        if (!/mikrotik|routeros/i.test(r.vendor ?? ""))
           throw new PolicyError("Device vendor missing or incompatible with template.", 400);
       }
     } catch (err) {
@@ -338,4 +338,77 @@ export async function assertCurrent(tx: Tx | typeof db, changeId: number, jobId:
         throw invalid();
     }
   return original;
+}
+
+export function requestedStart(input?: string) {
+  if (input === undefined) return new Date();
+  if (
+    !z.iso.datetime({ offset: true }).safeParse(input).success ||
+    !Number.isFinite(Date.parse(input)) ||
+    Date.parse(input) <= Date.now()
+  )
+    throw new PolicyError("Choose a future start with a valid time zone offset.", 400);
+  return new Date(input);
+}
+// This is an advisory projection. Keep it out of Stored, the approval digest,
+// and worker state. Never count, hash or send another operator's records.
+export async function forecast(owner: number, plan: Proposal, start: Date, scheduled: boolean) {
+  const a = await access(await actor(owner));
+  const ids = plan.devices.map((r) => r.id);
+  if (a.grants || !a.permits("run", ids)) throw denied();
+  const end = planningEnd(start, plan.settings.window);
+  const overlaps: WindowOverlap[] = [];
+  if (+end === +start) return { windowOpen: false, overlaps };
+  // Only the selected projection is fetched, including on a busy calendar.
+  // Existing requests keep their reviewed device snapshots; new proposals
+  // get freshly resolved direct targets and nested Smart Groups from render.
+  const { rows } = await db.execute<{
+    id: number;
+    title: string;
+    due: string;
+    paused: boolean;
+    window: Proposal["settings"]["window"];
+    shared: number[];
+  }>(sql`
+ select c.id,c.due,c.paused,c.plan->'definition'->>'title' as title,
+ c.plan->'preview'->'settings'->'window' as "window",m.shared
+ from fleet_changes c cross join lateral (
+   select array_agg((dev->>'id')::int order by (dev->>'id')::int) as shared
+   from jsonb_array_elements(c.plan->'preview'->'devices') dev
+   where ${inArray(sql`(dev->>'id')::int`, ids)}
+ ) m where c.state='scheduled' and m.shared is not null
+ and ${a.user.role === "admin" ? sql`true` : eq(sql`c.owner`, owner)}
+ and c.due >= ${new Date(+start - 26 * 3600000).toISOString()}::timestamptz
+ and c.due < ${end.toISOString()}::timestamptz
+ order by c.due desc,c.id desc limit 101`);
+  const more = rows.length > 100;
+  for (const row of rows.slice(0, 100)) {
+    const from = new Date(row.due),
+      until = planningEnd(from, row.window);
+    if (+until <= +start || +until <= +from) continue;
+    overlaps.push({
+      id: row.id,
+      title: row.title,
+      due: from.toISOString(),
+      end: until.toISOString(),
+      deviceIds: row.shared,
+      paused: row.paused,
+      estimated: !row.window,
+    });
+  }
+  overlaps.reverse();
+  return {
+    windowOpen: true,
+    overlaps,
+    overlapMore: more,
+    plannedEnd: end.toISOString(),
+    overlapToken: hash([owner, scheduled ? start.toISOString() : "now", plan.fingerprint, overlaps, more]),
+  };
+}
+export async function previewChange(owner: number, x: ChangePreviewInput) {
+  const start = requestedStart(x.due);
+  const {
+    data: { preview },
+  } = await render(owner, x);
+  return { ...preview, ...(await forecast(owner, preview, start, x.due !== undefined)) };
 }

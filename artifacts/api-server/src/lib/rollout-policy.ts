@@ -14,19 +14,40 @@ export class PolicyError extends Error {
 // the weekday on which it opens; its end minute is exclusive.
 export function windowOpen(w?: MaintenanceWindow, at = new Date()) {
   if (!w) return true;
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: w.zone,
+  const parts = wallClock(w.zone).formatToParts(at);
+  return inWindow(w, parts);
+}
+// Reuse the IANA formatter when checking consecutive instants around a clock change.
+function wallClock(zone: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(at);
+  });
+}
+function inWindow(w: MaintenanceWindow, parts: Intl.DateTimeFormatPart[]) {
   const part = (key: string) => parts.find((p) => p.type === key)!.value;
   const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(part("weekday"));
   const time = part("hour") + ":" + part("minute");
   return w.start < w.end
     ? w.days.includes(day) && time >= w.start && time < w.end
     : (w.days.includes(day) && time >= w.start) || (w.days.includes((day + 6) % 7) && time < w.end);
+}
+// The schedule has a start but no duration. Use the remaining *continuous*
+// opening, not tomorrow's UTC offset. An unrestricted run gets one hour as
+// a planning estimate, never a reservation. Intervals are [start, end).
+export function planningEnd(start: Date, w?: MaintenanceWindow) {
+  if (!w) return new Date(+start + 3600000);
+  const clock = wallClock(w.zone);
+  if (!inWindow(w, clock.formatToParts(start))) return start;
+  let time = Math.floor(+start / 60000) * 60000;
+  for (let i = 0; i < 26 * 60; i++) {
+    time += 60000;
+    if (!inWindow(w, clock.formatToParts(time))) break;
+  }
+  return new Date(time);
 }
 export function validateDefinition(d: JobBlueprint) {
   const s = d.settings,

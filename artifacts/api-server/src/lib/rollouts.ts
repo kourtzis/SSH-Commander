@@ -2,7 +2,7 @@
 // against the same parent row and never interrupt another run.
 import { wake } from "./operations/queue.js";
 import { and, eq } from "drizzle-orm";
-import { db, batchJobsTable as jobs, jobTasksTable as tasks, type User } from "@workspace/db";
+import { db, batchJobsTable as jobs, type User } from "@workspace/db";
 import type { RolloutStatus, RolloutControl } from "@workspace/api-zod";
 import { interactiveSessions } from "./interactive-session.js";
 import { stuckPrompts } from "./stuck-prompts.js";
@@ -35,11 +35,11 @@ export async function command(id: number, actor: User, input: RolloutControl) {
   if (state.cancelled) await abortWaiting(id);
   wake();
 }
-async function abortWaiting(id: number) {
-  const active = await db
-    .select({ id: tasks.id })
-    .from(tasks)
-    .where(and(eq(tasks.jobId, id), eq(tasks.status, "waiting_input")));
-  for (const t of active) stuckPrompts.abort(t.id, "Rollout cancelled");
+export async function abortWaiting(id: number) {
+  // The registry already owns the prompt while onPark is still persisting
+  // waiting_input. Don't wait for that DB update before closing the stream.
+  for (const t of stuckPrompts.list()) {
+    if (t.jobId === id) stuckPrompts.abort(t.taskId, "Rollout cancelled");
+  }
   if (interactiveSessions.hasJob(id)) await interactiveSessions.cleanupJob(id);
 }

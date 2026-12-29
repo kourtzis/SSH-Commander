@@ -8,4 +8,8 @@
 
 export type ListRunbooksParams = {
   page?: number;
+  /**
+   * @minimum 1
+   */
+  focus?: number;
 };

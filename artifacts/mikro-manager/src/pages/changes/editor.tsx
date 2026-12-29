@@ -95,11 +95,11 @@ export function Editor({
         <summary className="cursor-pointer text-sm font-medium">Supported settings and example</summary>
         <p className={muted}>
           One directive per line. For example, define a text input called node and bind it to the device name.
-          Use Cisco hostname only on Cisco devices.
+          Configuration runbooks support MikroTik RouterOS only.
         </p>
         <pre className="overflow-x-auto p-3 text-sm bg-muted rounded-lg">
           {
-            "/system identity set name={{node}}\n/system clock set time-zone-name=Europe/Athens\n/system ntp client set enabled=yes\n/ip dns set servers={{address}}\nhostname {{node}}"
+            "/system identity set name={{node}}\n/system clock set time-zone-name=Europe/Athens\n/system ntp client set enabled=yes\n/ip dns set servers={{address}}"
           }
         </pre>
       </details>

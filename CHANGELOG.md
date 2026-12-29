@@ -12,6 +12,18 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.1.0] - 2026-12-29
+
+### Maintenance window overlap warnings
+
+- Preview a proposed start against scheduled runbooks you can see. Check shared devices and local times, then open a matching record or its calendar day in a new tab. Templates without a window use a one-hour estimate.
+- Selecting a different start requires a new preview. Submission rechecks the calendar, Smart Group membership and permissions. A warning does not reserve a device or prevent an acknowledged request.
+- Administrators can pause and cancel another operator’s running change. Cancelling closes waiting prompts and releases their queue slots. Resume and Continue remain requester actions.
+- Configuration runbooks now accept only supported MikroTik RouterOS settings. Removed the Cisco hostname step because it could not run in the available device mode. Standalone jobs and inventory are unchanged.
+- No database changes from 3.0.0. Drain active runs before upgrading. Review any earlier Cisco hostname runbooks and withdraw pending requests; these templates cannot run as configuration changes. Refresh open tabs before scheduling.
+
+---
+
 ## [3.0.0] - 2026-12-29
 
 ### Runbooks and fleet changes

@@ -249,3 +249,4 @@ export * from "./upgradeTask";
 export * from "./upgradeTaskStatus";
 export * from "./user";
 export * from "./userRole";
+export * from "./windowOverlap";

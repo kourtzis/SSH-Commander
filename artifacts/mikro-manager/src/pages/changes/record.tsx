@@ -72,7 +72,7 @@ export function RecordView({ id }: { id: number }) {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["fleet-change", user?.id, id],
+    queryKey: ["fleet-change", user?.id, user?.role, user?.accessRevision, id],
     queryFn: () => readFleetChange(id),
     refetchInterval: 5000,
   });
@@ -198,20 +198,19 @@ export function RecordView({ id }: { id: number }) {
           <p className={muted}>Approval expires {new Date(r.expires).toLocaleString()}</p>
         )}
         <div className="flex flex-wrap gap-2">
-          {mine && !end && (
+          {(mine || (user?.role === "admin" && c.state !== "review")) && !end && (
             <>
-              {c.state === "held" ? (
+              {mine && c.state === "held" && (
                 <Button disabled={busy} onClick={() => act("retry")}>
                   Retry checks
                 </Button>
-              ) : (
-                c.state !== "review" && (
-                  <Button disabled={busy} onClick={() => act(c.paused ? "resume" : "pause")}>
-                    {c.paused ? "Resume" : "Pause"}
-                  </Button>
-                )
               )}
-              {r.phase === "awaiting continue" && !c.paused && (
+              {c.state !== "held" && c.state !== "review" && (!c.paused || mine) && (
+                <Button disabled={busy} onClick={() => act(c.paused ? "resume" : "pause")}>
+                  {c.paused ? "Resume" : "Pause"}
+                </Button>
+              )}
+              {mine && r.phase === "awaiting continue" && !c.paused && (
                 <Button disabled={busy} onClick={() => act("continue")}>
                   Continue next batch
                 </Button>

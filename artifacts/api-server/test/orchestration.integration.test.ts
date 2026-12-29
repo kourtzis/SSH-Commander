@@ -1,3 +1,4 @@
+import { checkCalendar } from "./calendar-cases.js";
 import { expect, it, vi } from "vitest";
 import express from "express";
 import type { AddressInfo } from "node:net";
@@ -188,6 +189,18 @@ it.skipIf(!process.env.CHANGE_TEST_DB)(
         return (await api("/submit", { ...x, fingerprint: p.fingerprint, requestKey: crypto.randomUUID() }))
           .id;
       };
+      await checkCalendar(
+        api,
+        (id) => {
+          who = id;
+        },
+        owner.id,
+        reviewer.id,
+        definition,
+        draft,
+        dry,
+      );
+      expect(ssh).not.toHaveBeenCalled();
       const id = await start();
       expect((await at(id)).state).toBe("held");
       expect(ssh).not.toHaveBeenCalled();
@@ -224,7 +237,10 @@ it.skipIf(!process.env.CHANGE_TEST_DB)(
         .from(q)
         .where(and(eq(q.kind, "job"), eq(q.runKey, String(c.jobId))));
       expect(rows).toHaveLength(2);
+      who = reviewer.id;
       await api(path, { action: "pause", batch: 0 });
+      await api(path, { action: "resume", batch: 0 }, 403);
+      who = owner.id;
       await setSetting("work_limits", { global: 3, groups: [], paused: false });
       await pump();
       expect(sent).toHaveLength(0);
@@ -383,6 +399,59 @@ it.skipIf(!process.env.CHANGE_TEST_DB)(
       await api(`/changes/${expiring.id}`, { action: "continue", batch: 1 });
       await until(expiring.id, "failed");
       expect(sent).toHaveLength(5);
+      // Simulate a device that stops for input during a managed rollout. The
+      // controller must unblock the real worker, not just update the banner.
+      const waiting = await until(await start(), "review");
+      const { stuckPrompts } = await import("../src/lib/stuck-prompts.js");
+      let parked = 0;
+      const aborted = vi.fn();
+      ssh.mockImplementationOnce(async (_ip, _port, _user, _pass, _command, options) => {
+        const task = options.taskContext;
+        const result = new Promise((resolve) => {
+          stuckPrompts.park({
+            ...task,
+            promptText: "Waiting",
+            outputPreview: "",
+            onAutoAbort: vi.fn(),
+            resumeIdle: vi.fn(),
+            abortFn: (reason: string) => {
+              aborted(reason);
+              resolve({
+                success: false,
+                errorMessage: reason,
+                output: "",
+                connectionLog: "",
+                attemptCount: 1,
+              });
+            },
+          });
+        });
+        await options.onPark({ taskId: task.taskId, promptText: "Waiting" });
+        parked = task.taskId;
+        return result;
+      });
+      await decide(reviewer, waiting.reviewId!, "approve", "Checked");
+      await decide(owner, waiting.reviewId!, "release", "");
+      await wait(async () => {
+        await advance(waiting.id);
+        await pump();
+        expect(stuckPrompts.has(parked)).toBe(true);
+      });
+      who = reviewer.id;
+      try {
+        await api(`/changes/${waiting.id}`, { action: "cancel", batch: 1 });
+        expect(aborted).toHaveBeenCalledWith("Rollout cancelled");
+        expect(stuckPrompts.has(parked)).toBe(false);
+        await until(waiting.id, "cancelled");
+        const live = await db
+          .select()
+          .from(q)
+          .where(and(eq(q.runKey, String(waiting.jobId)), eq(q.state, "active")));
+        expect(live).toHaveLength(0);
+      } finally {
+        stuckPrompts.forget(parked);
+        who = owner.id;
+      }
       const drift = await until(await start(), "review");
       await decide(reviewer, drift.reviewId!, "approve", "Checked");
       await db.update(jobTemplatesTable).set({ revision: 2 }).where(eq(jobTemplatesTable.id, template.id));

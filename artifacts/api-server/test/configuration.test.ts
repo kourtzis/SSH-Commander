@@ -30,6 +30,6 @@ describe("RouterOS configuration projections", () => {
     expect(
       settingsMatch("/system identity set name=office", '/system identity set name="office" comment=other'),
     ).toBe(true);
-    expect(settingsMatch("hostname office", "hostname office")).toBe(true);
+    expect(() => settingsMatch("hostname office", "hostname office")).toThrow(/supported setting/);
   });
 });

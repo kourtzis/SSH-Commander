@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.0.0";
+export const APP_VERSION = "3.1.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,21 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.1.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Maintenance window overlap warnings",
+        items: [
+          "Preview a proposed start against scheduled runbooks you can see. Check shared devices and local times, then open a matching record or its calendar day in a new tab. Templates without a window use a one-hour estimate.",
+          "Selecting a different start requires a new preview. Submission rechecks the calendar, Smart Group membership and permissions. A warning does not reserve a device or prevent an acknowledged request.",
+          "Administrators can pause and cancel another operator’s running change. Cancelling closes waiting prompts and releases their queue slots. Resume and Continue remain requester actions.",
+          "Configuration runbooks now accept only supported MikroTik RouterOS settings. Removed the Cisco hostname step because it could not run in the available device mode. Standalone jobs and inventory are unchanged.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.0.0",
     date: "2026-12-29",

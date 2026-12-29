@@ -3,9 +3,19 @@ import { Link } from "wouter";
 import type { ChangeSummary } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { panel, muted, Status } from "./shared";
-export function ChangeList({ rows, calendar }: { rows: ChangeSummary[]; calendar: boolean }) {
-  const [month, set] = useState(new Date()),
-    [day, pick] = useState(0);
+export function ChangeList({
+  rows,
+  calendar,
+  focus,
+}: {
+  rows: ChangeSummary[];
+  calendar: boolean;
+  focus?: number;
+}) {
+  const selected = rows.find((c) => c.id === focus);
+  const initial = selected ? new Date(selected.due) : new Date();
+  const [month, set] = useState(initial),
+    [day, pick] = useState(selected ? initial.getDate() : 0);
   const start = new Date(month.getFullYear(), month.getMonth(), 1);
   const days = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
   const byDay = (d: number) =>
@@ -66,7 +76,10 @@ export function ChangeList({ rows, calendar }: { rows: ChangeSummary[]; calendar
         <Link
           key={c.id}
           href={`/changes/${c.id}`}
-          className="flex flex-wrap gap-2 justify-between items-center border-t pt-3 hover:text-primary"
+          className={
+            "flex flex-wrap gap-2 justify-between items-center border-t pt-3 hover:text-primary " +
+            (c.id === focus ? "border-l-2 border-primary bg-primary/5 p-3" : "")
+          }
         >
           <div>
             <p className="font-semibold">

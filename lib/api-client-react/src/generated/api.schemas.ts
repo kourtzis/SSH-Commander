@@ -214,6 +214,16 @@ export interface ProposedDevice {
   batch: number;
 }
 
+export interface WindowOverlap {
+  id: number;
+  title: string;
+  due: string;
+  end: string;
+  deviceIds: number[];
+  paused: boolean;
+  estimated: boolean;
+}
+
 export interface Proposal {
   devices: ProposedDevice[];
   steps: string[];
@@ -225,6 +235,10 @@ export interface Proposal {
   templateName: string;
   revision: number;
   bookId: number;
+  overlaps?: WindowOverlap[];
+  overlapToken?: string;
+  overlapMore?: boolean;
+  plannedEnd?: string;
 }
 
 export type ChangePreviewInputValues = { [key: string]: string };
@@ -233,6 +247,7 @@ export interface ChangePreviewInput {
   bookId: number;
   sourceId?: number;
   values: ChangePreviewInputValues;
+  due?: string;
 }
 
 export type SubmitRunbookInputValues = { [key: string]: string };
@@ -244,6 +259,7 @@ export interface SubmitRunbookInput {
   fingerprint: string;
   due?: string;
   requestKey: string;
+  overlapToken?: string;
 }
 
 export interface SaveRunbookInput {
@@ -2007,6 +2023,10 @@ export interface OutputSearchPage {
 
 export type ListRunbooksParams = {
   page?: number;
+  /**
+   * @minimum 1
+   */
+  focus?: number;
 };
 
 export type ExportFleetChange200 = { [key: string]: unknown };

@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.0.0** · [Release notes](CHANGELOG.md)
+**Version 3.1.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -10,12 +10,16 @@ While built with Mikrotik RouterOS devices in mind, it works with any SSH-enable
 
 ## Key Features
 
+### Maintenance window overlap warnings
+
+In **Automation → Runbooks & changes**, select a local start before previewing. Review the shared devices and use **View on calendar** to inspect a scheduled request without leaving the draft. The check covers your visible scheduled runbooks, not recurring Batch Jobs. It is advisory; device reservations still come from the queue. See [how intervals are compared](docs/runbooks.md#check-for-scheduling-conflicts).
+
 ### Runbooks and fleet changes
 
 - **Automation → Runbooks & changes**: select a saved Job Template, bind inventory inputs, choose the pre-check failure path and preview per-device differences. A second person must approve; the requester releases. Track starts in Calendar and outcomes in History.
 - **Fleet → Topology**: document sites and links, filter affected devices, and open a device from the keyboard-accessible map or list.
 - **Change records**: inspect batches, compare snapshots, add notes, export a redacted report and plan separately approved recovery.
-- See the [runbook guide](docs/runbooks.md) for supported MikroTik and Cisco settings, role boundaries, validation, an example and upgrade checks. No active discovery, automatic rollback or unrestricted runbook scripts.
+- See the [runbook guide](docs/runbooks.md) for supported MikroTik RouterOS settings, role boundaries, validation, an example and upgrade checks. No active discovery, automatic rollback or unrestricted runbook scripts.
 
 ### Restart-safe fleet operations
 
@@ -612,6 +616,8 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
+**3.1.0:** No database changes from 3.0.0. Drain active runs before upgrading. Review any earlier Cisco hostname runbooks and withdraw pending requests; these templates cannot run as configuration changes. Refresh open tabs before scheduling.
+
 **3.0.0:** Back up PostgreSQL and the original `.env` separately. Drain active work first. Additive migrations preserve existing jobs, schedules and backups. Local installs must push the database schema before restarting; Docker runs migrations on startup. Check the [runbook guide](docs/runbooks.md) before enabling or recovering changes.
 
 **2.5.0:** Back up PostgreSQL and your matching `.env` separately. Finish older active runs before upgrading; only new queue-backed work can resume safely. Docker adds the queue and archive tables on startup; for local builds run `pnpm --filter @workspace/db run push` before restarting. Do not run a mixed fleet of old and new workers. Legacy orphan cleanup now requires explicit opt-in. Existing source builds keep LAN access and HTTP cookies; set `APP_BIND=127.0.0.1` for local-only access or `SOURCE_COOKIE_SECURE=true` behind HTTPS. Production Compose still uses `COOKIE_SECURE`.
@@ -704,6 +710,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+For `POST /api/orchestration/preview`, omit `due` for now or send an ISO timestamp with an offset. The response includes visible `overlaps`, `plannedEnd`, `overlapMore` and `overlapToken` for a valid start. Return the same due time, fingerprint and overlap token on `/api/orchestration/submit`. If the server responds with 409 for a changed calendar, preview again. `GET /api/orchestration?focus=<change ID>` brings a permitted record to the first calendar page.
 
 The session-only `/api/orchestration` routes cover runbook versions, previews, submissions, change records and reports, and scoped topology. Approvals use the existing governance API. See `lib/api-spec/openapi.yaml` for request and response schemas.
 

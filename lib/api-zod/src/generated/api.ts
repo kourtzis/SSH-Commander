@@ -9,6 +9,7 @@ import * as zod from "zod";
 
 export const ListRunbooksQueryParams = zod.object({
   page: zod.coerce.number().optional(),
+  focus: zod.coerce.number().min(1).optional(),
 });
 
 export const listRunbooksResponseBooksItemConfigurationNameMax = 120;
@@ -430,6 +431,7 @@ export const PreviewRunbookBody = zod.object({
   bookId: zod.number(),
   sourceId: zod.number().optional(),
   values: zod.record(zod.string(), zod.string()),
+  due: zod.string().optional(),
 });
 
 export const previewRunbookResponseSettingsCanaryMax = 100;
@@ -517,6 +519,22 @@ export const PreviewRunbookResponse = zod.object({
   templateName: zod.string(),
   revision: zod.number(),
   bookId: zod.number(),
+  overlaps: zod
+    .array(
+      zod.object({
+        id: zod.number(),
+        title: zod.string(),
+        due: zod.string(),
+        end: zod.string(),
+        deviceIds: zod.array(zod.number()),
+        paused: zod.boolean(),
+        estimated: zod.boolean(),
+      }),
+    )
+    .optional(),
+  overlapToken: zod.string().optional(),
+  overlapMore: zod.boolean().optional(),
+  plannedEnd: zod.string().optional(),
 });
 
 export const SubmitRunbookBody = zod.object({
@@ -526,6 +544,7 @@ export const SubmitRunbookBody = zod.object({
   fingerprint: zod.string(),
   due: zod.string().optional(),
   requestKey: zod.string(),
+  overlapToken: zod.string().optional(),
 });
 
 export const SubmitRunbookResponse = zod.object({
@@ -647,6 +666,22 @@ export const ReadFleetChangeResponse = zod.object({
     templateName: zod.string(),
     revision: zod.number(),
     bookId: zod.number(),
+    overlaps: zod
+      .array(
+        zod.object({
+          id: zod.number(),
+          title: zod.string(),
+          due: zod.string(),
+          end: zod.string(),
+          deviceIds: zod.array(zod.number()),
+          paused: zod.boolean(),
+          estimated: zod.boolean(),
+        }),
+      )
+      .optional(),
+    overlapToken: zod.string().optional(),
+    overlapMore: zod.boolean().optional(),
+    plannedEnd: zod.string().optional(),
   }),
   history: zod.array(
     zod.object({

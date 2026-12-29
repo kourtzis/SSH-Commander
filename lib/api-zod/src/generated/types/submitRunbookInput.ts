@@ -14,4 +14,5 @@ export interface SubmitRunbookInput {
   fingerprint: string;
   due?: string;
   requestKey: string;
+  overlapToken?: string;
 }

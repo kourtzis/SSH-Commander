@@ -7,6 +7,7 @@
  */
 import type { ProposedDevice } from "./proposedDevice";
 import type { RolloutSettings } from "./rolloutSettings";
+import type { WindowOverlap } from "./windowOverlap";
 
 export interface Proposal {
   devices: ProposedDevice[];
@@ -19,4 +20,8 @@ export interface Proposal {
   templateName: string;
   revision: number;
   bookId: number;
+  overlaps?: WindowOverlap[];
+  overlapToken?: string;
+  overlapMore?: boolean;
+  plannedEnd?: string;
 }

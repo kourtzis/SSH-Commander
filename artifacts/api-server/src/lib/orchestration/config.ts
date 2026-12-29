@@ -6,7 +6,7 @@ import type { BookDraft, JobBlueprint } from "@workspace/api-zod";
 export const sensitive =
   /pass(word|phrase)?|private|key|secret|credential|auth|token|community|bearer|pre.shared|:\/\/|[\u0000-\u0009\u000b-\u001f]/i;
 const syntax =
-  /^(\/system identity set name=|\/system clock set time-zone-name=|\/system ntp client set enabled=|\/ip dns set servers=|hostname )([a-zA-Z0-9.:_/-]{1,100}|\{\{[a-zA-Z][a-zA-Z0-9_]{0,39}\}\})$/;
+  /^(\/system identity set name=|\/system clock set time-zone-name=|\/system ntp client set enabled=|\/ip dns set servers=)([a-zA-Z0-9.:_/-]{1,100}|\{\{[a-zA-Z][a-zA-Z0-9_]{0,39}\}\})$/;
 export function directives(code: string) {
   const keys = new Set<string>();
   return code
@@ -95,10 +95,6 @@ export function baseline(code: string, content: string | null) {
   for (const line of (content ?? "").replace(/\\[ \t]*\r?\n[ \t]*/g, "").split("\n")) {
     const tokens = words(line.trim());
     if (!tokens.length || tokens[0].startsWith("#")) continue;
-    if (tokens[0] === "hostname" && tokens.length === 2) {
-      observe("hostname ", tokens[1]);
-      continue;
-    }
     let command = 0;
     if (tokens[0].startsWith("/")) {
       command = tokens.indexOf("set");

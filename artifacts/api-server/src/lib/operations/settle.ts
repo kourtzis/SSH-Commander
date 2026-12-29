@@ -162,7 +162,13 @@ export async function settle(id: number, result: Result, note: string, captureId
     ).rows;
     // Persist the barrier before any concurrent backup can requeue. Interrupted
     // takes precedence over failure even when a later device finishes normally.
-    if (rollout && (interrupted || result === "failed" || count.bad >= rollout.settings.stopAt)) {
+    // Aborting a parked prompt reports a failed transport. Keep the task's
+    // outcome, but don't turn an operator cancellation into a threshold stop.
+    // An interrupted device or an earlier stop still takes precedence.
+    if (
+      rollout &&
+      (interrupted || (!cancelled && (result === "failed" || count.bad >= rollout.settings.stopAt)))
+    ) {
       if (interrupted) rollout.interrupted = true;
       if (!rollout.stopReason || interrupted) {
         rollout.stopReason = interrupted

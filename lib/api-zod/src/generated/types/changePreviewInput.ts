@@ -11,4 +11,5 @@ export interface ChangePreviewInput {
   bookId: number;
   sourceId?: number;
   values: ChangePreviewInputValues;
+  due?: string;
 }

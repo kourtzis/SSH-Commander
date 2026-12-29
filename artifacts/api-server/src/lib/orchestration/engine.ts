@@ -17,12 +17,15 @@ import type {
   JobBlueprint,
 } from "@workspace/api-zod";
 import { actor, rules, denied, type Actor } from "../governance/access.js";
+import { abortWaiting } from "../rollouts.js";
 import { queueReview, decide } from "../governance/reviews.js";
 import { wake, log, type Tx, type Work } from "../operations/queue.js";
 import { control, PolicyError, windowOpen } from "../rollout-policy.js";
 import { settingsMatch, sensitive } from "./config.js";
 import {
   captureKey,
+  forecast,
+  requestedStart,
   done,
   invalid,
   recheck,
@@ -271,13 +274,21 @@ export async function advanceDue() {
   if (rows.length) wake();
 }
 export async function submit(u: Actor, x: SubmitRunbookInput) {
-  const due = x.due ? new Date(x.due) : new Date();
-  if (!Number.isFinite(+due) || (x.due && +due <= Date.now()) || !/^[\w-]{12,80}$/.test(x.requestKey))
+  const due = requestedStart(x.due);
+  if (!/^[\w-]{12,80}$/.test(x.requestKey))
     throw new PolicyError("Use a valid future date and a unique request key.", 400);
   const { data } = await render(u.id, x);
   if (data.preview.missing.length || x.fingerprint !== data.preview.fingerprint) throw invalid();
   if (!windowOpen(data.preview.settings.window, due))
     throw new PolicyError("Start inside the maintenance window.");
+  const timing = await forecast(u.id, data.preview, due, x.due !== undefined);
+  if (
+    (x.overlapToken !== undefined || timing.overlaps.length || timing.overlapMore) &&
+    timing.overlapToken !== x.overlapToken
+  )
+    throw new PolicyError(
+      "The calendar changed. Preview again to check overlapping requests before submitting.",
+    );
   const id = await db.transaction(async (tx) => {
     const [c] = await tx
       .insert(changes)
@@ -308,7 +319,11 @@ export async function submit(u: Actor, x: SubmitRunbookInput) {
 export async function instruction(u: Actor, id: number, x: ChangeInstruction) {
   const before = await load(u, id),
     action = x.action;
-  if (before.owner !== u.id && !["note", "snapshot"].includes(action)) throw denied();
+  // Administrators may stop work, never release, retry or resume on
+  // someone else's behalf. Review withdrawal remains requester-only.
+  const emergency =
+    u.role === "admin" && before.state !== "review" && (action === "cancel" || action === "pause");
+  if (before.owner !== u.id && !emergency && !["note", "snapshot"].includes(action)) throw denied();
   if (action === "cancel" && before.state === "review") {
     await decide(u, before.reviewId!, "withdraw", "Cancelled from runbook");
     await advance(id);
@@ -350,6 +365,7 @@ export async function instruction(u: Actor, id: number, x: ChangeInstruction) {
     else throw invalid();
     await record(tx, c, action, u);
   });
+  if (action === "cancel" && before.jobId && before.state === "running") await abortWaiting(before.jobId);
   if (action !== "note" && action !== "snapshot") {
     await advance(id);
     wake();

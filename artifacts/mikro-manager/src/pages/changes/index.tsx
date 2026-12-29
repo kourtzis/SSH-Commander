@@ -36,9 +36,10 @@ function Library({ query }: { query: URLSearchParams }) {
     [selected, select] = useState<BookVersion>();
   const { user } = useAuth();
   const tab = source ? "Library" : (query.get("view") ?? "Library");
+  const focus = tab === "Calendar" ? Number(query.get("focus")) || undefined : undefined;
   const { data, isError, refetch } = useQuery({
-    queryKey: ["runbooks", user?.id, page],
-    queryFn: () => listRunbooks({ page }),
+    queryKey: ["runbooks", user?.id, user?.role, user?.accessRevision, page, focus],
+    queryFn: () => listRunbooks({ page, focus }),
     refetchInterval: tab === "Library" ? false : 12000,
   });
   const { data: templates = [], isError: templateError } = useListJobTemplates();
@@ -80,6 +81,7 @@ function Library({ query }: { query: URLSearchParams }) {
   if (selected)
     return (
       <Launch
+        key={`${user?.id}:${user?.role}:${user?.accessRevision}`}
         book={selected}
         source={source}
         template={templates.find((t) => t.id === selected.definition.templateId)}
@@ -188,6 +190,7 @@ function Library({ query }: { query: URLSearchParams }) {
         <>
           <ChangeList
             rows={data.changes.filter((c) => match(`#${c.id} ${c.title}`))}
+            focus={focus}
             calendar={tab === "Calendar"}
           />
           {(page > 1 || data.more) && (

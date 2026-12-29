@@ -12,7 +12,7 @@ import { access, denied } from "../lib/governance/access.js";
 import { getCurrentUser } from "../lib/auth.js";
 import { logAudit } from "../lib/audit.js";
 import { PolicyError } from "../lib/rollout-policy.js";
-import { checkId, render, save } from "../lib/orchestration/plan.js";
+import { checkId, previewChange, save } from "../lib/orchestration/plan.js";
 import { detail, list, report } from "../lib/orchestration/records.js";
 import { instruction, submit } from "../lib/orchestration/engine.js";
 import { document, topology } from "../lib/orchestration/inventory.js";
@@ -63,7 +63,13 @@ routes.use(async (req, _res, next) => {
   next();
 });
 routes.get("/", async (req, res) => {
-  res.json(await list(await user(req), checkId(Number(req.query.page ?? 1))));
+  res.json(
+    await list(
+      await user(req),
+      checkId(Number(req.query.page ?? 1)),
+      req.query.focus === undefined ? undefined : checkId(Number(req.query.focus)),
+    ),
+  );
 });
 routes.post("/books", async (req, res) => {
   const x = parse(SaveRunbookBody, req.body);
@@ -76,7 +82,7 @@ routes.post("/books", async (req, res) => {
   res.json(r);
 });
 routes.post("/preview", async (req, res) => {
-  res.json((await render((await user(req)).id, parse(PreviewRunbookBody, req.body))).data.preview);
+  res.json(await previewChange((await user(req)).id, parse(PreviewRunbookBody, req.body)));
 });
 routes.post("/submit", async (req, res) => {
   res.json(await submit(await user(req), parse(SubmitRunbookBody, req.body)));
