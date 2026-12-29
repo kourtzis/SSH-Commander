@@ -240,6 +240,8 @@ export * from "./policyFinding";
 export * from "./policyRequest";
 export * from "./proposal";
 export * from "./proposedDevice";
+export * from "./queueObservation";
+export * from "./queueReason";
 export * from "./removeGroupMemberRequest";
 export * from "./removeGroupMemberRequestType";
 export * from "./retryConfirmation";

@@ -9,6 +9,11 @@
 export type InspectOperationsParams = {
   state?: string;
   /**
+   * Exact blocker key from the current snapshot. Use with state=all.
+   * @maxLength 32
+   */
+  reason?: string;
+  /**
    * @minimum 1
    */
   page?: number;

@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.5.0** · [Release notes](CHANGELOG.md)
+**Version 3.6.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -46,7 +46,11 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 ### Restart-safe fleet operations
 
 - **Administration → Operations** (`/admin/operations`) shows queue state per device, health and output archives. Use a signed-in administrator session, not an API token. The support JSON includes only status, timestamps, sizes and counts, not logs or device details. App storage is the server filesystem; database size is separate.
+- **Queue → Queue bottlenecks** counts all queued, delayed and blocked items. Select a reason, such as **Device busy** or a group limit, to see matching work across all pages and what to check next. **Clear reason** or a state filter exits that selection. Counts include each waiting item once, in worker decision order: run and batch holds first, then fleet pause, interrupted or occupied device, global capacity, operation type and the first matching full group. Capacity includes active terminal reservations.
+- **Oldest** measures time since queue entry, not time under the current restriction. The observed time is local; the page refreshes every six seconds. Stored states reflect the last worker decision, while reasons reflect the current snapshot. **No current blocker** does not promise dispatch or predict a start time. Reviewing or refreshing never starts work, acknowledges an interruption, changes limits or contacts devices.
+- Check stale or missing evidence before acting. A refresh failure or a snapshot 20 seconds old is flagged. Active reservations with missing or expired heartbeats still occupy capacity until the worker resolves them. Above 25,000 combined waiting, active and interrupted items, use state filters instead of a partial explanation. Group evaluation is bounded to 25,000 devices, 1,000 groups, 200,000 links and two million membership checks or traversal steps. If membership is incomplete, unconfirmed reasons are marked unavailable. Queue reads allow four seconds per database statement.
 - **Limits**: up to 32 global slots (default 12), with up to 16 additional group caps. Each device reserves one slot and counts toward every matching cap. Firmware and standalone backup workers also have ceilings of 3 and 8. Pausing stops new dispatches, not work already running. Cancel jobs or upgrades from their detail screens. Pending standalone backups can be cancelled in Operations.
+- A **Deleted group** in Limits has no members. Its saved cap does not block work or hide other groups' limits. Remove the obsolete entry before saving new limits.
 - **Recovery**: pending devices resume under current permissions and approval expiry. A batch pause, delay or Continue gate survives restart. Lost workers stop renewing their claims; after about a minute, a device without a definitive outcome appears as Interrupted. Check the prior worker has stopped and verify actual device state before selecting **Verify device**. This clears the block without running anything. Submit a separate reviewed change if needed. Live input and terminal streams cannot migrate between processes; use one app instance for these sessions.
 - **Retention**: no new archive or deletion policy is active by default. Preview a batch, then type ARCHIVE or DELETE to run once and save the chosen daily setting. Archiving moves older superseded successful output and connection logs into PostgreSQL, not offsite. Browse archives to restore to the original task before expiry. Deletion uses days since archival, is permanent and never removes the job or task record. Restore does not exempt a result from the next pass. Existing audit, alert, policy and backup retention are separate.
 - **Windows**: see [Docker Desktop on Windows](docs/windows.md) for installation from GitHub, updates, health, verified backups and isolated restore. New PowerShell installs bind to loopback. Older source installations keep their LAN binding unless APP_BIND is set.
@@ -864,6 +868,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
+**3.6.0:** Update the API and web app together, then reload open Operations tabs. [Queue bottlenecks](#restart-safe-fleet-operations) need no database migration or changes to worker settings.
+
 **3.5.0:** Back up the database and finish any open jobs. Update the web app and API together, then refresh open tabs. Docker startup adds two nullable columns to `inbox_marks` and one to `drift_results` for [personal snoozes](#fleet-health-and-notifications), preserving existing read and acknowledgement marks. For a local source install, run `pnpm --filter @workspace/db run push` before restarting. The optional [first setup checklist](#first-setup-checklist) and [personal sidebar shortcuts](#personal-sidebar-shortcuts) use the existing settings store. The [unsaved job warning](#leaving-an-unfinished-batch-job) runs in the browser. No fleet reconfiguration is needed.
 
 **3.4.0:** Update the web app and API together and refresh open tabs. [Device import](#review-device-imports) clients should handle per-row statuses and skipped counts instead of relying on an echoed name. No inventory migration or cleanup is required.
@@ -989,7 +995,7 @@ For `POST /api/orchestration/preview`, omit `due` for now or send an ISO timesta
 
 The session-only `/api/orchestration` routes cover runbook versions, previews, submissions, change records and reports, and scoped topology. Approvals use the existing governance API. See `lib/api-spec/openapi.yaml` for request and response schemas.
 
-Operations (admin sessions only): `GET /api/operations?state=interrupted&page=1`, `GET /api/operations/support`, `POST /api/operations` (limits, preview, apply, acknowledge, cancel or restore).
+Operations (admin sessions only): `GET /api/operations?state=interrupted&page=1`, `GET /api/operations/support`, `POST /api/operations` (limits, preview, apply, acknowledge, cancel or restore). For waiting work use `GET /api/operations?reason=global&page=1` or another exact `observation.reasons[].key` with no state or `state=all`. The reason applies before paging, in ascending queue ID order, 25 rows per page. Results reflect current conditions, not a frozen list.
 
 Governance: `GET /api/governance`, `GET /api/governance/history`, `GET /api/governance/reviews/:id`, `POST /api/governance/decision`, `PUT /api/governance/settings`, `POST /api/governance/access` and `POST /api/governance/policies`. A protected submission returns a `reviewId`; HTTP 202 indicates a held job or upgrade, not execution.
 

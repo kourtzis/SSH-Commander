@@ -12,3 +12,10 @@ When passing a custom query-options object to a generated hook, you MUST also pa
 
 **Why:** orval only injects the key automatically when you pass no options object; omitting it is a
 type error, and hand-writing a key would silently break cache identity with the rest of the app.
+
+## Server-adjusted page numbers
+Only navigate to a server-adjusted page based on a fresh response.
+
+**Why:** TanStack caches the answer under the *requested* page even when the server returned a different one. A cached redirect can make Next bounce indefinitely after a list shrinks and grows again.
+
+**How to apply:** Discard inactive adjusted pages or force a fresh read before acting on the returned page. Test shrinking a filtered list, refilling it, then selecting Next within the normal cache lifetime.

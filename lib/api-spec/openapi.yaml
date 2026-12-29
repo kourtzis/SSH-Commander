@@ -64,6 +64,7 @@ paths:
       summary: Administrator queue, diagnostics and output archive
       parameters:
         - { name: state, in: query, schema: { type: string } }
+        - { name: reason, in: query, description: Exact blocker key from the current snapshot. Use with state=all., schema: { type: string, maxLength: 32 } }
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
       responses:
         '200':
@@ -71,6 +72,10 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OperationsPage' }
+        '400': { description: Invalid queue filters }
+        '403': { description: Administrator session required }
+        '429': { description: Rate limit reached }
+        '503': { description: Could not read queue snapshot }
     post:
       operationId: manageOperations
       summary: Preview or confirm an administrator operation
@@ -2881,11 +2886,35 @@ components:
         purgeDays: { type: integer }
         purge: { type: boolean }
         automatic: { type: boolean }
+    QueueReason:
+      type: object
+      required: [key, label, count, oldestSeconds]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        count: { type: integer }
+        oldestSeconds: { type: integer, nullable: true }
+        used: { type: integer }
+        limit: { type: integer }
+        resource: { type: string }
+    QueueObservation:
+      type: object
+      required: [observedAt, waiting, used, reasons]
+      properties:
+        observedAt: { type: string }
+        waiting: { type: integer }
+        used: { type: integer }
+        reasons: { type: array, items: { $ref: '#/components/schemas/QueueReason' } }
+        staleReservations: { type: integer }
+        unavailable: { type: string }
+        membershipUnknown: { type: boolean }
     OperationsPage:
       type: object
       required: [status, limits, retentionPolicy, groups, items, more]
       properties:
         status: { $ref: '#/components/schemas/OperationsHealth' }
+        observation: { $ref: '#/components/schemas/QueueObservation' }
+        page: { type: integer }
         retentionPolicy: { $ref: '#/components/schemas/ArchivePolicy' }
         limits:
           type: object
@@ -2913,6 +2942,7 @@ components:
               runKey: { type: string }
               state: { type: string }
               note: { type: string }
+              blocker: { type: string }
               device: { type: [string, 'null'] }
               routerId: { type: integer }
               batch: { type: integer }

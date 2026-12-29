@@ -10,9 +10,12 @@ import type { OperationsHealth } from "./operationsHealth";
 import type { OperationsPageGroupsItem } from "./operationsPageGroupsItem";
 import type { OperationsPageItemsItem } from "./operationsPageItemsItem";
 import type { OperationsPageLimits } from "./operationsPageLimits";
+import type { QueueObservation } from "./queueObservation";
 
 export interface OperationsPage {
   status: OperationsHealth;
+  observation?: QueueObservation;
+  page?: number;
   retentionPolicy: ArchivePolicy;
   limits: OperationsPageLimits;
   groups: OperationsPageGroupsItem[];

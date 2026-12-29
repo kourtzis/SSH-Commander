@@ -12,6 +12,7 @@ export type OperationsPageItemsItem = {
   runKey: string;
   state: string;
   note: string;
+  blocker?: string;
   /** @nullable */
   device?: string | null;
   routerId?: number;

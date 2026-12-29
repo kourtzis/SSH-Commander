@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.5.0";
+export const APP_VERSION = "3.6.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.6.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Queue bottlenecks",
+        items: [
+          "In Administration → Operations → Queue, see how many items are waiting for each reason, the oldest wait and which device or group is at capacity.",
+          "Select a reason to filter all pages and see what to check next. Clear reason or choose a state to return. Stale or missing evidence is labeled.",
+          "Refreshing this view does not start work, change limits or clear interruptions. No current blocker is not a prediction of when work will start.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.5.0",
     date: "2026-12-29",

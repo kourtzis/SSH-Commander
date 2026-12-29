@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { Download, RefreshCw, ShieldAlert } from "lucide-react";
 import {
@@ -13,24 +13,43 @@ import {
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { QueueBottlenecks } from "@/components/queue-bottlenecks";
 const panel = "rounded-xl border bg-card p-4 space-y-4 min-w-0";
 const muted = "text-sm text-muted-foreground";
 export default function Operations() {
   const { user } = useAuth();
-  return user?.role === "admin" ? <Console /> : <p>Administrator access required.</p>;
+  return user?.role === "admin" ? (
+    <Console key={user.id} viewer={user.id} />
+  ) : (
+    <p>Administrator access required.</p>
+  );
 }
-function Console() {
+function Console({ viewer }: { viewer: number }) {
   const [state, filter] = useState("all"),
+    [reason, setReason] = useState<string>(),
     [page, go] = useState(1),
     [view, setView] = useState("Queue"),
     [status, report] = useState(""),
     [busy, setBusy] = useState(false);
-  const params = { state, page },
+  const params = { state, page, reason },
     query = useInspectOperations(params, {
-      query: { queryKey: getInspectOperationsQueryKey(params), refetchInterval: 6000 },
+      query: {
+        queryKey: [...getInspectOperationsQueryKey(params), viewer],
+        refetchInterval: 6000,
+        // A drained queue can return page 1 under a page-2 key. Never use
+        // that old redirect if the queue has grown again.
+        gcTime: 0,
+        staleTime: 0,
+        retry: false,
+      },
     });
-  const data = query.data;
-  const select = (value: string) => {
+  const denied = [401, 403].includes((query.error as { status?: number } | null)?.status ?? 0);
+  const data = denied ? undefined : query.data;
+  useEffect(() => {
+    if (query.isSuccess && !query.isFetching && data?.page && page !== data.page) go(data.page);
+  }, [page, data?.page, query.isFetching, query.isSuccess]);
+  const select = (value: string, key?: string) => {
+    setReason(key);
     filter(value);
     go(1);
     setView("Queue");
@@ -135,13 +154,20 @@ function Console() {
       </div>
       {view === "Queue" ? (
         <section className={panel} aria-label="Device queue">
+          <QueueBottlenecks
+            data={data}
+            reason={reason}
+            select={(key) => select("all", key)}
+            failed={query.isError}
+            updated={query.dataUpdatedAt}
+          />
           <div className="flex flex-wrap gap-2">
             {["all", ...Object.keys(info.counts), "archives"].map((v) => (
               <Button
                 size="sm"
-                variant={v === state ? "secondary" : "outline"}
+                variant={!reason && v === state ? "secondary" : "outline"}
                 key={v}
-                aria-pressed={v === state}
+                aria-pressed={!reason && v === state}
                 onClick={() => select(v)}
                 className="capitalize"
               >
@@ -159,7 +185,7 @@ function Console() {
               stopped before clearing them. Clearing never repeats a command.
             </p>
           )}
-          {!data.items.length && <p className={muted}>No matching work.</p>}
+          {!data.items.length && !reason && <p className={muted}>No matching work.</p>}
           <ul className="divide-y">
             {data.items.map((row) => (
               <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -185,7 +211,7 @@ function Console() {
                 </div>
                 <div className="min-w-0 sm:text-right">
                   <strong className="capitalize text-sm">{row.state}</strong>
-                  <p className={muted}>{row.note}</p>
+                  <p className={`${muted} [overflow-wrap:anywhere]`}>{row.blocker ?? row.note}</p>
                 </div>
                 {(row.state === "interrupted" ||
                   row.kind === "archive" ||

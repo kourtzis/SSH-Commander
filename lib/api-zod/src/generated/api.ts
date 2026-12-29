@@ -851,9 +851,17 @@ export const EditTopologyResponse = zod.object({
 /**
  * @summary Administrator queue, diagnostics and output archive
  */
+export const inspectOperationsQueryReasonMax = 32;
 
 export const InspectOperationsQueryParams = zod.object({
   state: zod.coerce.string().optional(),
+  reason: zod.coerce
+    .string()
+    .max(inspectOperationsQueryReasonMax)
+    .optional()
+    .describe(
+      "Exact blocker key from the current snapshot. Use with state=all.",
+    ),
   page: zod.coerce.number().min(1).optional(),
 });
 
@@ -867,6 +875,28 @@ export const InspectOperationsResponse = zod.object({
     freeMiB: zod.number(),
     counts: zod.record(zod.string(), zod.number()),
   }),
+  observation: zod
+    .object({
+      observedAt: zod.string(),
+      waiting: zod.number(),
+      used: zod.number(),
+      reasons: zod.array(
+        zod.object({
+          key: zod.string(),
+          label: zod.string(),
+          count: zod.number(),
+          oldestSeconds: zod.number().nullable(),
+          used: zod.number().optional(),
+          limit: zod.number().optional(),
+          resource: zod.string().optional(),
+        }),
+      ),
+      staleReservations: zod.number().optional(),
+      unavailable: zod.string().optional(),
+      membershipUnknown: zod.boolean().optional(),
+    })
+    .optional(),
+  page: zod.number().optional(),
   retentionPolicy: zod.object({
     archiveDays: zod.number(),
     purgeDays: zod.number(),
@@ -896,6 +926,7 @@ export const InspectOperationsResponse = zod.object({
       runKey: zod.string(),
       state: zod.string(),
       note: zod.string(),
+      blocker: zod.string().optional(),
       device: zod.string().nullish(),
       routerId: zod.number().optional(),
       batch: zod.number().optional(),

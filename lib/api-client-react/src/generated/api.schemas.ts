@@ -640,6 +640,26 @@ export interface OperationsHealth {
   counts: OperationsHealthCounts;
 }
 
+export interface QueueReason {
+  key: string;
+  label: string;
+  count: number;
+  oldestSeconds: number | null;
+  used?: number;
+  limit?: number;
+  resource?: string;
+}
+
+export interface QueueObservation {
+  observedAt: string;
+  waiting: number;
+  used: number;
+  reasons: QueueReason[];
+  staleReservations?: number;
+  unavailable?: string;
+  membershipUnknown?: boolean;
+}
+
 export type OperationsPageLimits = {
   global: number;
   paused: boolean;
@@ -657,6 +677,7 @@ export type OperationsPageItemsItem = {
   runKey: string;
   state: string;
   note: string;
+  blocker?: string;
   /** @nullable */
   device?: string | null;
   routerId?: number;
@@ -668,6 +689,8 @@ export type OperationsPageItemsItem = {
 
 export interface OperationsPage {
   status: OperationsHealth;
+  observation?: QueueObservation;
+  page?: number;
   retentionPolicy: ArchivePolicy;
   limits: OperationsPageLimits;
   groups: OperationsPageGroupsItem[];
@@ -2665,6 +2688,11 @@ export type ExportFleetChange200 = { [key: string]: unknown };
 
 export type InspectOperationsParams = {
   state?: string;
+  /**
+   * Exact blocker key from the current snapshot. Use with state=all.
+   * @maxLength 32
+   */
+  reason?: string;
   /**
    * @minimum 1
    */

@@ -12,6 +12,7 @@ import { getSetting } from "../app-settings.js";
 import { event, windowOpen } from "../rollout-policy.js";
 import type { RolloutStatus } from "@workspace/api-zod";
 import { defaults, limitsKey, owner, mutex, waiting, fingerprint, type Work, type Tx } from "./queue.js";
+import { batchHold, capacityReason, rolloutHold, usage } from "./gates.js";
 export async function capacity() {
   const limits = await getSetting(limitsKey, defaults);
   const groups = [];
@@ -38,15 +39,7 @@ async function reason(tx: Tx, rid: number, kind: string, c: Capacity) {
     .from(q)
     .where(and(eq(q.routerId, rid), eq(q.state, "interrupted")))
     .limit(1);
-  if (uncertain) return "Verify interrupted device first";
-  if (active.some((a) => a.id === rid)) return "Device busy";
-  if (active.length >= c.global) return "Global limit";
-  if (kind === "upgrade" && active.filter((a) => a.kind === kind).length >= 3) return "Upgrade limit";
-  if (kind === "backup" && active.filter((a) => a.kind === kind).length >= 8) return "Backup limit";
-  for (const g of c.groups)
-    if (g.ids.has(rid) && active.filter((a) => g.ids.has(a.id)).length >= g.limit)
-      return `Group #${g.id} limit`;
-  return "";
+  return capacityReason(rid, kind, usage(c, active), !!uncertain)?.label ?? "";
 }
 // Short transaction only. Claims across processes are serialized for global
 // and overlapping group limits. The partial unique index also fences devices.
@@ -77,24 +70,26 @@ export async function claim(id: number, c: Capacity) {
       if (state?.stopReason) return { item, stop: state.stopReason, skip: true, prep: false };
       if (job?.status !== "running" || state?.cancelled) stop = "Cancelled";
       else if (state) {
-        if (state.paused || state.phase === "awaiting continue")
-          return wait(state.paused ? "Paused" : "Awaiting continue");
-        if (state.readyAt && +new Date(state.readyAt) > Date.now()) {
+        const hold = rolloutHold(state, Date.now());
+        if (hold === "Between batches") {
           if (state.phase !== "delay") {
             state.phase = "delay";
             await tx.update(jobs).set({ rollout: state }).where(eq(jobs.id, +item.runKey));
           }
           return wait("Between batches", "delayed");
         }
+        if (hold) return wait(hold);
         const [first] = (
           await tx.execute<{ batch: number; preparing: boolean }>(
             sql`select batch,bool_or(not prepared) as preparing from work_queue where kind='job' and run_key=${item.runKey} and state in ('active','queued','blocked','delayed') group by batch order by batch limit 1`,
           )
         ).rows;
-        if (first?.batch !== item.batch) return wait("Previous batch");
-        if (!windowOpen(state.settings.window)) stop = "Maintenance window closed";
+        const gate = batchHold(item, first, state.settings.preBackup, () =>
+          windowOpen(state!.settings.window),
+        );
+        if (gate === "Maintenance window closed") return { item, stop: gate, prep: false };
+        if (gate) return wait(gate);
         prep = state.settings.preBackup && first.preparing;
-        if (prep && item.prepared && !stop) return wait("Other pre-change backups");
       }
     } else if (item.kind === "upgrade") {
       const [run] = await tx

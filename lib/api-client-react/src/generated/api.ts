@@ -1032,7 +1032,7 @@ export const getInspectOperationsQueryKey = (
 
 export const getInspectOperationsQueryOptions = <
   TData = Awaited<ReturnType<typeof inspectOperations>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params?: InspectOperationsParams,
   options?: {
@@ -1063,7 +1063,7 @@ export const getInspectOperationsQueryOptions = <
 export type InspectOperationsQueryResult = NonNullable<
   Awaited<ReturnType<typeof inspectOperations>>
 >;
-export type InspectOperationsQueryError = ErrorType<unknown>;
+export type InspectOperationsQueryError = ErrorType<void>;
 
 /**
  * @summary Administrator queue, diagnostics and output archive
@@ -1071,7 +1071,7 @@ export type InspectOperationsQueryError = ErrorType<unknown>;
 
 export function useInspectOperations<
   TData = Awaited<ReturnType<typeof inspectOperations>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params?: InspectOperationsParams,
   options?: {

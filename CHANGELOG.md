@@ -12,6 +12,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.6.0] - 2026-12-29
+
+### Queue bottlenecks
+
+- **Administration → Operations → Queue** groups waiting work by the first applicable rule. See affected counts, oldest queue age, occupied slots and the relevant device or group. Select a reason for a paged list and a suggested check.
+- The view refreshes every six seconds and flags missing, stale or incomplete observations. It does not claim work, change limits, acknowledge interruptions, contact devices or predict start times. The support download still contains no device or group details.
+
 ## [3.5.0] - 2026-12-29
 
 ### Personal alert snoozes
