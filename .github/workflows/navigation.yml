@@ -23,5 +23,5 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @workspace/mikro-manager exec playwright install --with-deps chromium
-      - run: pnpm --filter @workspace/mikro-manager test:navigation
+      - run: pnpm --filter @workspace/mikro-manager exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm --filter @workspace/mikro-manager test:navigation --workers=2

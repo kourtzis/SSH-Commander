@@ -51,10 +51,19 @@ async function fixtures(
   await page.route("https://fonts.**", (route) => route.abort());
 }
 
-async function openMenu(page: Page, phone: boolean) {
+// Match the sidebar's 768px breakpoint, not a project name or touch support:
+// the 768px tablet has a touchscreen but uses the persistent sidebar.
+function usesDrawer(page: Page) {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("Navigation checks require a fixed viewport");
+  return viewport.width < 768;
+}
+
+async function openMenu(page: Page, phone: boolean, useTouch = false) {
   const trigger = page.getByRole("button", { name: /^Open menu/ });
   if (phone) {
-    await trigger.press("Enter");
+    if (useTouch) await trigger.tap();
+    else await trigger.press("Enter");
     await expect(
       page.getByRole("dialog", { name: "Main navigation" }),
     ).toBeVisible();
@@ -70,8 +79,9 @@ async function openMenu(page: Page, phone: boolean) {
 for (const role of ["admin", "operator"] as const) {
   test(`${role}: role links, keyboard disclosures and bookmarked pages`, async ({
     page,
-  }, info) => {
-    const phone = info.project.name === "phone";
+    hasTouch,
+  }) => {
+    const phone = usesDrawer(page);
     await fixtures(page, role, 3);
     await page.goto("/routers/42/terminal");
     await expect(
@@ -81,7 +91,7 @@ for (const role of ["admin", "operator"] as const) {
       await expect(
         page.getByRole("button", { name: /Open menu, 3 waiting/ }),
       ).toBeVisible();
-    const nav = await openMenu(page, phone);
+    const nav = await openMenu(page, phone, hasTouch);
     const link = (name: string) => nav.getByRole("link", { name, exact: true });
     for (const name of ["Dashboard", "Alerts", "Devices", "Groups"])
       await expect(link(name)).toBeVisible();
@@ -143,9 +153,9 @@ for (const role of ["admin", "operator"] as const) {
 
   test(`${role}: drawer traps focus and Escape returns it`, async ({
     page,
-  }, info) => {
+  }) => {
     test.skip(
-      info.project.name !== "phone",
+      !usesDrawer(page),
       "Persistent sidebar at tablet and desktop widths",
     );
     await fixtures(page, role, 0);

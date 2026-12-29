@@ -1,6 +1,13 @@
 import { defineConfig } from "@playwright/test";
 
 const baseURL = "http://127.0.0.1:4183";
+const browsers = ["chromium", "firefox", "webkit"] as const;
+const screens = [
+  { name: "phone", viewport: { width: 390, height: 844 }, hasTouch: true },
+  { name: "tablet", viewport: { width: 768, height: 1024 }, hasTouch: true },
+  { name: "desktop", viewport: { width: 1440, height: 900 }, hasTouch: false },
+];
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "navigation.spec.ts",
@@ -12,15 +19,11 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: false,
   },
-  projects: [
-    {
-      name: "phone",
-      use: { viewport: { width: 390, height: 844 }, hasTouch: true },
-    },
-    {
-      name: "tablet",
-      use: { viewport: { width: 768, height: 1024 }, hasTouch: true },
-    },
-    { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
-  ],
+  projects: browsers.flatMap((browserName) =>
+    screens.map(({ name, viewport, hasTouch }) => ({
+      // Keep the original Chromium project names for existing CLI users.
+      name: browserName === "chromium" ? name : `${browserName}-${name}`,
+      use: { browserName, viewport, hasTouch },
+    })),
+  ),
 });
