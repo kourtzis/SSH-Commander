@@ -19,6 +19,10 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 - Install, Update, Backup, Restore and Check verify the selected Docker endpoint before contacting the engine or changing files. Remote connections, conflicting overrides and ambiguous settings stop the command without showing private connection details.
 - Commands use the verified local endpoint for the entire run, without changing the saved context. See [choosing a local Docker target](docs/windows.md#choose-the-local-docker-target).
 
+### Windows restore recovery
+
+- Restore activation verifies the active database before restarting. If rollback fails or the database identity is uncertain, the app stays stopped and the script reports the names to check. See [recovery guidance](docs/windows.md#if-activation-fails).
+
 ---
 
 ## [3.2.0] - 2026-12-29

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { targetCases, targetSetup } from "./windows-target-cases.mjs";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const shell = process.argv[2] || "pwsh";
 const repo = fileURLToPath(new URL("../../", import.meta.url));
@@ -46,6 +46,13 @@ const cases = [
   ["backup", "Backup"],
   ["restore", "Restore"],
   ["no-confirm", "Restore", /Activation replaces the active database/],
+  ["switch-backup", "Restore", /Pre-switch backup failed/],
+  ["switch-original", "Restore", /Original database rename failed/],
+  ["switch-candidate", "Restore", /Restored database rename failed/],
+  ["switch-rollback", "Restore", /Rollback failed/],
+  ["switch-lost-reply", "Restore", /Original database rename failed/],
+  ["switch-id-mismatch", "Restore", /Cannot confirm the restored database/],
+  ["switch-success", "Restore"],
   ["no-app", "Check", /App is not running/],
   ["port-changed", "Check", /Port mismatch/],
   ["http-hangs", "Check", /No healthy HTTP response/, "App health"],
@@ -53,6 +60,91 @@ const cases = [
   ["version-hangs", "Check", /Could not verify/, "Image version"],
   ...targetCases,
 ];
+
+const enabled = ["runbooks", "schedules", "backups", "retention", "monitoring"];
+const original = { oid: "101", data: "live records", enabled };
+const sourceDump = JSON.stringify({ data: "snapshot records", enabled });
+
+function assertSwitch(scenario, path, calls, requests, text) {
+  const success = scenario === "switch-success";
+  const offline = ["switch-rollback", "switch-lost-reply", "switch-id-mismatch"].includes(scenario);
+  const backupFailed = scenario === "switch-backup";
+  const promoted = success || scenario === "switch-id-mismatch";
+  const rollback = ["switch-candidate", "switch-rollback"].includes(scenario);
+  const candidate = calls.find(a => a.includes("createdb"))?.at(-1);
+  assert.match(candidate, /^restore_[0-9a-f]{32}$/);
+  const previous = candidate.replace("restore_", "previous_");
+  const restored = { oid: "202", data: "snapshot records", enabled: [] };
+  const cluster = JSON.parse(readFileSync(path("cluster.json"), "utf8"));
+  assert.deepEqual(cluster.databases, {
+    [success || offline ? previous : "mikromanager"]: original,
+    [promoted ? "mikromanager" : candidate]: restored,
+  });
+  assert.equal(cluster.app, offline ? null : success ? restored.oid : original.oid);
+  assert.deepEqual(cluster.files, {});
+  assert.equal(readFileSync(path("test copy.dump"), "utf8"), sourceDump);
+  const backups = readdirSync(path("private-backups"));
+  assert.equal(backups.length, backupFailed ? 0 : 1);
+  if (!backupFailed) {
+    assert.match(backups[0], /^ssh-.*\.dump$/);
+    assert.deepEqual(JSON.parse(readFileSync(path(`private-backups/${backups[0]}`), "utf8")), original);
+  }
+
+  // Compare attempted commands as well as final state: even a rejected start
+  // or an unnecessary second rename must fail this test.
+  const steps = [];
+  for (const a of calls) {
+    if (a[0] !== "compose" || a[1] === "version" || ["config", "ps", "port"].includes(a[3])) continue;
+    if (a[3] === "cp") steps.push(a.at(-1).startsWith("db:") ? "upload" : "save");
+    else if (a[3] !== "exec") steps.push(a.slice(3).join(" "));
+    else if (a[6] === "pg_restore") {
+      if (a.includes("--list")) steps.push("verify dump");
+      else {
+        assert(a.includes("--single-transaction") && a.includes("--exit-on-error"));
+        steps.push(`restore ${a[a.indexOf("-d") + 1]}`);
+      }
+    } else if (a[6] === "psql") {
+      const db = a[a.indexOf("-d") + 1];
+      const sql = a.at(-1);
+      if (sql.startsWith("select to_regclass")) continue;
+      if (sql.startsWith("select count(*)")) steps.push(`${db} check ${sql.split(" ")[3].replace(";", "")}`);
+      else if (sql.startsWith("select oid")) steps.push(`identify ${db}`);
+      else if (sql.startsWith("update ")) steps.push(`${db} disable ${sql.split(" ")[1]}`);
+      else steps.push(`${db} ${sql}`);
+    } else steps.push(a[6]);
+  }
+  const expected = [
+    "up -d db", ...["batch_jobs", "upgrade_runs", "work_queue"].map(t => `mikromanager check ${t}`),
+    "upload", "verify dump", "createdb", `restore ${candidate}`,
+    `${candidate} check users`, "rm",
+    ...["batch_jobs", "upgrade_runs", "work_queue", "fleet_changes"].map(t => `${candidate} check ${t}`),
+    ...["fleet_changes", "schedules", "health_monitors"].map(t => `${candidate} disable ${t}`),
+    "identify mikromanager", `identify ${candidate}`, "stop app", "pg_dump",
+  ];
+  if (!backupFailed) expected.push("verify dump", "save");
+  expected.push("rm");
+  if (!backupFailed) expected.push(`postgres alter database mikromanager rename to ${previous}`);
+  if (promoted || rollback) expected.push(`postgres alter database ${candidate} rename to mikromanager`);
+  if (rollback) expected.push(`postgres alter database ${previous} rename to mikromanager`);
+  if (scenario !== "switch-rollback") expected.push("identify mikromanager");
+  if (!offline) expected.push(success ? "up -d --no-build app" : "start app");
+  assert.deepEqual(steps, expected);
+  assert.equal(requests.length, success ? 1 : 0);
+  assert.match(text, /Verified restore in isolated database/);
+  if (success) {
+    assert(text.includes(`Former database kept as ${previous}`));
+    assert.match(text, /Schedules and monitoring in the restored copy are disabled/);
+    assert(text.includes(`SSH Commander ${version} ready at`));
+  } else if (offline) {
+    assert.match(text, /Keep the app stopped/);
+    const advice = text.slice(text.indexOf("Keep the app stopped")).replace(/\s/g, "");
+    assert(advice.includes("mikromanager") && advice.includes(previous) && advice.includes(candidate));
+    assert.doesNotMatch(text, /original database confirmed|restart requested|ready at/i);
+  } else {
+    assert.match(text, /Original database confirmed as mikromanager/);
+    assert.match(text, /App restart requested\. Run Check/);
+  }
+}
 
 for (const [scenario, action, failure, deadline] of cases) {
   test(`${action}: ${scenario}`, { timeout: 40000 }, async t => {
@@ -115,10 +207,17 @@ for (const [scenario, action, failure, deadline] of cases) {
       if (process.env[key]) env[key] = process.env[key];
     }
     const restoreArgs = [];
+    const switching = scenario.startsWith("switch-");
     if (action === "Restore") {
-      writeFileSync(path("test copy.dump"), "original");
+      writeFileSync(path("test copy.dump"), switching ? sourceDump : "original");
       restoreArgs.push("-File", path("test copy.dump"));
       if (scenario === "no-confirm") restoreArgs.push("-Activate");
+      if (switching) {
+        writeFileSync(path("cluster.json"), JSON.stringify({
+          databases: { mikromanager: original }, files: {}, app: original.oid,
+        }));
+        restoreArgs.push("-Activate", "-ConfirmRestore", "SWITCH-DATABASE");
+      }
     }
     const start = Date.now();
     const child = spawn(shell, ["-NoProfile", "-NonInteractive", "-File", path("scripts/windows.ps1"), action, "-Port", String(port), ...restoreArgs],
@@ -164,6 +263,7 @@ for (const [scenario, action, failure, deadline] of cases) {
     } else {
       assert.deepEqual(calls.slice(0, 2).map(a => a.join(" ")), readOnly.slice(0, 2));
     }
+    if (switching) assertSwitch(scenario, path, calls, requests, text);
     if (action === "Check") {
       for (const cmd of calls) assert(readOnly.includes(cmd.join(" ")), "unexpected Check operation");
       assert(!existsSync(path("private-backups")));
@@ -179,7 +279,7 @@ for (const [scenario, action, failure, deadline] of cases) {
       assert(build >= 0 && build < dump && dump < verify && verify < launch);
     }
     if (["active", "build-hangs", "bad-dump", "backup", "restore", "no-confirm"].includes(scenario)) {
-      assert(!calls.some(a => a.includes("--no-build") || a.includes("stop") || a.includes("down")));
+      assert(!calls.some(a => a.includes("--no-build") || ["stop", "start", "restart", "down"].includes(a[3])));
     }
     if (scenario === "restore") {
       assert(calls.some(a => a.includes("pg_restore") && a.includes("--single-transaction")));

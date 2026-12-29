@@ -16,6 +16,98 @@ function hang() {
   process.stderr.write("do-not-emit\n".repeat(12000));
   setTimeout(() => process.exit(1), 60000);
 }
+
+// A new CLI process handles each command. Keep the simulated databases, app
+// connection and container files in the test checkout, not in a Docker volume.
+function switchCommand(state) {
+  const { databases, files } = state;
+  const [, , , command, ...args] = argv;
+  if (command === "up" && args.at(-1) === "db") return;
+  if (command === "stop" && args.join(" ") === "app") {
+    state.app = null;
+    return;
+  }
+  if (command === "start" || command === "up") {
+    if (args.at(-1) !== "app" || !databases.mikromanager) fail();
+    state.app = databases.mikromanager.oid;
+    return;
+  }
+  if (command === "cp") {
+    const [src, dst] = args;
+    if (dst.startsWith("db:/tmp/restore_")) {
+      files[dst.slice(3)] = fs.readFileSync(src, "utf8");
+    } else {
+      if (!src.startsWith("db:/tmp/ssh-")) fail();
+      fs.writeFileSync(dst, files[src.slice(3)]);
+    }
+    return;
+  }
+  if (command !== "exec" || args[0] !== "-T" || args[1] !== "db") fail();
+  const last = args.at(-1);
+  const name = args[args.indexOf("-d") + 1];
+  const db = databases[name];
+  switch (args[2]) {
+    case "createdb":
+      if (databases[last] || !/^restore_[0-9a-f]{32}$/.test(last)) fail();
+      databases[last] = { oid: "202" };
+      return;
+    case "pg_restore":
+      if (!files[last]) fail();
+      if (!args.includes("--list")) Object.assign(db, JSON.parse(files[last]));
+      return;
+    case "pg_dump":
+      if (state.app || !db || scenario === "switch-backup") fail();
+      files[last] = JSON.stringify(db);
+      return;
+    case "rm":
+      if (!last.startsWith("/tmp/")) fail();
+      delete files[last];
+      return;
+    case "psql": break;
+    default: fail();
+  }
+
+  const rename = /^alter database (\w+) rename to (\w+)$/.exec(last);
+  if (rename) {
+    const [, from, to] = rename;
+    if (name !== "postgres" || state.app || !databases[from] || databases[to]) fail();
+    if (from === "mikromanager" && scenario === "switch-original") fail();
+    if (from.startsWith("restore_") && ["switch-candidate", "switch-rollback"].includes(scenario)) fail();
+    if (from.startsWith("previous_") && scenario === "switch-rollback") fail();
+    databases[to] = databases[from];
+    delete databases[from];
+    if (from === "mikromanager" && scenario === "switch-lost-reply") {
+      // The server applied the rename but the CLI did not confirm it.
+      fs.writeFileSync("cluster.json", JSON.stringify(state));
+      fail();
+    }
+    return "ALTER DATABASE";
+  }
+  if (!db?.data) fail();
+  if (last === "select oid from pg_database where datname=current_database()") {
+    // Simulate a connection reaching a different database after the switch.
+    if (scenario === "switch-id-mismatch" && name === "mikromanager" && !state.app) return "303";
+    return db.oid;
+  }
+  const table = /^select to_regclass\('public\.(\w+)'\)$/.exec(last);
+  if (table) return table[1];
+  if (last === "select count(*) from users; select count(*) from batch_jobs") return "1\n2";
+  if (/^select count\(\*\) from (batch_jobs|upgrade_runs|work_queue|fleet_changes) where /.test(last)) return "0";
+
+  const disables = new Map([
+    ["update fleet_changes set paused=true where state='scheduled'", "runbooks"],
+    ["update schedules set enabled=false", "schedules"],
+    ["update app_settings set value=jsonb_set(value,'{enabled}','false'::jsonb) where key='backup_schedule'", "backups"],
+    ["update app_settings set value=jsonb_set(value,'{automatic}','false'::jsonb) where key='output_retention'", "retention"],
+    ["update health_monitors set enabled=false", "monitoring"],
+  ]);
+  for (const sql of last.split("; ")) {
+    if (!disables.has(sql) || state.app === null) fail();
+    db.enabled = db.enabled.filter(key => key !== disables.get(sql));
+  }
+  return "UPDATE 1";
+}
+
 function respond() {
   const [cmd, arg] = argv;
   const target = JSON.parse(fs.readFileSync("target.json", "utf8"));
@@ -54,6 +146,12 @@ function respond() {
     return "2.36.0";
   }
   if (argv[2] !== "docker-compose.yml") fail();
+  if (scenario.startsWith("switch-") && ["exec", "cp", "stop", "start", "up"].includes(argv[3])) {
+    const state = JSON.parse(fs.readFileSync("cluster.json", "utf8"));
+    const result = switchCommand(state);
+    fs.writeFileSync("cluster.json", JSON.stringify(state));
+    return result;
+  }
   switch (argv[3]) {
     case "config":
       if (scenario === "config-error") fail();

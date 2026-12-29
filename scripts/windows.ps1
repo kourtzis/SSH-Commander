@@ -18,6 +18,17 @@ function NewHex {
 function QueryDb([string]$Database,[string]$Statement) {
  Compose exec -T db psql -X -v ON_ERROR_STOP=1 -U mikromanager -d $Database -Atc $Statement
 }
+function Get-DatabaseId([string]$Database) {
+ # A PostgreSQL database keeps its OID across renames. Check it through a
+ # connection to the actual name, not just the exit status of the rename.
+ $id=QueryDb $Database 'select oid from pg_database where datname=current_database()'
+ if(!$id -or $id -notmatch '^[1-9][0-9]*$'){Stop-Stage 'Could not identify the database. Verify the active database before switching.'}
+ return $id
+}
+function Test-ActiveDatabase([string]$ExpectedId) {
+ try {return (Get-DatabaseId mikromanager) -ceq $ExpectedId}
+ catch {return $false}
+}
 function SaveDump {
  $dir=Join-Path $PWD 'private-backups'
  [IO.Directory]::CreateDirectory($dir) | Out-Null
@@ -142,14 +153,34 @@ if($Action -eq 'Restore'){
  QueryDb $candidate "update schedules set enabled=false; update app_settings set value=jsonb_set(value,'{enabled}','false'::jsonb) where key='backup_schedule'; update app_settings set value=jsonb_set(value,'{automatic}','false'::jsonb) where key='output_retention'" | Out-Null
  if((QueryDb $candidate "select to_regclass('public.health_monitors')") -eq 'health_monitors'){QueryDb $candidate 'update health_monitors set enabled=false' | Out-Null}
  $previous='previous_'+$suffix
+ $originalId=Get-DatabaseId mikromanager
+ $candidateId=Get-DatabaseId $candidate
+ if($originalId -ceq $candidateId){Stop-Stage 'Cannot distinguish the original and restored databases. No switch attempted.'}
+ $offline="Keep the app stopped. Have a database administrator verify mikromanager, $previous and $candidate before restarting."
  Compose stop app
+ $originalMoved=$false
+ $failure='Pre-switch backup failed.'
  try {
   SaveDump
+  $failure='Original database rename failed.'
   QueryDb postgres "alter database mikromanager rename to $previous" | Out-Null
-  try {QueryDb postgres "alter database $candidate rename to mikromanager" | Out-Null}
-  catch {QueryDb postgres "alter database $previous rename to mikromanager" | Out-Null;throw}
-  Write-Host "Former database kept as $previous. Schedules and monitoring in the restored copy are disabled."
- } catch {Compose start app;throw}
+  $originalMoved=$true
+  $failure='Restored database rename failed.'
+  QueryDb postgres "alter database $candidate rename to mikromanager" | Out-Null
+ } catch {
+  if($originalMoved){
+   try {QueryDb postgres "alter database $previous rename to mikromanager" | Out-Null}
+   catch {Stop-Stage "$failure Rollback failed. $offline"}
+  }
+  # A failed CLI call can also mean the server committed but the reply was lost.
+  if(!(Test-ActiveDatabase $originalId)){Stop-Stage "$failure Cannot confirm the original database. $offline"}
+  $recovered="$failure Original database confirmed as mikromanager."
+  try {Compose start app}
+  catch {Stop-Stage "$recovered App restart not confirmed. Run Check before resuming work."}
+  Stop-Stage "$recovered App restart requested. Run Check before resuming work."
+ }
+ if(!(Test-ActiveDatabase $candidateId)){Stop-Stage "Cannot confirm the restored database. $offline"}
+ Write-Host "Former database kept as $previous. Schedules and monitoring in the restored copy are disabled."
 } elseif ($existing) {
  Start-Stage 'Pre-update backup' 1800 'Verify database status, free disk space and the backup before retrying. The app was not switched.'
  SaveDump

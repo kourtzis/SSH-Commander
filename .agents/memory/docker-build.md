@@ -40,3 +40,10 @@ zero and the normal default context for both `context show` and formatted
 **How to apply:** Treat context warnings as unverified selection, not as proof
 that the operator chose the default. Do not relay the warning text: it can
 contain private client paths or endpoint details.
+
+**5. Keep restore activation rehearsals simulated.**
+**Why:** The user specified “Never run the switch against a real installation.”
+Permission to verify an isolated restore does not include permission to change
+which database the app uses.
+**How to apply:** Use only the simulated Docker runner to test a confirmed
+switch, including success, rollback and ambiguous failures.

@@ -98,10 +98,22 @@ This creates a **separate database** in the current Postgres volume, restores in
 .\scripts\windows.ps1 Restore -File .\private-backups\YOUR-FILE.dump -Activate -ConfirmRestore SWITCH-DATABASE
 ```
 
-The script restores a new copy, checks for unfinished work, refuses to activate outstanding change reviews or executions, pauses scheduled runbooks, disables schedules, monitoring, scheduled backups and automatic output retention in the copy, stops the app, backs up the current database and renames it instead of dropping it. It retains `previous_…` and attempts to reverse the rename if the switch fails. A failed health check after the switch does **not** roll back automatically. Keep the app offline until recovery is verified. Inspect users, access, approvals, device identities, encrypted profiles and automation settings before allowing operations again. A database restore is not a router rollback.
+The script restores a new copy, checks for unfinished work, refuses to activate outstanding change reviews or executions, pauses scheduled runbooks and disables schedules, monitoring, scheduled backups and automatic output retention **in the copy only**. It records both PostgreSQL database IDs, stops the app, backs up the current database and renames it instead of dropping it. On success, the script confirms `mikromanager` is the restored copy before starting the app and checking health and version. It keeps the original as `previous_…`.
+
+### If activation fails
+
+A failed switch returns a nonzero exit code **even if the original database is back in service**. The verified `restore_…` message alone does not mean the switch succeeded.
+
+| Message | What to do |
+| --- | --- |
+| Pre-switch backup or original database rename failed | The script does not try to promote the copy. If it confirms the original ID at `mikromanager`, it requests an app restart. Run `Check` before resuming work. Do not rely on a partial backup. |
+| Restored database rename failed | The script tries to rename `previous_…` back to `mikromanager` once. It requests a restart only after confirming the original ID. Run `Check` if the original was confirmed. The original's automation settings still apply. |
+| Rollback failed, or the active database cannot be confirmed | **Keep the app stopped.** Do not retry activation or start the app. Preserve the volume, dumps and original `.env`. Give the reported database names to your database administrator to identify the original and restored copies and verify which one is named `mikromanager` before restarting. `Check` alone cannot establish database identity. |
+
+A failed health check **after** the switch does not roll back automatically. Keep access restricted until recovery is verified. Inspect users, access, approvals, device identities, encrypted profiles and automation settings before allowing operations again. A database restore is not a router rollback.
 
 ## Verification and publishing
 
-`node scripts/check-release.mjs` checks all version markers and changelog dates. With Node.js 24, run `node scripts/test/windows-startup.mjs (Get-Process -Id $PID).Path` in PowerShell to simulate Docker and HTTP responses in a temporary directory. The tests shorten the waits in a private copy and do not need Docker or your `.env`.
+`node scripts/check-release.mjs` checks all version markers and changelog dates. With Node.js 24, run `node scripts/test/windows-startup.mjs (Get-Process -Id $PID).Path` in PowerShell to simulate Docker and HTTP responses in a temporary directory. The tests shorten the waits in a private copy and do not need Docker or your `.env`. Use only this simulation to rehearse activation, including backup, rename and rollback failures.
 
-The Docker workflow checks Windows PowerShell syntax, runs the simulations on Windows PowerShell 5.1 and PowerShell 7, then runs install, persisted upgrade, isolated restore and image-label checks using PowerShell on a disposable Linux Docker runner. Only an eligible push to `master` can publish the tested image. For a Windows smoke test use a disposable Windows checkout and Docker Desktop, run the commands above, restart Docker Desktop, confirm the retained account and a harmless saved setting, and test the explicit switch only against disposable data. Never use production volumes for this check.
+The Docker workflow checks Windows PowerShell syntax, runs the simulations on Windows PowerShell 5.1 and PowerShell 7, then runs install, persisted upgrade, isolated restore and image-label checks using PowerShell on a disposable Linux Docker runner. Only an eligible push to `master` can publish the tested image. For a Windows smoke test use a disposable Windows checkout and Docker Desktop, run Install, Update and isolated Restore **without activation**, restart Docker Desktop and confirm the retained account and a harmless saved setting. Never use production volumes for this check.

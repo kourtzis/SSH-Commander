@@ -25,6 +25,12 @@ export const CHANGELOG: ChangelogEntry[] = [
           "Select the local Docker Desktop context yourself. The helper keeps all commands on that endpoint without changing your saved selection.",
         ],
       },
+      {
+        title: "Windows restore recovery",
+        items: [
+          "Restore verifies the active database before restarting. If rollback fails or the database cannot be confirmed, the app stays stopped and Restore reports the database names to check.",
+        ],
+      },
     ],
   },
   {
