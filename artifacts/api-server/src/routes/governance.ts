@@ -18,7 +18,8 @@ import { logAudit } from "../lib/audit.js";
 import { inbox, decide, inspect } from "../lib/governance/reviews.js";
 import { activePolicy, checkPolicy, definition, evaluate, results } from "../lib/governance/compliance.js";
 import { PolicyError } from "../lib/rollout-policy.js";
-import { GetMyNextActionsQueryParams, GetMyNextActionsResponse } from "@workspace/api-zod";
+import { GetMyNextActionsQueryParams, GetMyNextActionsResponse, GetDeviceAccessReviewResponse } from "@workspace/api-zod";
+import { deviceAccessReview } from "../lib/governance/device-access.js";
 import { childLogger } from "../lib/logger.js";
 import { myNextActions } from "../lib/governance/next-actions.js";
 const router: IRouter = Router();
@@ -102,6 +103,27 @@ router.put("/governance/settings", async (req, res) => {
   await setSetting("review_requirements", p);
   await logAudit(req, "review.settings", { details: p });
   res.json(p);
+});
+const reviewId = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(positive);
+const accessFilters = z.strictObject({
+  deviceId: reviewId,
+  page: reviewId.default(1),
+  q: z.string().max(100).regex(/^[^\p{Cc}]*$/u).trim().default(""),
+});
+// Authorize before parsing or looking up the device, so a denied caller
+// cannot distinguish missing devices, account names or empty result sets.
+router.get("/governance/device-access", async (req, res) => {
+  if ((req as any).apiTokenAuth) throw denied();
+  const viewer = await requireAdminAuth(req);
+  const { deviceId, q, page } = parse(accessFilters, req.query);
+  try {
+    const report = await deviceAccessReview(viewer.id, deviceId, q, page);
+    res.json(GetDeviceAccessReviewResponse.parse(report));
+  } catch (error) {
+    if (error instanceof PolicyError) throw error;
+    childLogger("device-access").warn("Could not verify a complete access review");
+    res.status(503).json({ error: "Access review unavailable. Narrow your search or try again." });
+  }
 });
 router.post("/governance/access", async (req, res) => {
   await requireAdminAuth(req);

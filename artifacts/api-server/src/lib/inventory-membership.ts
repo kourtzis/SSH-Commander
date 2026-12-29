@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import {
   routerGroupsTable as groups,
   groupRoutersTable as direct,
@@ -12,7 +13,7 @@ function requireComplete(ok: boolean) {
   if (!ok) throw Error("Incomplete group membership");
 }
 
-export async function inventoryMembership(tx: Tx, deviceCount: number, asOf: Date) {
+export async function inventoryMembership(tx: Tx, deviceCount: number, asOf: Date, onlyDevice?: number) {
   const definitions = await tx
     .select({ id: groups.id, name: groups.name, rules: groups.smartRules })
     .from(groups)
@@ -21,6 +22,7 @@ export async function inventoryMembership(tx: Tx, deviceCount: number, asOf: Dat
   const links = await tx
     .select({ device: direct.routerId, group: direct.groupId })
     .from(direct)
+    .where(onlyDevice === undefined ? undefined : eq(direct.routerId, onlyDevice))
     .limit(200001);
   const edges = await tx
     .select({ child: nested.childGroupId, parent: nested.parentGroupId })
@@ -33,6 +35,9 @@ export async function inventoryMembership(tx: Tx, deviceCount: number, asOf: Dat
       smart.length * deviceCount <= 2000000,
   );
   const groupsByDevice = new Map<number, Set<number>>();
+  // A device access review needs to distinguish an immediate membership
+  // from one inherited through a child, without loading other device facts.
+  const immediate = new Set<number>();
   const parents = new Map<number, number[]>();
   for (const { parent, child } of edges) {
     const ids = parents.get(child) ?? [];
@@ -41,6 +46,7 @@ export async function inventoryMembership(tx: Tx, deviceCount: number, asOf: Dat
   }
   let visits = 0;
   function assign(device: number, group: number) {
+    if (onlyDevice === device) immediate.add(group);
     const ids = groupsByDevice.get(device) ?? new Set<number>();
     const pending = [group];
     while (pending.length) {
@@ -54,12 +60,12 @@ export async function inventoryMembership(tx: Tx, deviceCount: number, asOf: Dat
   }
   for (const { device, group } of links) assign(device, group);
   if (smart.length) {
-    const facts = await inventoryFacts(tx);
+    const facts = await inventoryFacts(tx, onlyDevice === undefined ? undefined : [onlyDevice]);
     requireComplete(facts.length === deviceCount);
     for (const { id, rules } of smart) {
       requireComplete(validRules(rules));
       for (const device of members(rules, facts, +asOf)) assign(device.id, id);
     }
   }
-  return { groupsByDevice, definitions };
+  return { groupsByDevice, definitions, immediate };
 }

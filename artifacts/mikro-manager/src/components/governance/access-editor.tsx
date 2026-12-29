@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { previewAccess, type AccessGrant, type AccessPreview, type User } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { selectStyle } from "@/components/fleet/health-lists";
-const labels: Record<string, string> = {
+export const operationLabels: Record<string, string> = {
   view: "View inventory",
   health: "Read health",
   run: "Run scripts",
@@ -12,7 +12,9 @@ const labels: Record<string, string> = {
   compliance: "Read policy results",
   terminal: "Open terminal",
 };
-export function AccessEditor({ user }: { user: User }) {
+export function AccessEditor({ user, onLinkedClose }: { user: User; onLinkedClose?: () => void }) {
+  const labels = operationLabels;
+  const opened = useRef(false);
   const [open, setOpen] = useState(false),
     [data, setData] = useState<AccessPreview>(),
     [grants, setGrants] = useState<AccessGrant[]>([]),
@@ -55,13 +57,24 @@ export function AccessEditor({ user }: { user: User }) {
     setDirty(true);
     setVerified(false);
   }
+  // A link from a device opens the same unsaved preview as the Access button.
+  // Never reinitialize edits on a user-list refresh or save from a URL.
+  useEffect(() => {
+    if (onLinkedClose && !opened.current) {
+      opened.current = true;
+      void load("open");
+    }
+  }, [onLinkedClose]);
   const choices = type === "device" ? data?.devices : data?.groups;
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => load("open")}>
         Access
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) onLinkedClose?.();
+      }}>
         <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Access for {user.username}</DialogTitle>

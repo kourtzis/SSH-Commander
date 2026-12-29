@@ -30,3 +30,11 @@ Prefer a named component schema with a distinct name for a new JSON request body
 **Why:** An inline object can produce the same exported name for Orval's request type and its Zod parser. Generation succeeds but the combined package then fails with TS2308.
 
 **How to apply:** Reference the named component from the operation and check the shared library build after regenerating.
+
+## Mixed path and query parameters
+
+For new filtered reads, prefer a query-only selection if the resource identifier and paging filters would otherwise mix path and query parameters.
+
+**Why:** This Orval configuration can name both the path parser and the generated query type `OperationIdParams`, causing TS2308 in the shared barrel even though generation succeeded.
+
+**How to apply:** Keep published paths stable. Check the shared build for name collisions after introducing either kind of parameter on a route that already has the other.

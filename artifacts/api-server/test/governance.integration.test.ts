@@ -1,5 +1,6 @@
 import { it, expect, vi } from "vitest";
 import { checkNextActions } from "./next-actions-cases.js";
+import { checkDeviceAccess } from "./device-access-cases.js";
 import { eq, sql } from "drizzle-orm";
 import express from "express";
 import type { AddressInfo } from "node:net";
@@ -419,6 +420,9 @@ it.skipIf(!process.env.GOVERNANCE_TEST_DB)(
       expect((await api('fleet/inbox?kind=alerts')).data.items.some((row:any)=>row.href.endsWith(`findings&device=${b.id}`))).toBe(false);
       expect((await policy("retire", { id: p.id, revision: 2 })).status).toBe(200);
       expect((await api("governance/history")).data.length).toBeGreaterThanOrEqual(6);
+      const calls = execute.mock.calls.length;
+      await checkDeviceAccess(api, (id) => { who = id; }, admin.id);
+      expect(execute).toHaveBeenCalledTimes(calls);
     } finally {
       server.close();
       await pool.end();

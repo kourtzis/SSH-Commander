@@ -1,5 +1,6 @@
 import {AccessEditor} from "@/components/governance/access-editor";
 import { useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { useListUsers, getListUsersQueryKey, useResetUserTotp } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUsersMutations } from "@/hooks/use-mutations";
@@ -21,7 +22,17 @@ import { formatDate } from "@/lib/utils";
 
 export default function Users() {
   const { user } = useAuth();
-  const { data: users = [], isLoading } = useListUsers({ query: { queryKey: getListUsersQueryKey(), enabled: user?.role === 'admin' } });
+  const [, navigate] = useLocation();
+  const requested = new URLSearchParams(useSearch()).getAll("access");
+  const { data: users = [], isLoading, isError, isFetchedAfterMount } = useListUsers({
+    query: {
+      queryKey: getListUsersQueryKey(), enabled: user?.role === "admin",
+      refetchOnMount: requested.length ? "always" : true,
+    },
+  });
+  const target = requested.length === 1 && isFetchedAfterMount && !isError
+    ? users.find(u => String(u.id) === requested[0] && u.role === "operator")
+    : undefined;
   const { createUser, updateUser, deleteUser } = useUsersMutations();
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -154,6 +165,11 @@ export default function Users() {
         </Button>
       </div>
 
+      {!!requested.length && !target && (
+        isFetchedAfterMount || isError
+          ? <p role="alert">The linked operator is unavailable. Check the current user list.</p>
+          : <p role="status">Checking the linked account…</p>
+      )}
       <SelectionBar count={selection.count} label="users" onDelete={handleBulkDelete} onClear={selection.clear} isDeleting={isBulkDeleting} />
 
       <Card className="glass-panel overflow-hidden">
@@ -230,7 +246,11 @@ export default function Users() {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2">
-                          {u.role==="operator"&&<AccessEditor user={u}/>}
+                          {u.role==="operator"&&<AccessEditor
+                            key={target?.id === u.id ? "linked" : "normal"}
+                            user={u}
+                            onLinkedClose={target?.id === u.id ? () => navigate("/users", {replace:true}) : undefined}
+                          />}
                           {(u as any).totpEnabled && (
                             <Button variant="ghost" size="icon" title="Reset 2FA" className="text-amber-400 hover:text-amber-400 hover:bg-amber-500/10" onClick={() => handleResetTotp(u)} data-testid={`button-reset-totp-${u.id}`}>
                               <KeyRound className="w-4 h-4" />

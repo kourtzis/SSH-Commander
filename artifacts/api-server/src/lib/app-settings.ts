@@ -5,8 +5,12 @@
 import { db, appSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 
-export async function getSetting<T extends Record<string, unknown>>(key: string, fallback: T): Promise<T> {
-  const [row] = await db.select().from(appSettingsTable).where(eq(appSettingsTable.key, key)).limit(1);
+export async function getSetting<T extends Record<string, unknown>>(
+  key: string,
+  fallback: T,
+  source: Pick<typeof db, "select"> = db,
+): Promise<T> {
+  const [row] = await source.select().from(appSettingsTable).where(eq(appSettingsTable.key, key)).limit(1);
   if (!row) return fallback;
   // Merge over the fallback so newly-introduced fields get their defaults
   // even when the stored value predates them.

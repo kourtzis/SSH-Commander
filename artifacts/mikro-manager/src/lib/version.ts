@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Device access review",
+        items: [
+          "Administrators can open a device and choose Review access. Search by username to see effective permissions, administrator or legacy access, direct and inherited grants, and additional restrictions.",
+          "Refresh access to see current membership and revocations. Access editor opens the existing operator dialog without saving. The review is read-only and requires an administrator browser session.",
+        ],
+      },
+      {
         title: "Recorded firmware inventory",
         items: [
           "Fleet → Firmware inventory groups permitted devices by recorded vendor, model and version. Filter by group to find mixed versions and unknown values without contacting devices.",

@@ -14,6 +14,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.4.0] - 2026-12-29
 
+### Device access review
+
+- Administrators can open **Devices → device name → Review access** to search and page through accounts with effective access. The report explains administrator and legacy rights, direct grants, inherited group grants and account or approval restrictions.
+- **Refresh access** rechecks current membership and revocations. **Access editor** opens the operator’s existing dialog without saving changes. The report requires an administrator browser session and never connects to devices.
+
 ### Recorded firmware inventory
 
 - **Fleet → Firmware inventory** replaces the small OS list in Upgrades. Compare recorded vendor, model and version, including missing values. Mixed models have multiple known versions within the selected group.

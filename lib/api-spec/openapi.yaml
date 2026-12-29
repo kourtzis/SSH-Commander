@@ -130,6 +130,27 @@ paths:
     post: {"operationId": "decideChange", "tags": ["governance"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChangeDecision"}}}}, "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChangeReceipt"}}}}}}
   /governance/settings:
     put: {"operationId": "saveRequirements", "tags": ["governance"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReviewRequirements"}}}}, "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReviewRequirements"}}}}}}
+  /governance/device-access:
+    get:
+      operationId: getDeviceAccessReview
+      tags: [governance]
+      summary: Review effective access to one device (administrator browser sessions only)
+      parameters:
+        - { name: deviceId, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+        - { name: q, in: query, description: Literal username search, schema: { type: string, maxLength: 100 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      responses:
+        '200':
+          description: Up to ten matching accounts with effective operations and their sources
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceAccessPage' }
+        '400': { description: Invalid selection }
+        '401': { description: Sign in required }
+        '403': { description: Administrator session required }
+        '404': { description: Device unavailable }
+        '429': { description: Rate limit reached }
+        '503': { description: Cannot verify complete access }
   /governance/access:
     post: {"operationId": "previewAccess", "tags": ["governance"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessRequest"}}}}, "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessPreview"}}}}}}
   /governance/policies:
@@ -2559,6 +2580,45 @@ paths:
                   $ref: "#/components/schemas/OutputGroup"
 components:
   schemas:
+    DeviceAccessSource:
+      type: object
+      required: [kind, operations]
+      properties:
+        kind: { type: string, enum: [administrator, legacy, direct, group, nested, smart] }
+        groupName: { type: string }
+        operations:
+          type: array
+          description: Assigned operations before account and policy restrictions
+          items: { type: string, enum: [view, health, run, export, terminal, review, compliance] }
+    DeviceAccessAccount:
+      type: object
+      required: [id, username, role, operations, sources, restrictions]
+      properties:
+        id: { type: integer, minimum: 1 }
+        username: { type: string }
+        role: { type: string, enum: [admin, operator] }
+        operations:
+          type: array
+          description: Effective device permissions after account and policy restrictions
+          items: { type: string, enum: [view, health, run, export, terminal, review, compliance] }
+        sources:
+          type: array
+          items: { $ref: '#/components/schemas/DeviceAccessSource' }
+        restrictions:
+          type: array
+          items: { type: string }
+    DeviceAccessPage:
+      type: object
+      required: [deviceId, page, pages, total, accounts]
+      properties:
+        deviceId: { type: integer, minimum: 1 }
+        page: { type: integer, minimum: 1 }
+        pages: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        accounts:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/DeviceAccessAccount' }
     DeviceRemovalIds:
       type: array
       minItems: 1

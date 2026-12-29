@@ -1,4 +1,5 @@
 import {GovernanceSummary} from '@/components/governance/summary';
+import { DeviceAccess } from "@/components/governance/device-access";
 import { DeviceHealthPanel } from "@/components/fleet/device-health";
 import { useState } from "react";
 import { Link, useParams } from "wouter";
@@ -205,6 +206,7 @@ export default function DeviceOverview() {
           </div>
         ))}
       </dl>
+      <DeviceAccess key={`access-${id}`} deviceId={id} />
       <GovernanceSummary device={id}/>
       <DeviceHealthPanel key={id} id={id} />
       <History rows={data.activity} id={id} />

@@ -382,7 +382,8 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
       {
         status,
         method: req.method,
-        url: req.originalUrl,
+        // Search filters (including access-review usernames) stay out of diagnostics.
+        url: req.originalUrl.split("?")[0],
         sid: sid?.slice(0, 8) ?? "none",
         hasSession,
         hasUserId,

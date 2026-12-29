@@ -31,7 +31,8 @@ export const settingsSchema = z.strictObject({
   upgrades: z.boolean(),
   hours: z.number().int().min(1).max(168),
 });
-export const rules = () => getSetting("review_requirements", { jobs: false, upgrades: false, hours: 24 });
+export const rules = (source?: Pick<typeof db, "select">) =>
+  getSetting("review_requirements", { jobs: false, upgrades: false, hours: 24 }, source);
 export type Actor = Pick<User, "id" | "role" | "canTerminal" | "username">;
 export const denied = () =>
   new PolicyError("This operation is not available for your account or targets.", 403);
@@ -86,6 +87,11 @@ export async function access(
   return { user: u, grants, can, permits, ids: (op: Op) => [...allowed.keys()].filter((id) => can(op, id)) };
 }
 export type Access = Awaited<ReturnType<typeof access>>;
+// The account evaluator handles grant prerequisites; approval policy also
+// blocks interactive terminals for all roles, including administrators.
+export const effectiveOperations = (a: Access, device: number, jobsRequireApproval: boolean) =>
+  operations.filter((op) => a.can(op, device) && (op !== "terminal" || !jobsRequireApproval));
+
 export async function previewAccess(userId: number, grants?: Grants | null) {
   const user = await actor(userId);
   if (user.role === "admin" && grants) throw denied();
@@ -105,7 +111,7 @@ export async function previewAccess(userId: number, grants?: Grants | null) {
     groups,
     devices: devices.map((d) => ({
       ...d,
-      operations: operations.filter((op) => a.can(op, d.id) && (op !== "terminal" || !settings.jobs)),
+      operations: effectiveOperations(a, d.id, settings.jobs),
     })),
   };
 }
@@ -145,6 +151,6 @@ export async function scopedDevices(a: Access) {
   const policy = await rules();
   return rows.map((r) => ({
     ...r,
-    operations: operations.filter((op) => a.can(op, r.id) && (op !== "terminal" || !policy.jobs)),
+    operations: effectiveOperations(a, r.id, policy.jobs),
   }));
 }

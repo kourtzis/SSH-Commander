@@ -1132,6 +1132,96 @@ export const SaveRequirementsResponse = zod.object({
   hours: zod.number(),
 });
 
+/**
+ * @summary Review effective access to one device (administrator browser sessions only)
+ */
+export const getDeviceAccessReviewQueryDeviceIdMax = 2147483647;
+
+export const getDeviceAccessReviewQueryQMax = 100;
+
+export const getDeviceAccessReviewQueryPageMax = 2147483647;
+
+export const GetDeviceAccessReviewQueryParams = zod.object({
+  deviceId: zod.coerce
+    .number()
+    .min(1)
+    .max(getDeviceAccessReviewQueryDeviceIdMax),
+  q: zod.coerce
+    .string()
+    .max(getDeviceAccessReviewQueryQMax)
+    .optional()
+    .describe("Literal username search"),
+  page: zod.coerce
+    .number()
+    .min(1)
+    .max(getDeviceAccessReviewQueryPageMax)
+    .optional(),
+});
+
+export const getDeviceAccessReviewResponseTotalMin = 0;
+
+export const getDeviceAccessReviewResponseAccountsMax = 10;
+
+export const GetDeviceAccessReviewResponse = zod.object({
+  deviceId: zod.number().min(1),
+  page: zod.number().min(1),
+  pages: zod.number().min(1),
+  total: zod.number().min(getDeviceAccessReviewResponseTotalMin),
+  accounts: zod
+    .array(
+      zod.object({
+        id: zod.number().min(1),
+        username: zod.string(),
+        role: zod.enum(["admin", "operator"]),
+        operations: zod
+          .array(
+            zod.enum([
+              "view",
+              "health",
+              "run",
+              "export",
+              "terminal",
+              "review",
+              "compliance",
+            ]),
+          )
+          .describe(
+            "Effective device permissions after account and policy restrictions",
+          ),
+        sources: zod.array(
+          zod.object({
+            kind: zod.enum([
+              "administrator",
+              "legacy",
+              "direct",
+              "group",
+              "nested",
+              "smart",
+            ]),
+            groupName: zod.string().optional(),
+            operations: zod
+              .array(
+                zod.enum([
+                  "view",
+                  "health",
+                  "run",
+                  "export",
+                  "terminal",
+                  "review",
+                  "compliance",
+                ]),
+              )
+              .describe(
+                "Assigned operations before account and policy restrictions",
+              ),
+          }),
+        ),
+        restrictions: zod.array(zod.string()),
+      }),
+    )
+    .max(getDeviceAccessReviewResponseAccountsMax),
+});
+
 export const PreviewAccessBody = zod.object({
   userId: zod.number(),
   grants: zod

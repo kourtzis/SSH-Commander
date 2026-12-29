@@ -5,6 +5,83 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+export type DeviceAccessSourceKind =
+  (typeof DeviceAccessSourceKind)[keyof typeof DeviceAccessSourceKind];
+
+export const DeviceAccessSourceKind = {
+  administrator: "administrator",
+  legacy: "legacy",
+  direct: "direct",
+  group: "group",
+  nested: "nested",
+  smart: "smart",
+} as const;
+
+export type DeviceAccessSourceOperationsItem =
+  (typeof DeviceAccessSourceOperationsItem)[keyof typeof DeviceAccessSourceOperationsItem];
+
+export const DeviceAccessSourceOperationsItem = {
+  view: "view",
+  health: "health",
+  run: "run",
+  export: "export",
+  terminal: "terminal",
+  review: "review",
+  compliance: "compliance",
+} as const;
+
+export interface DeviceAccessSource {
+  kind: DeviceAccessSourceKind;
+  groupName?: string;
+  /** Assigned operations before account and policy restrictions */
+  operations: DeviceAccessSourceOperationsItem[];
+}
+
+export type DeviceAccessAccountRole =
+  (typeof DeviceAccessAccountRole)[keyof typeof DeviceAccessAccountRole];
+
+export const DeviceAccessAccountRole = {
+  admin: "admin",
+  operator: "operator",
+} as const;
+
+export type DeviceAccessAccountOperationsItem =
+  (typeof DeviceAccessAccountOperationsItem)[keyof typeof DeviceAccessAccountOperationsItem];
+
+export const DeviceAccessAccountOperationsItem = {
+  view: "view",
+  health: "health",
+  run: "run",
+  export: "export",
+  terminal: "terminal",
+  review: "review",
+  compliance: "compliance",
+} as const;
+
+export interface DeviceAccessAccount {
+  /** @minimum 1 */
+  id: number;
+  username: string;
+  role: DeviceAccessAccountRole;
+  /** Effective device permissions after account and policy restrictions */
+  operations: DeviceAccessAccountOperationsItem[];
+  sources: DeviceAccessSource[];
+  restrictions: string[];
+}
+
+export interface DeviceAccessPage {
+  /** @minimum 1 */
+  deviceId: number;
+  /** @minimum 1 */
+  page: number;
+  /** @minimum 1 */
+  pages: number;
+  /** @minimum 0 */
+  total: number;
+  /** @maxItems 10 */
+  accounts: DeviceAccessAccount[];
+}
+
 /**
  * @minItems 1
  * @maxItems 50
@@ -2503,6 +2580,24 @@ export type ManageOperations200 = {
 };
 
 export type GetMyNextActionsParams = {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  page?: number;
+};
+
+export type GetDeviceAccessReviewParams = {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  deviceId: number;
+  /**
+   * Literal username search
+   * @maxLength 100
+   */
+  q?: string;
   /**
    * @minimum 1
    * @maximum 2147483647

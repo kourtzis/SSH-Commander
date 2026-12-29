@@ -60,6 +60,7 @@ import type {
   CreateUserRequest,
   CredentialProfile,
   CredentialProfileRequest,
+  DeviceAccessPage,
   DeviceHealth,
   DeviceImportPreviewRequest,
   DeviceOverview,
@@ -83,6 +84,7 @@ import type {
   FleetSummary,
   GetBackupCoverageParams,
   GetChangeCalendarParams,
+  GetDeviceAccessReviewParams,
   GetFirmwareInventoryParams,
   GetGroupsCounts200,
   GetMyNextActionsParams,
@@ -1718,6 +1720,109 @@ export const useSaveRequirements = <
 > => {
   return useMutation(getSaveRequirementsMutationOptions(options));
 };
+
+/**
+ * @summary Review effective access to one device (administrator browser sessions only)
+ */
+export const getGetDeviceAccessReviewUrl = (
+  params: GetDeviceAccessReviewParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/governance/device-access?${stringifiedParams}`
+    : `/api/governance/device-access`;
+};
+
+export const getDeviceAccessReview = async (
+  params: GetDeviceAccessReviewParams,
+  options?: RequestInit,
+): Promise<DeviceAccessPage> => {
+  return customFetch<DeviceAccessPage>(getGetDeviceAccessReviewUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDeviceAccessReviewQueryKey = (
+  params?: GetDeviceAccessReviewParams,
+) => {
+  return [
+    `/api/governance/device-access`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetDeviceAccessReviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDeviceAccessReview>>,
+  TError = ErrorType<void>,
+>(
+  params: GetDeviceAccessReviewParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDeviceAccessReview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetDeviceAccessReviewQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDeviceAccessReview>>
+  > = ({ signal }) =>
+    getDeviceAccessReview(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDeviceAccessReview>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDeviceAccessReviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDeviceAccessReview>>
+>;
+export type GetDeviceAccessReviewQueryError = ErrorType<void>;
+
+/**
+ * @summary Review effective access to one device (administrator browser sessions only)
+ */
+
+export function useGetDeviceAccessReview<
+  TData = Awaited<ReturnType<typeof getDeviceAccessReview>>,
+  TError = ErrorType<void>,
+>(
+  params: GetDeviceAccessReviewParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDeviceAccessReview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDeviceAccessReviewQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 export const getPreviewAccessUrl = () => {
   return `/api/governance/access`;
