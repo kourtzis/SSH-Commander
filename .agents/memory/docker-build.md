@@ -1,6 +1,6 @@
 ---
 name: Docker build pitfalls (pnpm monorepo)
-description: pnpm version pinning, non-root image permissions and runtime conflicts in Windows startup simulations
+description: Docker build traps, Windows simulations and ambiguous CLI target selection
 ---
 
 The Dockerfile builds `kourtzis/ssh-commander` from a pnpm monorepo on
@@ -32,3 +32,11 @@ works on its own.
 **How to apply:** Keep the fixture process independent of PowerShell's private
 libraries. Confirm the fixture received an invocation before treating a timeout
 as Docker trouble. Don't change the real Docker client environment for this.
+
+**4. A successful Docker context lookup may be a fallback.**
+**Why:** With malformed client configuration, Docker CLI 27 returned exit code
+zero and the normal default context for both `context show` and formatted
+`context inspect`. Only stderr indicated that the saved selection was lost.
+**How to apply:** Treat context warnings as unverified selection, not as proof
+that the operator chose the default. Do not relay the warning text: it can
+contain private client paths or endpoint details.

@@ -2,6 +2,18 @@
 
 Use Docker Desktop in **Linux containers** mode, the Docker Compose v2 or newer plugin, Git and Windows PowerShell 5.1 or PowerShell 7. Start Docker Desktop before running the commands. Keep the checkout and `.env` in a private, non-synced directory. Review the scripts before running them. These commands use the repository source build, not a prepublished image.
 
+## Choose the local Docker target
+
+`Install`, `Update`, `Backup`, `Restore` and `Check` are for **this PC**. Starting with v3.2.1, the helper first checks Docker's effective context and endpoint without connecting to the engine. It stops if the selection is remote, unknown, inconsistent or produces a Docker configuration warning. It does not create `.env`, build an image, copy data or switch contexts on a blocked run. After verification, each Docker command uses the same local endpoint even if the saved context changes in another terminal.
+
+If the **Docker target** stage stops:
+
+1. Open a PowerShell session dedicated to local maintenance. Remove conflicting shell overrides such as `DOCKER_HOST` and `DOCKER_CONTEXT` from that session, not your other workspaces. Do not put Docker connection, TLS, builder or extra Compose environment-file settings in the project's `.env`. Keep the original app settings and keys.
+2. In Docker Desktop, confirm you intend to use **Linux containers on this PC**. Review `docker context ls` privately. It can show endpoint details; do not paste its output into a support request. If needed, explicitly select the local entry yourself, for example `docker context use desktop-linux` **only if that is your local Desktop context**. This changes the saved selection for other shells, too.
+3. Retry `.\scripts\windows.ps1 Check` on an existing installation or `Install` for a fresh checkout. If Docker reports a client configuration warning, resolve it first. Do not bypass the check by renaming a context.
+
+The helper accepts the standard local Docker Engine and Docker Desktop Linux named pipes on Windows. Linux checks support the standard local Docker sockets and the user's Docker Desktop socket. Context names alone do not establish locality. TCP (including localhost and forwarded ports), SSH, network pipes and nonstandard sockets are not accepted. A single host or context override must match the verified local selection. TLS or alternate Compose environment-file overrides make the target uncertain. Install and Update also refuse explicit builder overrides.
+
 ## Fresh install
 
 In PowerShell, clone your repository using the **Code → HTTPS** URL from GitHub. Replace `YOUR-GITHUB-URL` below. Don't put credentials in the URL.
@@ -19,9 +31,10 @@ First login uses `admin` and the initial password you configured. Otherwise star
 
 ## What is startup waiting for?
 
-In v3.2.0, `Install`, `Update` and `Check` name each stage and show elapsed seconds **since that stage started**. A new `+0s` line means the previous stage finished. Slow stages report progress about every 10 seconds. For example, this database took more than 10 seconds to become healthy:
+`Install`, `Update` and `Check` name each stage and show elapsed seconds **since that stage started**. A new `+0s` line means the previous stage finished. Slow stages report progress about every 10 seconds. For example, this database took more than 10 seconds to become healthy:
 
 ```text
+[Docker target +0s] Check
 [Docker Desktop +0s] Check
 [Docker Compose +0s] Check
 [Configuration +0s] Check
@@ -30,7 +43,7 @@ In v3.2.0, `Install`, `Update` and `Check` name each stage and show elapsed seco
 [App port +0s] Check
 [App health +0s] Check
 [Image version +0s] Check
-SSH Commander 3.2.0 ready at http://localhost:3000 (database healthy, HTTP healthy, image version verified).
+SSH Commander 3.2.1 ready at http://localhost:3000 (database healthy, HTTP healthy, image version verified).
 ```
 
 **To check again without changing anything**, run `.\scripts\windows.ps1 Check` from the original checkout. It reads the configuration, service state, published port, local `/api/healthz` response and running image label. It never builds, starts or stops services, writes `.env`, makes a backup or repairs data. Failure returns a nonzero exit code. The script does not print private settings, Docker output, HTTP bodies or container logs.
@@ -41,6 +54,7 @@ Use the last stage and message to choose the next step. Limits apply to the **wh
 
 | Stage | Limit | What to check |
 | --- | --- | --- |
+| Docker target | 15 s | [Choose a verified local context](#choose-the-local-docker-target). Clear conflicting overrides and resolve Docker client warnings. |
 | Docker Desktop | 60 s | Start Desktop, select Linux containers and confirm the intended Docker context. A missing CLI or Windows engine is reported separately. |
 | Docker Compose | 15 s | Enable or update the Compose plugin. A working Docker engine alone is not enough. |
 | Configuration | 30 s | Use the original checkout, project name and `.env`. If the database container is missing, confirm the project and original volume before doing anything else. |

@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.2.0** · [Release notes](CHANGELOG.md)
+**Version 3.2.1** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -383,6 +383,8 @@ pnpm --filter @workspace/mikro-manager run dev
 
 For a Windows source build, follow [Docker Desktop on Windows](docs/windows.md). Keep the original Compose project and volume when updating.
 
+**Check the Docker target first.** All five Windows helper commands now stop before they contact the engine or change files if the target is remote, ambiguous or unrecognized. [Choose the local Desktop context](docs/windows.md#choose-the-local-docker-target) yourself; the helper never switches contexts for you.
+
 **Windows startup checks (v3.2.0):** `Install`, `Update` and `Check` show the current stage and elapsed time, for example `[Database health +10s] Still waiting...`. Run `.\scripts\windows.ps1 Check` for a read-only check of Docker Desktop, Compose, PostgreSQL, the app port, HTTP health and the running image version. If app startup times out, leave migrations running and retry `Check`. See [stage limits and troubleshooting](docs/windows.md#if-a-stage-fails). Do not delete the volume or share `.env` or raw logs.
 
 Docker is the simplest way to run SSH Commander. There are two options: using Docker Compose (recommended) or running containers manually.
@@ -628,6 +630,8 @@ These are read by the API server container at startup. Production deployments **
 ---
 
 ## Upgrading
+
+**3.2.1:** Update the Windows helper and its startup script together. Confirm the local Docker Desktop context before running `Update`. No schema or data migration is required for this fix.
 
 **3.2.0:** Update the API and web app together and refresh open tabs to load the complete calendar and personal dashboard actions. No database or schedule changes are required.
 

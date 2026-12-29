@@ -2,6 +2,7 @@
 # Shared by Install, Update and the read-only Check. Only fixed messages and
 # validated public metadata go to the console, never Docker/HTTP output.
 $stage = $null
+$verifiedHost = $null
 $heartbeatMs = 10000
 $pollMs = 3000
 
@@ -48,6 +49,12 @@ function New-DockerProcess([string[]]$Arguments) {
  $p.StartInfo.RedirectStandardOutput = $true
  $p.StartInfo.RedirectStandardError = $true
  $p.StartInfo.RedirectStandardInput = $true
+ if ($verifiedHost) {
+  # Bind only this child to the already verified endpoint. A concurrent
+  # `docker context use` or context edit must not redirect later commands.
+  [void]$p.StartInfo.EnvironmentVariables.Remove('DOCKER_CONTEXT')
+  $p.StartInfo.EnvironmentVariables['DOCKER_HOST'] = $verifiedHost
+ }
  if ($version) { $p.StartInfo.EnvironmentVariables['SSH_BUILD_VERSION'] = $version }
  $quoted = foreach ($arg in $Arguments) {
   '"' + ($arg -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
@@ -85,9 +92,10 @@ function Stop-LocalCli([Diagnostics.Process]$Process) {
 function Invoke-DockerProcess([string[]]$Arguments) {
  [void](Get-RemainingMs)
  $p = New-DockerProcess $Arguments
- # Drain both pipes concurrently, including large builds. Retain only small
- # query results and the app launch error for classifying a port collision.
- $capture = $Arguments[0] -in @('info','inspect','volume') -or
+ # Drain both pipes concurrently, including large builds. Keep only short
+ # query results, context warnings and the app launch error for classification.
+ $contextRead = $Arguments[0] -eq 'context'
+ $capture = $Arguments[0] -in @('context','info','inspect','volume') -or
   ($Arguments[0] -eq 'compose' -and ($Arguments[1] -eq 'version' -or
    $Arguments[3] -in @('ps','port') -or $Arguments -contains '-Atc'))
  $launch = $Arguments -contains 'up' -and $Arguments[-1] -eq 'app'
@@ -96,7 +104,7 @@ function Invoke-DockerProcess([string[]]$Arguments) {
   $p.StandardInput.Close()
   if ($capture) { $stdout=$p.StandardOutput.ReadToEndAsync() }
   else { $stdout=$p.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null) }
-  if ($launch) { $stderr=$p.StandardError.ReadToEndAsync() }
+  if ($launch -or $contextRead) { $stderr=$p.StandardError.ReadToEndAsync() }
   else { $stderr=$p.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null) }
   # A hung plugin can keep the pipes open after the CLI exits. Bound both.
   while (!$p.WaitForExit([math]::Min(500,(Get-RemainingMs)))) {}
@@ -105,6 +113,9 @@ function Invoke-DockerProcess([string[]]$Arguments) {
   }
   [void](Get-RemainingMs)
   if ($stdout.IsFaulted -or $stderr.IsFaulted) { Stop-Stage $stage.Advice }
+  # Docker can warn about unreadable client settings yet exit successfully
+  # with the default endpoint. That is not a confirmed operator selection.
+  if ($contextRead -and $stderr.Result.Length) { Stop-Stage $stage.Advice }
   if ($launch -and $p.ExitCode -ne 0 -and
       $stderr.Result -match 'port is already allocated|address already in use|ports are not available|bind:') {
    Stop-Stage 'Port unavailable. Free the configured app port or choose an unused APP_PORT before retrying.'
@@ -127,11 +138,58 @@ function DockerRun {
 
 function Compose { DockerRun compose -f docker-compose.yml @args }
 
-function Wait-Engine {
- Start-Stage 'Docker Desktop' 60 'Engine unavailable. Start Docker Desktop, wait for the Linux engine and check the Docker context.'
+function Confirm-LocalTarget {
+ Start-Stage 'Docker target' 15 'Cannot verify the local Docker target. Clear conflicting overrides, select the local Docker Desktop context and retry.'
  $cli = Get-Command docker -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
  if (!$cli) { Stop-Stage 'Docker CLI missing. Install Docker Desktop and reopen PowerShell.' }
  $script:dockerPath = $cli.Source
+
+ # Do not infer locality from a context name, or trust a TCP address even
+ # on loopback: that port could be forwarded to another machine.
+ $localEndpoints = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+  'npipe:////./pipe/docker_engine'
+  'npipe:////./pipe/dockerDesktopLinuxEngine'
+ } else {
+  'unix:///var/run/docker.sock'
+  'unix:///run/docker.sock'
+  "unix://$HOME/.docker/desktop/docker.sock"
+ }
+ $blocked = 'Remote or unrecognized Docker target. Clear Docker overrides and select the local Docker Desktop context before retrying.'
+ if ($env:DOCKER_CONTEXT -and $env:DOCKER_HOST) {
+  Stop-Stage 'Conflicting Docker overrides. Clear DOCKER_CONTEXT and DOCKER_HOST, then select the local Docker Desktop context.'
+ }
+ if ($env:DOCKER_HOST -and [array]::IndexOf($localEndpoints,$env:DOCKER_HOST) -lt 0) { Stop-Stage $blocked }
+ if ($env:DOCKER_TLS_VERIFY -or $env:DOCKER_TLS -or $env:DOCKER_CERT_PATH -or $env:COMPOSE_ENV_FILES) {
+  Stop-Stage $stage.Advice
+ }
+ if ($Action -in @('Install','Update') -and ($env:BUILDKIT_HOST -or $env:BUILDX_BUILDER)) {
+  Stop-Stage 'Builder override detected. Use the local Docker Desktop builder without shell overrides before retrying.'
+ }
+ # Compose can load its own overrides after the Docker CLI resolves its context.
+ if (Test-Path -LiteralPath '.env') {
+  foreach ($line in [IO.File]::ReadLines((Join-Path $PWD '.env'))) {
+   if ($line -match '^\s*(?:export\s+)?["'']?(?:DOCKER_(?:HOST|CONTEXT|CERT_PATH|TLS|TLS_VERIFY|CONFIG)|COMPOSE_ENV_FILES|BUILDKIT_HOST|BUILDX_BUILDER)["'']?\s*[:=]') {
+    Stop-Stage 'Docker target settings in .env are ambiguous. Keep Docker settings separate and select the local Docker Desktop context.'
+   }
+  }
+ }
+ # Both commands read CLI metadata only. Inspect the effective selection,
+ # never interpolate a context name into arguments or print the returned host.
+ $selected = DockerRun context show
+ if (!$selected -or $selected -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z' -or
+     ($env:DOCKER_CONTEXT -and !$selected.Equals($env:DOCKER_CONTEXT)) -or
+     ($env:DOCKER_HOST -and !$selected.Equals('default'))) { Stop-Stage $stage.Advice }
+ $target = DockerRun context inspect --format '{{.Name}}|{{.Endpoints.docker.Host}}'
+ if (!$target) { Stop-Stage $stage.Advice }
+ $fields = $target.Split('|')
+ if ($fields.Length -ne 2 -or !$fields[0].Equals($selected)) { Stop-Stage $stage.Advice }
+ if ([array]::IndexOf($localEndpoints,$fields[1]) -lt 0 -or
+     ($env:DOCKER_HOST -and !$fields[1].Equals($env:DOCKER_HOST))) { Stop-Stage $blocked }
+ $script:verifiedHost = $fields[1]
+}
+
+function Wait-Engine {
+ Start-Stage 'Docker Desktop' 60 'Engine unavailable. Start Docker Desktop, wait for the Linux engine and check the Docker context.'
  do {
   $result = Invoke-DockerProcess @('info','--format','{{.OSType}}')
   if ($result.Code -eq 0) {

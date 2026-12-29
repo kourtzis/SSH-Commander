@@ -50,6 +50,7 @@ function Get-AppPort([string]$Value) {
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
 $version=$null
+Confirm-LocalTarget
 Wait-Engine
 Start-Stage 'Configuration' 30 'Check the source Compose file, VERSION and original .env in this checkout.'
 $version=(Get-Content -Raw VERSION).Trim()

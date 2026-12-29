@@ -4,7 +4,7 @@
 - [dual prompt-handling paths](prompt-handling-dual-path.md) — autoConfirm picks executeOnce+stuck-prompts vs interactive-session; keep them at parity (timeout suspension, restart reaper, bulk actions).
 - [mikro-manager fetch BASE_URL slash](mikro-manager-fetch-baseurl.md) — stripped-vs-kept trailing slash on baseUrl silently breaks fetch URLs; prefer one apiUrl() helper.
 - [api-zod is orval-generated](api-zod-codegen.md) — schemas come from lib/api-spec OpenAPI; add route validation via inline zod (zod/v4) or extend the spec, never hand-edit generated files.
-- [Docker build and test pitfalls](docker-build.md) — pin pnpm on Node 20, use COPY --chown + shared COREPACK_HOME; avoid Nix PowerShell/OpenSSL conflicts in simulated CLI tests.
+- [Docker pitfalls](docker-build.md) — pnpm pin, COPY --chown + shared COREPACK_HOME, Nix PowerShell/OpenSSL conflicts; a successful context lookup can silently fall back to default.
 - [otplib v13 API](otplib-v13.md) — v12 authenticator facade removed; generateSecret/generateURI/verifySync, and epochTolerance is SECONDS not steps.
 - [TanStack v5 + orval hooks](tanstack-orval-frontend.md) — keepPreviousData→placeholderData; passing options to orval hooks needs the generated queryKey explicitly.
 - [stale lib dist / TS6305](stale-lib-dist.md) — TS6305 cascade = rebuild the lib with `tsc -b --force`; some libs have no build script so `--if-present` no-ops.

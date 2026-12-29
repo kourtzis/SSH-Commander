@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.2.0";
+export const APP_VERSION = "3.2.1";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.2.1",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Windows Docker target protection",
+        items: [
+          "Windows setup, updates, backups, restores and checks stop before contacting a remote or uncertain Docker target.",
+          "Select the local Docker Desktop context yourself. The helper keeps all commands on that endpoint without changing your saved selection.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.2.0",
     date: "2026-12-29",

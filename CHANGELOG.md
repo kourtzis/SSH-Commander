@@ -12,6 +12,15 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.2.1] - 2026-12-29
+
+### Guard Windows maintenance against a remote Docker target
+
+- Install, Update, Backup, Restore and Check verify the selected Docker endpoint before contacting the engine or changing files. Remote connections, conflicting overrides and ambiguous settings stop the command without showing private connection details.
+- Commands use the verified local endpoint for the entire run, without changing the saved context. See [choosing a local Docker target](docs/windows.md#choose-the-local-docker-target).
+
+---
+
 ## [3.2.0] - 2026-12-29
 
 ### Windows Docker Desktop startup

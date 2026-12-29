@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { targetCases, targetSetup } from "./windows-target-cases.mjs";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const shell = process.argv[2] || "pwsh";
@@ -16,6 +17,7 @@ const version = readFileSync(join(repo, "VERSION"), "utf8").trim();
 const helper = readFileSync(join(repo, "scripts/windows-startup.ps1"), "utf8");
 const main = readFileSync(join(repo, "scripts/windows.ps1"), "utf8");
 const readOnly = [
+  "context show", "context inspect --format {{.Name}}|{{.Endpoints.docker.Host}}",
   "info --format {{.OSType}}", "compose version --short",
   ...["config -q", "ps -a -q db", "ps -q app", "port app 3000"].map(c => `compose -f docker-compose.yml ${c}`),
   "inspect --type container --format {{.State.Status}}:{{if .State.Health}}{{.State.Health.Status}}{{end}} db-id",
@@ -49,12 +51,15 @@ const cases = [
   ["http-hangs", "Check", /No healthy HTTP response/, "App health"],
   ["mismatch", "Check", /Version mismatch/],
   ["version-hangs", "Check", /Could not verify/, "Image version"],
+  ...targetCases,
 ];
 
 for (const [scenario, action, failure, deadline] of cases) {
   test(`${action}: ${scenario}`, { timeout: 40000 }, async t => {
     const dir = mkdtempSync(join(tmpdir(), "ssh startup "));
     const path = name => join(dir, name);
+    const target = targetSetup(scenario);
+    writeFileSync(path("target.json"), JSON.stringify(target.fixture));
     const requests = [];
     const http = createServer((req, res) => {
       requests.push(`${req.method} ${req.url}`);
@@ -89,12 +94,13 @@ for (const [scenario, action, failure, deadline] of cases) {
     writeFileSync(path("VERSION"), version);
     writeFileSync(path("scenario"), scenario);
     writeFileSync(path("port"), String(port));
-    const envText = `APP_PORT=${scenario === "invalid-port" ? "do-not-emit" : port}\nDB_PASSWORD=do-not-emit\n`;
+    const envText = `APP_PORT=${scenario === "invalid-port" ? "do-not-emit" : port}\nDB_PASSWORD=do-not-emit\n` + (target.dotenv ?? "");
     if (action !== "Install") writeFileSync(path(".env"), envText);
 
     // Only change executable selection and the clock budget in this private
     // copy. Exercise the real process, argument, pipe and HTTP implementations.
     const copy = helper
+      .replace("[Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT", target.windows ? "$true" : "$false")
       .replace(/\$cli = Get-Command docker .*/, `$cli = @{Source='${process.execPath.replaceAll("'", "''")}'}`)
       // A locally packaged PowerShell may set its own native library path.
       // Don't pass its private libraries to the fixture's Node runtime.
@@ -104,7 +110,7 @@ for (const [scenario, action, failure, deadline] of cases) {
       .replace("LimitMs=1000*$Seconds", `LimitMs=$(if ($Name -eq '${deadline ?? ""}') { 2000 } else { 1000*$Seconds })`);
     assert(!copy.includes("Get-Command docker") && copy.includes("'docker.cjs '") && copy.includes("{ 2000 }"));
     writeFileSync(path("scripts/windows-startup.ps1"), copy);
-    const env = { NO_COLOR: "1" };
+    const env = { NO_COLOR: "1", ...target.env };
     for (const key of ["PATH", "SystemRoot", "SystemDrive", "TEMP", "TMP", "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PSModulePath", "LD_LIBRARY_PATH"]) {
       if (process.env[key]) env[key] = process.env[key];
     }
@@ -128,7 +134,8 @@ for (const [scenario, action, failure, deadline] of cases) {
     const text = output.replace(/\x1b\[[\d;]*m/g, "").split(/\+\s+CategoryInfo/)[0].replace(/[\s|]+/g, " ");
     assert.equal(signal, null, text);
     assert.equal(code, failure ? 1 : 0, text);
-    assert.match(text, /\[Docker Desktop \+0s\]/);
+    assert.match(text, /\[Docker target \+0s\]/);
+    if (!target.failure) assert.match(text, /\[Docker Desktop \+0s\]/);
     if (deadline) {
       assert(began && elapsed >= 1700 && elapsed < 5500, `wait outside budget: ${Date.now()-start}ms ${text}`);
       assert.match(text, /Still waiting/);
@@ -145,7 +152,18 @@ for (const [scenario, action, failure, deadline] of cases) {
       assert(text.includes(`SSH Commander ${version} ready at http://localhost:${port}`), text);
       assert.match(text, /Database health .*App health .*Image version /);
     }
-    const calls = readFileSync(path("calls"), "utf8").trim().split("\n").map(JSON.parse);
+    const calls = existsSync(path("calls")) ? readFileSync(path("calls"), "utf8").trim().split("\n").map(JSON.parse) : [];
+    if (target.failure) {
+      assert.equal(requests.length, 0);
+      assert.doesNotMatch(text, /\[Docker Desktop /);
+      assert(!existsSync(path("launched")) && !existsSync(path("private-backups")));
+      if (action === "Install") assert(!existsSync(path(".env")));
+      if (action === "Restore") assert.equal(readFileSync(path("test copy.dump"), "utf8"), "original");
+      if (target.noCli) assert.equal(calls.length, 0);
+      else assert.deepEqual(calls.map(a => a.join(" ")), readOnly.slice(0, target.onlyShow || scenario === "context-ignored" ? 1 : 2));
+    } else {
+      assert.deepEqual(calls.slice(0, 2).map(a => a.join(" ")), readOnly.slice(0, 2));
+    }
     if (action === "Check") {
       for (const cmd of calls) assert(readOnly.includes(cmd.join(" ")), "unexpected Check operation");
       assert(!existsSync(path("private-backups")));

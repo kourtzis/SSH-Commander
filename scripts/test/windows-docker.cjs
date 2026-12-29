@@ -5,7 +5,7 @@ const argv = process.argv.slice(2);
 const calls = fs.existsSync("calls") ? fs.readFileSync("calls", "utf8").trim().split("\n").map(JSON.parse) : [];
 fs.appendFileSync("calls", JSON.stringify(argv) + "\n");
 const canary = "postgresql://private:do-not-emit@db:5432/private";
-console.error(`SESSION_SECRET=do-not-emit ${canary}`);
+if (argv[0] !== "context" || scenario === "target-warning") console.error(`SESSION_SECRET=do-not-emit ${canary}`);
 function fail(message = "") {
   console.error(message);
   console.log(canary);
@@ -18,8 +18,19 @@ function hang() {
 }
 function respond() {
   const [cmd, arg] = argv;
+  const target = JSON.parse(fs.readFileSync("target.json", "utf8"));
+  if (cmd === "context") {
+    if (arg === "show") return target.selected;
+    if (arg !== "inspect" || argv.length !== 4 || argv[3] !== "{{.Name}}|{{.Endpoints.docker.Host}}") fail();
+    if (scenario === "target-timeout") return hang();
+    if (scenario === "target-error") fail();
+    return target.report;
+  }
+  // Simulate the saved context changing as soon as inspection finishes.
+  // Every later process must use the verified endpoint, not that selection.
+  if (process.env.DOCKER_CONTEXT || process.env.DOCKER_HOST !== target.expectedHost) fail();
   if (cmd === "info") {
-    if (scenario === "engine-off" || (scenario === "delayed" && !calls.length)) fail();
+    if (scenario === "engine-off" || (scenario === "delayed" && !calls.some(a => a[0] === "info"))) fail();
     if (scenario === "engine-hangs") return hang();
     return scenario === "windows-engine" ? "windows" : "linux";
   }
