@@ -15,8 +15,42 @@ import {queueBackups} from "../lib/operations/queue.js";
 import { normalizeForCompare, computeConfigDiff } from "../lib/config-normalize.js";
 import { getBackupSchedule, setSetting, BACKUP_SCHEDULE_KEY } from "../lib/app-settings.js";
 import { logAudit } from "../lib/audit.js";
+import { z } from "zod/v4";
+import rateLimit from "express-rate-limit";
+import { backupCoverage } from "../lib/backup-coverage.js";
+import { childLogger } from "../lib/logger.js";
 
 const router: IRouter = Router();
+const log = childLogger("backup-coverage");
+const coverageQuery = z.strictObject({
+  group: z.string().regex(/^(all|ungrouped|[1-9]\d{0,9})$/)
+    .refine(g => g === "all" || g === "ungrouped" || Number(g) <= 2147483647).default("all"),
+  status: z.enum(["all", "current", "overdue", "never", "failed"]).default("all"),
+  page: z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).refine(p => p <= 2147483647).default(1),
+});
+
+// Like history and individual backups, this fleet-wide read is behind
+// scopedGuard. Do not expose aggregate counts to restricted identities.
+router.get("/backups/coverage", rateLimit({
+  limit: 45, windowMs: 60_000, keyGenerator: async req => String((await getCurrentUser(req))?.id ?? "guest"),
+  message: {error:"Wait a minute before refreshing backup coverage."},
+}), async (req,res) => {
+  requireAuth(req);
+  res.set("Cache-Control","private, no-store");
+  const parsed = coverageQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({error:"Invalid coverage filters."});
+    return;
+  }
+  try {
+    const page = await backupCoverage(parsed.data);
+    if (!page) res.status(404).json({error:"Group unavailable."});
+    else res.json(page);
+  } catch {
+    log.warn("Could not read a complete backup coverage snapshot");
+    res.status(503).json({error:"Backup coverage unavailable. Try again."});
+  }
+});
 
 const metaColumns = {
   id: configBackupsTable.id,

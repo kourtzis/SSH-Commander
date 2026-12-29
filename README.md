@@ -53,6 +53,17 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 - **Alerts → Inbox** combines current issues and 30 days of alert history. Delivery duplicates are grouped by type, source and UTC day; job failures share the job identity. Read and acknowledgement states are personal. Acknowledging never answers an SSH prompt or suppresses delivery. Operators see only their own job events; legacy job alerts without an owner link remain admin-only. Current data refreshes every 30 seconds.
 - **Devices → device name → Device health** shows daily checks and up to 30 outage periods. The duration starts at the first observed failed check and ends at recovery or the last check. Completed outages are retained for 90 days. Admins can opt individual identified RouterOS devices into read-only monitoring every 5, 15, 30 or 60 minutes using existing SSH settings. No discovery or changes are performed. The collector claims up to 12 devices per pass with three concurrent reads, bounded output and timeouts, and backs off on failures up to six hours. The page offers the latest 24 samples from 30 days of history. Stale readings include samples older than two intervals or followed by a failed attempt. Sensor availability and interface counters depend on the device and permissions. Interface readings cover up to 64 interfaces. Tunnel status reflects the running flag, not end-to-end reachability. Missing values, incomplete pool ranges and incomplete expiry data are not treated as healthy.
 
+### Configuration backup coverage
+
+Open **Maintenance → Backups → Coverage** as an administrator or an unrestricted operator. The same whole-fleet permission protects History and Coverage. Scoped operators cannot read either. **Refresh** reads saved metadata only. It does not contact devices, queue a capture, change retention or check the Windows database backup.
+
+- **Current** means the last successful capture is at most 24 elapsed hours old, including exactly 24 hours. **Overdue** means older than 24 hours. **Never backed up** means no successful version survives in history, including devices with only failed attempts. These match the dashboard’s backup rule. This is not a test of whether the configuration can be restored.
+- **Latest attempt failed** is separate. A device can be current and still have failed on the next attempt. Identical successful exports update the confirmation time on the retained version; that time counts for both freshness and latest attempt. Deleted or pruned attempts cannot appear.
+- **Whole fleet** counts each current inventory device once, regardless of the selected group, status or page. Group counts include nested groups and live Smart Group membership. Overlapping groups are not additive. **Ungrouped** means no membership. History for deleted devices does not count.
+- Choose a group name or use **Group** and **Status** to filter the device list (25 per page). **View history** shows the device’s most recent 100 versions and attempts. Click the capture or failed attempt timestamp to open that specific retained record, even outside the first 100. Use browser Back to return to the filtered list. Times are displayed locally.
+
+Incomplete reads hide the totals. Reset the filters if a group was deleted, or refresh for a new snapshot. A read stops rather than truncating at 50,000 devices, 1,000 groups, 200,000 direct and nesting links, 2 million device–Smart Group pairs or 2 million membership traversal steps. Each query has a six-second limit. The coverage endpoint allows 45 requests per account per minute.
+
 ### Smart Groups and staged rollouts
 
 1. In **Device Groups**, preview rules using **all** or **any**. Admins can save, edit and delete shared Smart Groups. These groups can be children of manual groups but cannot contain manual members or children. Text matching ignores case. Reachability uses the last recorded check, drift matches any out-of-sync comparison and backup age uses elapsed 24-hour periods since the latest successful capture (including unchanged captures). Missing data only matches `?` or Unknown. No rule initiates a network scan.
@@ -956,6 +967,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `POST` | `/api/routers/fingerprint-all` | Bulk vendor/model/OS probe |
 | `DELETE` | `/api/routers/:id/host-key` | Clear pinned SSH host-key fingerprint (re-pin on next connect) |
 | `GET` | `/api/routers/uptime` | Bulk current uptime % + sparkline series for every device |
+| `GET` | `/api/backups/coverage` | Whole-fleet configuration backup totals and 25 matching devices per page. Optional `group` (`all`, `ungrouped` or group ID), `status` (`all`, `current`, `overdue`, `never`, `failed`), `page` (starts at 1) |
 | `GET` | `/api/routers/:id/uptime?days=N` | Per-device daily uptime history |
 | `GET` | `/api/routers/:id/terminal` | Per-device terminal SSE stream (gated by `canTerminal`) |
 | `POST` | `/api/routers/:id/terminal/input` | Send input to per-device terminal (4 KiB cap) |

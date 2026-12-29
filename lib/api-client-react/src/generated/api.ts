@@ -33,6 +33,7 @@ import type {
   AuditPage,
   AuthResponse,
   AutomationReceipt,
+  BackupCoveragePage,
   BackupDiff,
   BackupPage,
   BackupRunInput,
@@ -79,6 +80,7 @@ import type {
   FleetPage,
   FleetPreferences,
   FleetSummary,
+  GetBackupCoverageParams,
   GetChangeCalendarParams,
   GetGroupsCounts200,
   GetMyNextActionsParams,
@@ -8255,6 +8257,103 @@ export function useListBackups<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getListBackupsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Read configuration backup coverage for the current inventory
+ */
+export const getGetBackupCoverageUrl = (params?: GetBackupCoverageParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/backups/coverage?${stringifiedParams}`
+    : `/api/backups/coverage`;
+};
+
+export const getBackupCoverage = async (
+  params?: GetBackupCoverageParams,
+  options?: RequestInit,
+): Promise<BackupCoveragePage> => {
+  return customFetch<BackupCoveragePage>(getGetBackupCoverageUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetBackupCoverageQueryKey = (
+  params?: GetBackupCoverageParams,
+) => {
+  return [`/api/backups/coverage`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetBackupCoverageQueryOptions = <
+  TData = Awaited<ReturnType<typeof getBackupCoverage>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetBackupCoverageParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBackupCoverage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetBackupCoverageQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getBackupCoverage>>
+  > = ({ signal }) => getBackupCoverage(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getBackupCoverage>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetBackupCoverageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getBackupCoverage>>
+>;
+export type GetBackupCoverageQueryError = ErrorType<void>;
+
+/**
+ * @summary Read configuration backup coverage for the current inventory
+ */
+
+export function useGetBackupCoverage<
+  TData = Awaited<ReturnType<typeof getBackupCoverage>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetBackupCoverageParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBackupCoverage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetBackupCoverageQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

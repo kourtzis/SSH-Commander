@@ -1,4 +1,6 @@
 import { recordParam, useDeviceTargets } from "@/components/fleet/device-actions";
+import { BackupCoverage } from "@/components/fleet/backup-coverage";
+import { Link, useSearch } from "wouter";
 import { useState, useMemo } from "react";
 import {
   useListBackups,
@@ -36,6 +38,24 @@ import { Archive, Play, Settings2, Trash2, FileText, CheckCircle2, XCircle, Arro
 import { formatDate } from "@/lib/utils";
 
 export default function Backups() {
+  const {user} = useAuth();
+  const search = useSearch();
+  const coverage = new URLSearchParams(search).get("tab") === "coverage";
+  if (!user || user.scoped) return <p role="alert">Backup history unavailable.</p>;
+  return <div className="space-y-5">
+    <nav className="flex gap-2" aria-label="Backup views">
+      <Button asChild variant={coverage ? "outline" : "default"}>
+        <Link href="/backups" aria-current={!coverage ? "page" : undefined}>History</Link>
+      </Button>
+      <Button asChild variant={coverage ? "default" : "outline"}>
+        <Link href="/backups?tab=coverage" aria-current={coverage ? "page" : undefined}>Coverage</Link>
+      </Button>
+    </nav>
+    {coverage ? <BackupCoverage viewerId={user.id}/> : <BackupHistory key={search}/>}
+  </div>;
+}
+
+function BackupHistory() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -47,7 +67,7 @@ export default function Backups() {
   
   const { data: routers = [] } = useListRouters();
   
-  const { data: backupPage, isLoading: isBackupsLoading } = useListBackups(
+  const { data: backupPage, isLoading: isBackupsLoading, isError: historyError } = useListBackups(
     { 
       routerId: routerIdFilter ? parseInt(routerIdFilter) : undefined,
       kind: kindFilter as any || undefined,
@@ -64,7 +84,7 @@ export default function Backups() {
   const selection = useSelection(backups.map((b: any) => b.id));
 
   // Run backup modal
-  const [isRunOpen, setIsRunOpen] = useState(initialIds.length > 0);
+  const [isRunOpen, setIsRunOpen] = useState(initialIds.length > 0 && !routerIdFilter && !recordParam("backup"));
   const [runRouterIds, setRunRouterIds] = useState<number[]>(initialIds);
   const [runGroupIds, setRunGroupIds] = useState<number[]>([]);
 
@@ -73,9 +93,10 @@ export default function Backups() {
   
   // View modal
   const [viewId, setViewId] = useState(() => recordParam("backup"));
-  const { data: viewBackup, isLoading: isViewLoading } = useGetBackup(viewId || 0, {
-    query: { enabled: !!viewId, queryKey: getGetBackupQueryKey(viewId || 0) }
+  const { data: backupRecord, isError: viewError, isFetching: isViewLoading } = useGetBackup(viewId || 0, {
+    query: { enabled: !!viewId, queryKey: getGetBackupQueryKey(viewId || 0), refetchOnMount: "always", retry: false }
   });
+  const viewBackup = !viewError && !isViewLoading ? backupRecord : undefined;
 
   // Diff modal
   const [isDiffOpen, setIsDiffOpen] = useState(false);
@@ -204,6 +225,8 @@ export default function Backups() {
             <div className="p-6 space-y-4">
               {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
             </div>
+          ) : historyError ? (
+            <p role="alert" className="p-6">Could not load backup history. Check your access and try again.</p>
           ) : backups.length === 0 ? (
             <div className="p-12 text-center">
               <Archive className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
@@ -259,10 +282,11 @@ export default function Backups() {
                       </td>
                       <td className="px-4 py-3 text-muted-foreground text-xs whitespace-nowrap">
                         {formatDate(b.createdAt)}
+                        {b.lastSeenAt && <div>Last confirmed {formatDate(b.lastSeenAt)}</div>}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setViewId(b.id)} disabled={b.status !== "success"}>
+                          <Button variant="ghost" size="icon" aria-label={`Open backup ${b.id} for ${b.routerName}`} className="h-7 w-7" onClick={() => setViewId(b.id)} disabled={b.status !== "success"}>
                             <FileText className="w-4 h-4" />
                           </Button>
                           {user?.role === "admin" && (
@@ -290,7 +314,7 @@ export default function Backups() {
               Backup Content
             </DialogTitle>
             <DialogDescription>
-              {viewBackup ? `${viewBackup.routerName} • ${formatDate(viewBackup.createdAt)}` : "Loading..."}
+              {viewBackup ? `${viewBackup.routerName} • ${formatDate(viewBackup.createdAt)}${viewBackup.lastSeenAt ? ` • Last confirmed ${formatDate(viewBackup.lastSeenAt)}` : ""}` : isViewLoading ? "Loading..." : "Backup unavailable."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex-1 overflow-hidden flex flex-col min-h-[400px]">

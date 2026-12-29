@@ -14,6 +14,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.4.0] - 2026-12-29
 
+### Configuration backup coverage
+
+- **Maintenance → Backups → Coverage** shows current, overdue and never-backed-up devices by group, including nested groups, Smart Groups and ungrouped devices. The fleet total counts each device once.
+- The dashboard and Coverage use the same inclusive 24-hour rule. Unchanged captures refresh it. Latest attempt failures remain visible separately without replacing the last successful version.
+- Filter by group and status, page through 25 devices at a time and follow history or record links without running backups. Incomplete reads hide totals. The existing whole-fleet permission applies.
+
 ### Device spreadsheet imports
 
 - In **Fleet → Devices → Import**, administrators can filter by new, invalid, repeated, in inventory or conflicting name. Review original row numbers and select only the new devices to create. A different SSH port represents a distinct endpoint and still requires a unique name.

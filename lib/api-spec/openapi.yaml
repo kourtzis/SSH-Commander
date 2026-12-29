@@ -1734,6 +1734,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BackupPage"
+  /backups/coverage:
+    get:
+      operationId: getBackupCoverage
+      tags: [backups]
+      summary: Read configuration backup coverage for the current inventory
+      parameters:
+        - { name: group, in: query, schema: { type: string, pattern: '^(all|ungrouped|[1-9][0-9]{0,9})$' } }
+        - { name: status, in: query, schema: { type: string, enum: [all, current, overdue, never, failed] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      responses:
+        "200":
+          description: Complete inventory and group counts with one page of at most 25 matching devices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupCoveragePage" }
+        "400": { description: Invalid selection }
+        "401": { description: Authentication required }
+        "403": { description: Whole-fleet backup access required }
+        "404": { description: Group no longer available }
+        "429": { description: Rate limit reached }
+        "503": { description: Could not read complete coverage }
   /backups/run:
     post:
       tags: [backups]
@@ -3986,6 +4007,52 @@ components:
         lastSeenAt: { type: ["string", "null"], format: date-time }
         content: { type: string }
       required: [id, routerName, routerIp, kind, status, sizeBytes, contentHash, createdAt, content]
+    BackupCoverageCounts:
+      type: object
+      required: [total, current, overdue, never, failed]
+      properties:
+        total: { type: integer, minimum: 0 }
+        current: { type: integer, minimum: 0 }
+        overdue: { type: integer, minimum: 0 }
+        never: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0, description: Latest attempt failed, independently of capture age }
+    BackupCoverageGroup:
+      type: object
+      required: [key, name, counts]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        counts: { $ref: "#/components/schemas/BackupCoverageCounts" }
+    BackupCoverageDevice:
+      type: object
+      required: [id, name, freshness, lastSuccessId, lastSuccessAt, attemptId, attemptAt, latestFailed]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        freshness: { type: string, enum: [current, overdue, never] }
+        lastSuccessId: { type: ["integer", "null"] }
+        lastSuccessAt: { type: ["string", "null"], format: date-time }
+        attemptId: { type: ["integer", "null"] }
+        attemptAt: { type: ["string", "null"], format: date-time }
+        latestFailed: { type: boolean }
+    BackupCoveragePage:
+      type: object
+      required: [complete, asOf, overall, groups, group, status, page, pages, total, items]
+      properties:
+        complete: { type: boolean }
+        asOf: { type: string, format: date-time }
+        overall: { $ref: "#/components/schemas/BackupCoverageCounts" }
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/BackupCoverageGroup" }
+        group: { type: string }
+        status: { type: string, enum: [all, current, overdue, never, failed] }
+        page: { type: integer }
+        pages: { type: integer }
+        total: { type: integer }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/BackupCoverageDevice" }
     BackupPage:
       type: object
       properties:

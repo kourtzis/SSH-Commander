@@ -3982,6 +3982,103 @@ export const ListBackupsResponse = zod.object({
 });
 
 /**
+ * @summary Read configuration backup coverage for the current inventory
+ */
+export const getBackupCoverageQueryGroupRegExp = new RegExp(
+  "^(all|ungrouped|[1-9][0-9]{0,9})$",
+);
+export const getBackupCoverageQueryPageMax = 2147483647;
+
+export const GetBackupCoverageQueryParams = zod.object({
+  group: zod.coerce
+    .string()
+    .regex(getBackupCoverageQueryGroupRegExp)
+    .optional(),
+  status: zod.enum(["all", "current", "overdue", "never", "failed"]).optional(),
+  page: zod.coerce
+    .number()
+    .min(1)
+    .max(getBackupCoverageQueryPageMax)
+    .optional(),
+});
+
+export const getBackupCoverageResponseOverallTotalMin = 0;
+
+export const getBackupCoverageResponseOverallCurrentMin = 0;
+
+export const getBackupCoverageResponseOverallOverdueMin = 0;
+
+export const getBackupCoverageResponseOverallNeverMin = 0;
+
+export const getBackupCoverageResponseOverallFailedMin = 0;
+
+export const getBackupCoverageResponseGroupsItemCountsTotalMin = 0;
+
+export const getBackupCoverageResponseGroupsItemCountsCurrentMin = 0;
+
+export const getBackupCoverageResponseGroupsItemCountsOverdueMin = 0;
+
+export const getBackupCoverageResponseGroupsItemCountsNeverMin = 0;
+
+export const getBackupCoverageResponseGroupsItemCountsFailedMin = 0;
+
+export const GetBackupCoverageResponse = zod.object({
+  complete: zod.boolean(),
+  asOf: zod.date(),
+  overall: zod.object({
+    total: zod.number().min(getBackupCoverageResponseOverallTotalMin),
+    current: zod.number().min(getBackupCoverageResponseOverallCurrentMin),
+    overdue: zod.number().min(getBackupCoverageResponseOverallOverdueMin),
+    never: zod.number().min(getBackupCoverageResponseOverallNeverMin),
+    failed: zod
+      .number()
+      .min(getBackupCoverageResponseOverallFailedMin)
+      .describe("Latest attempt failed"),
+  }),
+  groups: zod.array(
+    zod.object({
+      key: zod.string(),
+      name: zod.string(),
+      counts: zod.object({
+        total: zod
+          .number()
+          .min(getBackupCoverageResponseGroupsItemCountsTotalMin),
+        current: zod
+          .number()
+          .min(getBackupCoverageResponseGroupsItemCountsCurrentMin),
+        overdue: zod
+          .number()
+          .min(getBackupCoverageResponseGroupsItemCountsOverdueMin),
+        never: zod
+          .number()
+          .min(getBackupCoverageResponseGroupsItemCountsNeverMin),
+        failed: zod
+          .number()
+          .min(getBackupCoverageResponseGroupsItemCountsFailedMin)
+          .describe("Latest attempt failed"),
+      }),
+    }),
+  ),
+  group: zod.string(),
+  status: zod.enum(["all", "current", "overdue", "never", "failed"]),
+  page: zod.number(),
+  pages: zod.number(),
+  total: zod.number(),
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      freshness: zod.enum(["current", "overdue", "never"]),
+      lastSuccessId: zod.number().nullable(),
+      lastSuccessAt: zod.date().nullable(),
+      attemptId: zod.number().nullable(),
+      attemptAt: zod.date().nullable(),
+      latestFailed: zod.boolean(),
+    }),
+  ),
+});
+
+/**
  * @summary Run config backups now for selected routers/groups
  */
 export const RunBackupsBody = zod.object({

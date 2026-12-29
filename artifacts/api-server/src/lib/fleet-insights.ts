@@ -1,6 +1,7 @@
 import { db, type User, fleetPreferences } from "@workspace/db";
 import type { FleetSummary, FleetRecord, FleetDay, InboxAction, FleetPreferences } from "@workspace/api-zod";
 import { eq, sql, type SQL } from "drizzle-orm";
+import { captures, currentCapture } from "./backup-freshness.js";
 
 export const widgets = ["inventory", "trends", "coverage", "frequent", "activity", "upcoming"] as const;
 export const kinds = ["prompts", "outages", "failures", "drift", "backups", "upgrades"] as const;
@@ -9,7 +10,6 @@ const scope = (u: Viewer) => (u.role === "admin" ? sql`true` : sql`j.created_by=
 const cutoff = (days: number) =>
   sql`((now() at time zone 'UTC')::date - (${days}::integer - 1))::timestamp at time zone 'UTC'`;
 const recentReach = sql`select distinct on (router_id) router_id, last_reachable, last_checked_at from device_reachability where last_checked_at is not null order by router_id,last_checked_at desc`;
-const captures = sql`select router_id,max(coalesce(last_seen_at,created_at)) as captured from config_backups where status='success' group by router_id`;
 
 // One definition for counts, paged drill-downs and the live inbox. Days apply
 // only to historical failures: a live outage or prompt must not age out.
@@ -28,7 +28,7 @@ function issues(u: Viewer, days: number) {
  from drift_results d join golden_configs g on g.id=d.golden_config_id where not d.in_sync
  union all
  select 'backup:'||r.id||':'||coalesce(extract(epoch from b.captured)::bigint::text,'none'),'backups',r.name,case when b.captured is null then 'No successful backup · added' else 'Last successful backup' end,coalesce(b.captured,r.created_at),'/backups?device='||r.id
- from routers r left join (${captures}) b on b.router_id=r.id where b.captured is null or b.captured<now()-interval '24 hours'
+ from routers r left join (${captures}) b on b.router_id=r.id where not ${currentCapture}
  union all
  select 'upgrade:'||t.id,'upgrades',t.router_name,r.name||' · '||replace(t.status::text,'_',' '),coalesce(t.started_at,r.created_at),'/upgrades?run='||r.id
  from upgrade_tasks t join upgrade_runs r on t.run_id=r.id where r.status='running' and t.status in ('pending','backing_up','upgrading','rebooting','verifying')`;
@@ -128,7 +128,7 @@ export async function summary(u: Viewer): Promise<FleetSummary> {
     db.execute<
       Record<string, number>
     >(sql`select count(*)::int as devices,count(*) filter(where nullif(trim(r.os_version),'') is not null)::int as firmware,
- count(*) filter(where b.captured>=now()-interval '24 hours')::int as protected,
+ count(*) filter(where ${currentCapture})::int as protected,
  (select count(*)::int from router_groups) as groups,(select count(*)::int from snippets) as snippets,
  (select count(*)::int from batch_jobs j where ${scope(u)} and j.status in ('pending','running')) as active from routers r left join (${captures}) b on b.router_id=r.id`),
     db.execute<{ kind: (typeof kinds)[number]; n: number }>(

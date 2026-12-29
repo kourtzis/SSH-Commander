@@ -29,6 +29,18 @@ transport. Level comes from `LOG_LEVEL` (default info in prod, debug in dev).
 at runtime; plain stdout JSON is also the correct behaviour for a container
 (the orchestrator captures stdout).
 
+## Raw timestamps and generated validators
+
+**Why:** This workspace’s Drizzle PostgreSQL driver leaves raw `execute` timestamps as strings even with a `Date` type argument. Orval’s server response schemas expect real dates, so a type-correct response can still fail validation.
+
+**How to apply:** Convert and validate raw timestamp strings before using date comparisons or validating a response. Test with a non-UTC database zone.
+
+## Link assertions in jsdom
+
+**Why:** The installed jsdom selector engine can miss an anchor whose literal `href` contains `&`, even when the DOM attribute is correct.
+
+**How to apply:** In integration tests for links with multiple query parameters, select the anchors and compare `getAttribute("href")` directly instead of interpolating the URL into a CSS selector.
+
 ## Keep disposable database tests self-contained
 
 **Why:** Long-lived disposable database servers can keep the workspace waiting for a process to exit after tests finish.

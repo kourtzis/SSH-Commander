@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Configuration backup coverage",
+        items: [
+          "Open Backups → Coverage to compare nested and Smart Groups with ungrouped devices. Fleet totals count each device once.",
+          "An unchanged capture counts as current for 24 hours. A later failure is shown separately from the last success.",
+          "Filter by group and status, browse 25 devices per page and open retained records without launching work. Only whole-fleet readers can see coverage. Incomplete reads hide totals.",
+        ],
+      },
+      {
         title: "Review spreadsheet imports before saving",
         items: [
           "In Devices → Import, choose UTF-8 CSV or the first sheet of XLSX. Use up to 2 MiB, 10,000 data rows and 64 columns. Split files exceeding 1 MiB of request data.",

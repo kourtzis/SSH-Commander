@@ -1729,6 +1729,76 @@ export interface ConfigBackup {
   content: string;
 }
 
+export interface BackupCoverageCounts {
+  /** @minimum 0 */
+  total: number;
+  /** @minimum 0 */
+  current: number;
+  /** @minimum 0 */
+  overdue: number;
+  /** @minimum 0 */
+  never: number;
+  /**
+   * Latest attempt failed
+   * @minimum 0
+   */
+  failed: number;
+}
+
+export interface BackupCoverageGroup {
+  key: string;
+  name: string;
+  counts: BackupCoverageCounts;
+}
+
+export type BackupCoverageDeviceFreshness =
+  (typeof BackupCoverageDeviceFreshness)[keyof typeof BackupCoverageDeviceFreshness];
+
+export const BackupCoverageDeviceFreshness = {
+  current: "current",
+  overdue: "overdue",
+  never: "never",
+} as const;
+
+export interface BackupCoverageDevice {
+  id: number;
+  name: string;
+  freshness: BackupCoverageDeviceFreshness;
+  /** @nullable */
+  lastSuccessId: number | null;
+  /** @nullable */
+  lastSuccessAt: string | null;
+  /** @nullable */
+  attemptId: number | null;
+  /** @nullable */
+  attemptAt: string | null;
+  latestFailed: boolean;
+}
+
+export type BackupCoveragePageStatus =
+  (typeof BackupCoveragePageStatus)[keyof typeof BackupCoveragePageStatus];
+
+export const BackupCoveragePageStatus = {
+  all: "all",
+  current: "current",
+  overdue: "overdue",
+  never: "never",
+  failed: "failed",
+} as const;
+
+export interface BackupCoveragePage {
+  complete: boolean;
+  asOf: string;
+  overall: BackupCoverageCounts;
+  groups: BackupCoverageGroup[];
+  group: string;
+  status: BackupCoveragePageStatus;
+  page: number;
+  pages: number;
+  total: number;
+  items: BackupCoverageDevice[];
+}
+
 export interface BackupPage {
   items: ConfigBackupMeta[];
   total: number;
@@ -2557,6 +2627,30 @@ export const ListBackupsKind = {
   manual: "manual",
   scheduled: "scheduled",
   pre_upgrade: "pre_upgrade",
+} as const;
+
+export type GetBackupCoverageParams = {
+  /**
+   * @pattern ^(all|ungrouped|[1-9][0-9]{0,9})$
+   */
+  group?: string;
+  status?: GetBackupCoverageStatus;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  page?: number;
+};
+
+export type GetBackupCoverageStatus =
+  (typeof GetBackupCoverageStatus)[keyof typeof GetBackupCoverageStatus];
+
+export const GetBackupCoverageStatus = {
+  all: "all",
+  current: "current",
+  overdue: "overdue",
+  never: "never",
+  failed: "failed",
 } as const;
 
 export type DiffBackupsParams = {
