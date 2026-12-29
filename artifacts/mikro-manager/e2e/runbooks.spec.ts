@@ -387,6 +387,50 @@ for (const actor of ["reviewer", "requester"] as const) {
   });
 }
 
+for (const actor of ["reviewer", "requester"] as const) {
+  test(`expiry blocks the ${actor} at the deadline, before the inbox reply`, async ({ page }) => {
+    const reviewing = actor === "reviewer";
+    const api = createTransport(reviewing ? "pending" : "approved");
+    const deadline = Date.parse(api.expires);
+    // Avoid landing on an ordinary 30-second inbox poll.
+    await page.clock.install({ time: new Date(deadline - 112_000) });
+    await signIn(page, api, actor);
+    await page.goto("/governance?tab=approvals&review=7");
+    const primary = button(page, reviewing ? "Approve" : "Release approved change");
+    if (reviewing) await page.getByRole("textbox", { name: "Decision reason" }).fill("Checked target");
+    await expect(primary).toBeEnabled();
+    if (!reviewing) await primary.press("Enter");
+    const start = reviewing ? primary : button(page, "Start approved change");
+    await expect(start).toBeEnabled();
+    await page.clock.pauseAt(new Date(deadline - 1_000));
+    await page.clock.runFor(999);
+    await expect(start).toBeEnabled();
+    expect(api.writes).toEqual([]);
+
+    const deliver = api.holdInbox();
+    try {
+      const refresh = page.waitForRequest("**/api/governance", { timeout: 5000 });
+      await page.clock.runFor(1);
+      await page.clock.resume();
+      await refresh;
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      await expect(page.getByText(/The deadline for request #7 has passed/)).toBeVisible();
+      await expect(primary).toBeDisabled();
+      await primary.evaluate((el: HTMLButtonElement) => el.click());
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      expect(api.writes).toEqual([]);
+      // Only the backend can authoritatively close the request.
+      api.expireReview(7);
+    } finally {
+      deliver();
+    }
+    await expect(page.getByText("Request #7 expired. Submit a fresh request to proceed.")).toBeVisible();
+    await expect(primary).toHaveCount(0);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(api.writes).toEqual([]);
+  });
+}
+
 test("recovery preserves evidence and creates a linked record needing a new approval", async ({ page }) => {
   const api = createTransport("completed");
   await signIn(page, api, "requester");

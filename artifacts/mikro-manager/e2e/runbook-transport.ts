@@ -200,6 +200,7 @@ export function createTransport(
   const stale = new Set<number>();
   const held = new Map<number, Promise<void>>();
   const decisions = new Map<number, Promise<void>>();
+  const inbox = new Map<number, Promise<void>>();
   if (initial !== "empty") {
     const previous = record(original, { bookId: original.id, values: { node: "north-new" } });
     if (initial === "approved") approve(previous);
@@ -340,6 +341,7 @@ export function createTransport(
     throw new Error(`Unexpected simulated request: ${actor} ${method} ${path}`);
   }
   async function respond(actor: Actor, method: string, path: string, body?: unknown) {
+    if (method === "GET" && path === "/api/governance") await inbox.get(0);
     const inspection = /^\/api\/governance\/reviews\/(\d+)$/.exec(path);
     if (method === "GET" && inspection) await held.get(Number(inspection[1]));
     if (method === "GET" && inspection && stale.has(Number(inspection[1]))) {
@@ -361,6 +363,15 @@ export function createTransport(
     writes,
     holdInspection: (id: number) => hold(held, id),
     holdDecision: (id: number) => hold(decisions, id),
+    holdInbox: () => hold(inbox, 0),
+    expires,
+    expireReview(id: number) {
+      const change = changes.find((c) => c.summary.reviewId === id);
+      if (!change || !["pending", "approved"].includes(change.review ?? "")) {
+        throw new Error(`No open review ${id}`);
+      }
+      change.review = change.summary.state = "expired";
+    },
     invalidateSnapshot: (id: number) => stale.add(id),
   };
 }

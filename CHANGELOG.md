@@ -12,6 +12,15 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.1.3] - 2026-12-29
+
+### Approval deadlines in the inbox
+
+- At the displayed deadline, the inbox disables decisions, closes any open release confirmation and checks the request with the server. It sends no decision.
+- The inbox distinguishes a local deadline from a server-confirmed expiry. If a tab was in the background, the inbox checks deadlines again when you return.
+
+---
+
 ## [3.1.2] - 2026-12-29
 
 ### Prevent duplicate approval and release requests

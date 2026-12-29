@@ -37,4 +37,6 @@ The delayed inspection checks hold the response to an already inspected proposal
 
 The slow decision cases record and apply a simulated approval or release, then hold its reply. They check a burst of clicks, repeated Enter presses, the busy state, the exact request count and the final change record. Filter with `runbooks.spec.ts -g "a slow"`.
 
+Expiry checks use a simulated browser clock. One millisecond before the deadline the action is still available. At the deadline the inbox must block the decision and dismiss an open confirmation, even while the refreshed inbox response is held. Only the simulated server can report the final expired state. Filter with `runbooks.spec.ts -g "expiry blocks"`.
+
 All API requests are intercepted before navigation. The simulated release completes immediately; no application server, database, accounts, device credentials or live routers are needed. To run only the original navigation checks, append `navigation.spec.ts` to `test:navigation`.

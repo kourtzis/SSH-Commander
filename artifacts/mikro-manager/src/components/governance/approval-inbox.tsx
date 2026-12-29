@@ -26,6 +26,7 @@ import { formatDate } from "@/lib/utils";
 import { useAuth } from "@/contexts/auth-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConfirm } from "@/components/confirm-dialog";
+import { pastDeadline, useApprovalDeadlines } from "./approval-deadlines";
 
 function Requirements({ current }: { current: ReviewRequirements }) {
   const [form, set] = useState(current),
@@ -100,7 +101,7 @@ function Requirements({ current }: { current: ReviewRequirements }) {
     </Card>
   );
 }
-function Inspection({ r }: { r: ChangeReview }) {
+function Inspection({ r, overdue }: { r: ChangeReview; overdue: boolean }) {
   const queryKey = getInspectChangeQueryKey(r.id);
   const { data, isError, fetchStatus, isFetchedAfterMount } = useInspectChange(r.id, {
     query: { queryKey, retry: false, staleTime: 0, refetchOnMount: "always" },
@@ -115,16 +116,17 @@ function Inspection({ r }: { r: ChangeReview }) {
   // Cached data is still present on a background fetch, even when paused
   // offline. Never offer it as a successfully revalidated inspection.
   const checking = !isFetchedAfterMount || fetchStatus !== "idle";
-  const ready = !busy && !checking && !isError && !!data;
+  const ready = !overdue && !busy && !checking && !isError && !!data;
   useEffect(() => {
-    if (isError) setConfirming(false);
-  }, [isError]);
+    if (isError || overdue) setConfirming(false);
+  }, [isError, overdue]);
 
   function current() {
     // A refetch can start before React commits the disabled button state.
     const live = client.getQueryState(queryKey);
     return (
       ready &&
+      !pastDeadline(r) &&
       live?.status === "success" &&
       live.fetchStatus === "idle" &&
       !live.isInvalidated &&
@@ -134,7 +136,9 @@ function Inspection({ r }: { r: ChangeReview }) {
   async function decide(action: string) {
     // A burst of activations can reach this handler before React commits
     // the disabled fieldset. Claim the decision synchronously.
-    if (deciding.current || ((action === "approve" || action === "release") && !current())) return;
+    // Recheck wall time synchronously in case the browser delayed our timer.
+    if (deciding.current || pastDeadline(r) || ((action === "approve" || action === "release") && !current()))
+      return;
     deciding.current = true;
     setBusy(true);
     setError("");
@@ -188,7 +192,7 @@ function Inspection({ r }: { r: ChangeReview }) {
         </>
       )}
       {busy && <p role="status">Submitting decision…</p>}
-      <fieldset disabled={busy} aria-busy={busy} className="flex flex-wrap gap-2">
+      <fieldset disabled={busy || overdue} aria-busy={busy} className="flex flex-wrap gap-2">
         {r.state === "pending" && r.canReview && (
           <>
             <label className="w-full">
@@ -210,7 +214,7 @@ function Inspection({ r }: { r: ChangeReview }) {
         )}
         {r.mine && r.state === "approved" && (
           <AlertDialog
-            open={confirming && !isError}
+            open={confirming && !isError && !overdue}
             onOpenChange={(open) => setConfirming(open && current())}
           >
             <AlertDialogTrigger asChild>
@@ -218,7 +222,10 @@ function Inspection({ r }: { r: ChangeReview }) {
             </AlertDialogTrigger>
             <AlertDialogContent
               onCloseAutoFocus={(event) => {
-                if (!ready && withdraw.current) {
+                if (overdue) {
+                  event.preventDefault();
+                  document.getElementById(`approval-deadline-${r.id}`)?.focus();
+                } else if (!ready && withdraw.current) {
                   event.preventDefault();
                   withdraw.current.focus();
                 }
@@ -227,7 +234,8 @@ function Inspection({ r }: { r: ChangeReview }) {
               <AlertDialogHeader>
                 <AlertDialogTitle>Release this exact change?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Start a live {r.kind} on {r.count} reviewed devices. This can interrupt connectivity.
+                  Start a live {r.kind} on {r.count} reviewed devices. This can interrupt connectivity.{" "}
+                  Expires {formatDate(r.expiresAt)}.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               {checking && <p role="status">Checking the snapshot…</p>}
@@ -262,6 +270,11 @@ export function ApprovalInbox({
   const { user } = useAuth(),
     [selected, setSelected] = useState(initial),
     [filter, setFilter] = useState(initial ? "all" : "open");
+  const asOf = useApprovalDeadlines(reviews);
+  const inspected = reviews.find((r) => r.id === selected);
+  const expired = inspected?.state === "expired";
+  const awaitingExpiry =
+    inspected && ["pending", "approved"].includes(inspected.state) && pastDeadline(inspected, asOf);
   const rows = reviews.filter(
     (r) =>
       filter === "all" ||
@@ -295,6 +308,18 @@ export function ApprovalInbox({
           </Button>
         ))}
       </div>
+      {(expired || awaitingExpiry) && (
+        <p
+          role="alert"
+          tabIndex={-1}
+          id={`approval-deadline-${selected}`}
+          className="border-l-2 border-amber-500 pl-3"
+        >
+          {expired
+            ? `Request #${selected} expired. Submit a fresh request to proceed.`
+            : `The deadline for request #${selected} has passed. Waiting for server confirmation.`}
+        </p>
+      )}
       {!rows.length && <p role="status">No matching requests.</p>}
       {rows.map((r) => (
         <Card key={r.id} className="glass-panel p-4 break-words">
@@ -307,8 +332,11 @@ export function ApprovalInbox({
                 Requested by {r.by} · {formatDate(r.createdAt)}
               </p>
               <p className="text-primary capitalize">
-                {r.state}{" "}
-                {["pending", "approved"].includes(r.state) && `· Expires ${formatDate(r.expiresAt)}`}
+                {["pending", "approved"].includes(r.state)
+                  ? pastDeadline(r, asOf)
+                    ? `Deadline reached · ${formatDate(r.expiresAt)}`
+                    : `${r.state} · Expires ${formatDate(r.expiresAt)}`
+                  : r.state}
               </p>
               {r.reviewer && (
                 <p>
@@ -336,7 +364,9 @@ export function ApprovalInbox({
               </Button>
             )}
           </div>
-          {selected === r.id && ["pending", "approved"].includes(r.state) && <Inspection r={r} />}
+          {selected === r.id && ["pending", "approved"].includes(r.state) && (
+            <Inspection r={r} overdue={pastDeadline(r, asOf)} />
+          )}
         </Card>
       ))}
     </div>

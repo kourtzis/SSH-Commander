@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.1.2";
+export const APP_VERSION = "3.1.3";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.1.3",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Approval deadlines in the inbox",
+        items: [
+          "At the displayed deadline, the inbox disables decisions, closes any open release confirmation and checks the request with the server. It sends no decision.",
+          "The inbox distinguishes a local deadline from a server-confirmed expiry. If a tab was in the background, the inbox checks deadlines again when you return.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.1.2",
     date: "2026-12-29",

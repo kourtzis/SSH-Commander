@@ -94,7 +94,7 @@ for (const [width, role] of [
               state: approved ? "approved" : "pending",
               reason: approved ? "Checked the change" : null,
               reviewer: approved ? 1 : null,
-              expiresAt: createdAt,
+              expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
               canReview: true,
               mine: false,
             },
