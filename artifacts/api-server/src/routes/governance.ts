@@ -22,6 +22,8 @@ import { GetMyNextActionsQueryParams, GetMyNextActionsResponse, GetDeviceAccessR
 import { deviceAccessReview } from "../lib/governance/device-access.js";
 import { childLogger } from "../lib/logger.js";
 import { myNextActions } from "../lib/governance/next-actions.js";
+import { GetExceptionDeadlinesResponse } from "@workspace/api-zod";
+import { exceptionDeadlines, exceptionFilters } from "../lib/governance/exception-deadlines.js";
 const router: IRouter = Router();
 const parse = <T>(schema: z.ZodType<T>, body: unknown) => {
   const r = schema.safeParse(body);
@@ -76,6 +78,21 @@ router.get("/governance/actions", async (req, res): Promise<void> => {
       "Action summary failed",
     );
     res.status(500).json({ error: "Could not load your next actions. Try again." });
+  }
+});
+// A read-only route: do not invoke the inbox expiry sweep or checkPolicy.
+router.get("/governance/exceptions", async (req, res) => {
+  if ((req as any).apiTokenAuth || !req.session?.userId) throw denied();
+  const admin = await requireAdminAuth(req);
+  const parsed = exceptionFilters.safeParse(req.query);
+  if (!parsed.success) throw new PolicyError("Check the selected policy, dates and time zone.", 400);
+  try {
+    const result = await exceptionDeadlines(admin.id, parsed.data);
+    res.json(GetExceptionDeadlinesResponse.parse(result));
+  } catch (error) {
+    if (error instanceof PolicyError) throw error;
+    childLogger("exception-deadlines").warn("Could not verify the complete deadline list");
+    res.status(503).json({error:"Could not verify the exception list. Check policy and group limits or retry."});
   }
 });
 router.get("/governance/history", async (req, res) => {

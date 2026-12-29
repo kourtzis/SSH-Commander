@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Compliance exception deadlines",
+        items: [
+          "Administrators can open Approvals & compliance → Exceptions to see upcoming and expired exceptions. Filter by policy and UTC or local dates, with a warning for the next seven days.",
+          "Review the exact active revision and see the latest check separately. The list rechecks deadlines on return and at expiry. No automatic extensions or changes to historical checks.",
+        ],
+      },
+      {
         title: "Filtered audit log export",
         items: [
           "Administrators can preview a UTC window in Audit Log, then download up to 5,000 matching events across all pages. Change the filters to narrow larger selections.",

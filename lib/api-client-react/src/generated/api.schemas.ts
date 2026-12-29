@@ -919,6 +919,62 @@ export interface ChangeReceipt {
   jobId?: number;
 }
 
+export interface DeadlinePolicy {
+  id: number;
+  revision: number;
+  name: string;
+}
+
+export type ExceptionDeadlineStatus =
+  (typeof ExceptionDeadlineStatus)[keyof typeof ExceptionDeadlineStatus];
+
+export const ExceptionDeadlineStatus = {
+  upcoming: "upcoming",
+  expired: "expired",
+} as const;
+
+export type ExceptionDeadlineCheck =
+  (typeof ExceptionDeadlineCheck)[keyof typeof ExceptionDeadlineCheck];
+
+export const ExceptionDeadlineCheck = {
+  missing: "missing",
+  recheck: "recheck",
+  unknown: "unknown",
+  compliant: "compliant",
+  noncompliant: "noncompliant",
+  exempt: "exempt",
+} as const;
+
+export interface ExceptionDeadline {
+  policyId: number;
+  revision: number;
+  policy: string;
+  routerId: number;
+  device: string;
+  until: string;
+  position: number;
+  status: ExceptionDeadlineStatus;
+  effective: boolean;
+  check: ExceptionDeadlineCheck;
+  /** @nullable */
+  checkedAt: string | null;
+  /** @nullable */
+  validUntil: string | null;
+}
+
+export interface ExceptionDeadlinePage {
+  asOf: string;
+  /** @nullable */
+  nextExpiry: string | null;
+  upcoming: number;
+  expired: number;
+  omitted: number;
+  page: number;
+  pages: number;
+  policies: DeadlinePolicy[];
+  items: ExceptionDeadline[];
+}
+
 export interface PolicyException {
   id: number;
   until: string;
@@ -2968,6 +3024,41 @@ export type GetMyNextActionsParams = {
    */
   page?: number;
 };
+
+export type GetExceptionDeadlinesParams = {
+  state?: GetExceptionDeadlinesState;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  policyId?: number;
+  /**
+   * @minLength 1
+   * @maxLength 80
+   */
+  zone?: string;
+  /**
+   * @pattern ^\d{4}-\d{2}-\d{2}$
+   */
+  from?: string;
+  /**
+   * @pattern ^\d{4}-\d{2}-\d{2}$
+   */
+  to?: string;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  page?: number;
+};
+
+export type GetExceptionDeadlinesState =
+  (typeof GetExceptionDeadlinesState)[keyof typeof GetExceptionDeadlinesState];
+
+export const GetExceptionDeadlinesState = {
+  upcoming: "upcoming",
+  expired: "expired",
+} as const;
 
 export type GetDeviceAccessReviewParams = {
   /**

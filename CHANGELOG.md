@@ -14,6 +14,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.7.0] - 2026-12-29
 
+### Compliance exception deadlines
+
+- Administrators can [review exceptions](README.md#review-compliance-exception-deadlines) by policy and inclusive UTC or local dates. Upcoming flags the next seven days; Expired starts with the most recent deadline. The list refreshes at expiry and on return to the tab.
+- Current members and policy revisions are verified separately from check freshness. Review links reject changed or retired revisions. Expired exemptions no longer appear current in open Findings; History retains recorded results. No automatic renewal or enforcement changes.
+
 ### Filtered audit log export
 
 - Added [Audit Log CSV export](README.md#export-a-filtered-audit-log) for signed-in administrators. Narrow retained activity by UTC minute window, search, actor ID, action and resource type. Preview counts across all pages. More than 5,000 matches require narrower filters.

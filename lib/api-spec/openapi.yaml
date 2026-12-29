@@ -167,6 +167,30 @@ paths:
         '403': { description: Browser session required }
         '429': { description: Rate limit reached }
         '500': { description: Could not load next actions }
+  /governance/exceptions:
+    get:
+      operationId: getExceptionDeadlines
+      tags: [governance]
+      summary: Read current policy exception deadlines for an administrator
+      description: Inclusive calendar dates in the requested IANA zone, filtered by current membership. No checks, reviews or policy edits run.
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [upcoming, expired] } }
+        - { name: policyId, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+        - { name: zone, in: query, schema: { type: string, minLength: 1, maxLength: 80 } }
+        - { name: from, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { name: to, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      responses:
+        '200':
+          description: Counts, active policy choices and up to 25 matching deadlines
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExceptionDeadlinePage' }
+        '400': { description: Invalid selection or dates }
+        '401': { description: Sign in required }
+        '403': { description: Administrator browser session required }
+        '429': { description: Request limit reached }
+        '503': { description: Cannot verify complete deadlines }
   /governance/history:
     get: {"operationId": "getPolicyHistory", "tags": ["governance"], "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyFinding"}}}}}}}
   /governance/reviews/{id}:
@@ -3150,6 +3174,46 @@ components:
     ChangeInspection: {"type": "object", "properties": {"name": {"type": "string"}, "sourceId": {"type": "integer"}, "scheduleId": {"type": "integer"}, "window": {"type": "object"}, "settings": {"type": "object"}, "risk": {"type": "string"}, "targets": {"type": "array", "items": {"$ref": "#/components/schemas/ReviewTarget"}}}, "required": ["name", "settings", "risk", "targets"]}
     ChangeDecision: {"type": "object", "properties": {"id": {"type": "integer"}, "action": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "action", "reason"]}
     ChangeReceipt: {"type": "object", "properties": {"id": {"type": "integer"}, "upgradeId": {"type": "integer"}, "jobId": {"type": "integer"}}, "required": ["id"]}
+    DeadlinePolicy:
+      type: object
+      required: [id, revision, name]
+      properties:
+        id: { type: integer }
+        revision: { type: integer }
+        name: { type: string }
+    ExceptionDeadline:
+      type: object
+      required: [policyId, revision, policy, routerId, device, until, position, status, effective, check, checkedAt, validUntil]
+      properties:
+        policyId: { type: integer }
+        revision: { type: integer }
+        policy: { type: string }
+        routerId: { type: integer }
+        device: { type: string }
+        until: { type: string }
+        position: { type: integer }
+        status: { type: string, enum: [upcoming, expired] }
+        effective: { type: boolean }
+        check: { type: string, enum: [missing, recheck, unknown, compliant, noncompliant, exempt] }
+        checkedAt: { type: [string, 'null'] }
+        validUntil: { type: [string, 'null'] }
+    ExceptionDeadlinePage:
+      type: object
+      required: [asOf, nextExpiry, upcoming, expired, omitted, page, pages, items, policies]
+      properties:
+        asOf: { type: string }
+        nextExpiry: { type: [string, 'null'] }
+        upcoming: { type: integer }
+        expired: { type: integer }
+        omitted: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
+        policies:
+          type: array
+          items: { $ref: '#/components/schemas/DeadlinePolicy' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ExceptionDeadline' }
     PolicyException: {"type": "object", "properties": {"id": {"type": "integer"}, "until": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "until", "reason"]}
     ComplianceDefinition: {"type": "object", "properties": {"name": {"type": "string"}, "goldenId": {"type": "integer"}, "maxAgeHours": {"type": "integer"}, "ignore": {"type": "array", "items": {"type": "string"}}, "required": {"type": "array", "items": {"type": "string"}}, "exceptions": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyException"}}}, "required": ["name", "goldenId", "maxAgeHours", "ignore", "required", "exceptions"]}
     CompliancePolicy: {"type": "object", "properties": {"id": {"type": "integer"}, "revision": {"type": "integer"}, "definition": {"$ref": "#/components/schemas/ComplianceDefinition"}, "retiredAt": {"type": "string"}, "author": {"type": "integer"}, "updatedAt": {"type": "string"}}, "required": ["id", "revision", "definition", "author", "updatedAt"]}

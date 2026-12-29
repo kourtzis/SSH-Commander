@@ -78,6 +78,7 @@ import type {
   DriftResult,
   DryRunEntry,
   ErrorResponse,
+  ExceptionDeadlinePage,
   ExportFleetChange200,
   ExportJobParams,
   FingerprintAllRouters200,
@@ -90,6 +91,7 @@ import type {
   GetBackupCoverageParams,
   GetChangeCalendarParams,
   GetDeviceAccessReviewParams,
+  GetExceptionDeadlinesParams,
   GetFirmwareInventoryParams,
   GetGroupsCounts200,
   GetMyNextActionsParams,
@@ -1615,6 +1617,110 @@ export function useGetMyNextActions<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetMyNextActionsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Inclusive calendar dates in the requested IANA zone, filtered by current membership. No checks, reviews or policy edits run.
+ * @summary Read current policy exception deadlines for an administrator
+ */
+export const getGetExceptionDeadlinesUrl = (
+  params?: GetExceptionDeadlinesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/governance/exceptions?${stringifiedParams}`
+    : `/api/governance/exceptions`;
+};
+
+export const getExceptionDeadlines = async (
+  params?: GetExceptionDeadlinesParams,
+  options?: RequestInit,
+): Promise<ExceptionDeadlinePage> => {
+  return customFetch<ExceptionDeadlinePage>(
+    getGetExceptionDeadlinesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetExceptionDeadlinesQueryKey = (
+  params?: GetExceptionDeadlinesParams,
+) => {
+  return [`/api/governance/exceptions`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetExceptionDeadlinesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getExceptionDeadlines>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetExceptionDeadlinesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getExceptionDeadlines>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetExceptionDeadlinesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getExceptionDeadlines>>
+  > = ({ signal }) =>
+    getExceptionDeadlines(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getExceptionDeadlines>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetExceptionDeadlinesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getExceptionDeadlines>>
+>;
+export type GetExceptionDeadlinesQueryError = ErrorType<void>;
+
+/**
+ * @summary Read current policy exception deadlines for an administrator
+ */
+
+export function useGetExceptionDeadlines<
+  TData = Awaited<ReturnType<typeof getExceptionDeadlines>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetExceptionDeadlinesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getExceptionDeadlines>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetExceptionDeadlinesQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

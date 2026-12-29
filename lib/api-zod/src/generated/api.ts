@@ -1454,6 +1454,86 @@ export const GetMyNextActionsResponse = zod.object({
   attention: zod.number().min(getMyNextActionsResponseAttentionMin),
 });
 
+/**
+ * Inclusive calendar dates in the requested IANA zone, filtered by current membership. No checks, reviews or policy edits run.
+ * @summary Read current policy exception deadlines for an administrator
+ */
+export const getExceptionDeadlinesQueryPolicyIdMax = 2147483647;
+
+export const getExceptionDeadlinesQueryZoneMax = 80;
+
+export const getExceptionDeadlinesQueryFromRegExp = new RegExp(
+  "^\\d{4}-\\d{2}-\\d{2}$",
+);
+export const getExceptionDeadlinesQueryToRegExp = new RegExp(
+  "^\\d{4}-\\d{2}-\\d{2}$",
+);
+export const getExceptionDeadlinesQueryPageMax = 2147483647;
+
+export const GetExceptionDeadlinesQueryParams = zod.object({
+  state: zod.enum(["upcoming", "expired"]).optional(),
+  policyId: zod.coerce
+    .number()
+    .min(1)
+    .max(getExceptionDeadlinesQueryPolicyIdMax)
+    .optional(),
+  zone: zod.coerce
+    .string()
+    .min(1)
+    .max(getExceptionDeadlinesQueryZoneMax)
+    .optional(),
+  from: zod.coerce
+    .string()
+    .regex(getExceptionDeadlinesQueryFromRegExp)
+    .optional(),
+  to: zod.coerce.string().regex(getExceptionDeadlinesQueryToRegExp).optional(),
+  page: zod.coerce
+    .number()
+    .min(1)
+    .max(getExceptionDeadlinesQueryPageMax)
+    .optional(),
+});
+
+export const GetExceptionDeadlinesResponse = zod.object({
+  asOf: zod.string(),
+  nextExpiry: zod.string().nullable(),
+  upcoming: zod.number(),
+  expired: zod.number(),
+  omitted: zod.number(),
+  page: zod.number(),
+  pages: zod.number(),
+  policies: zod.array(
+    zod.object({
+      id: zod.number(),
+      revision: zod.number(),
+      name: zod.string(),
+    }),
+  ),
+  items: zod.array(
+    zod.object({
+      policyId: zod.number(),
+      revision: zod.number(),
+      policy: zod.string(),
+      routerId: zod.number(),
+      device: zod.string(),
+      until: zod.string(),
+      position: zod.number(),
+      status: zod.enum(["upcoming", "expired"]),
+      effective: zod.boolean(),
+      check: zod.enum([
+        "missing",
+        "recheck",
+        "unknown",
+        "compliant",
+        "noncompliant",
+        "exempt",
+      ]),
+      checkedAt: zod.string().nullable(),
+      validUntil: zod.string().nullable(),
+    }),
+  ),
+});
+
 export const GetPolicyHistoryResponseItem = zod.object({
   id: zod.number().optional(),
   policyId: zod.number().optional(),
