@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createTransport, longSite, type Actor } from "./runbook-transport";
+import { createTransport, largeInventory, longSite, type Actor } from "./runbook-transport";
 
 async function signIn(page: Page, api: ReturnType<typeof createTransport>, actor: Actor) {
   // Install before navigation. Only Vite assets and the local app can reach
@@ -284,6 +284,50 @@ test("recovery preserves evidence and creates a linked record needing a new appr
       },
     },
   ]);
+});
+
+test("topology: list all 151 devices and restore the map at 150", async ({ page }) => {
+  const api = createTransport("empty", largeInventory());
+  await signIn(page, api, "requester");
+  await page.goto("/topology");
+  const main = page.getByRole("main");
+  const map = main.getByRole("region", { name: /^Site map/ });
+  const notice = main.getByText("Showing the list. Narrow the selection to 150 devices for the map.");
+  const connections = main.locator("p").filter({ hasText: "↔" });
+  const backbone = "Router 001 ↔ Router 151 · Backbone";
+
+  // Phones default to List. Request Map explicitly on every viewport.
+  await button(page, "Map").press("Enter");
+  await expect(main.getByRole("status")).toHaveText("151 devices · 3 documented connections");
+  await expect(notice).toBeVisible();
+  await expect(map).toHaveCount(0);
+  // Only inventory rows include addresses; endpoint links must not count.
+  const rows = main.getByRole("link", { name: /192\.0\.2\./ });
+  await expect(rows).toHaveCount(151);
+  await expect(rows.last()).toHaveAttribute("href", "/routers/151");
+  await expect(rows.last()).toContainText("Router 151");
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows.last()).toBeInViewport();
+  await expect(connections).toHaveText([
+    backbone,
+    "Router 001 ↔ Switch 075 · West uplink",
+    "Switch 075 ↔ Router 151 · East uplink",
+  ]);
+
+  const search = main.getByRole("textbox", { name: "Search inventory" });
+  await search.focus();
+  await page.keyboard.type("Router");
+  await expect(main.getByRole("status")).toHaveText("150 devices · 1 documented connections");
+  await expect(map).toBeVisible();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("Router");
+  await expect(notice).toHaveCount(0);
+  await expect(map.getByRole("link")).toHaveCount(150);
+  await expect(map.getByRole("link", { name: /^Router 151/ })).toHaveAttribute("href", "/routers/151");
+  await expect(main.getByRole("link", { name: /^Switch 075/ })).toHaveCount(0);
+  await expect(connections).toHaveText([backbone]);
+  await expect(map.locator("svg path")).toHaveCount(1);
+  expect(api.writes).toEqual([]);
 });
 
 for (const view of ["Map", "List"]) {

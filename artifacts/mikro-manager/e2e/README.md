@@ -31,4 +31,6 @@ The browser uses the real editor, proposal, change record and approval inbox. Ea
 
 The changed-proposal checks first inspect a valid pending or approved request. Reopening it in the same session then returns a simulated HTTP 409. The inbox must remove cached details, explain how to submit a fresh change, and block approval or release. The only allowed decision sent is the reviewer's rejection or the requester's withdrawal. Run just these cases by appending `runbooks.spec.ts -g "a changed proposal"` to `test:navigation`.
 
+The map-limit check starts with 151 simulated devices and verifies the fallback list reaches the final device. Typing `Router` removes one switch and restores the 150-device map without moving focus. Only connections between visible devices should remain in the map and connection list. Run just this check by appending `runbooks.spec.ts -g "151 devices"` to `test:navigation`.
+
 All API requests are intercepted before navigation. The simulated release completes immediately; no application server, database, accounts, device credentials or live routers are needed. To run only the original navigation checks, append `navigation.spec.ts` to `test:navigation`.

@@ -24,6 +24,30 @@ const inventory: TopologyInventory = {
   ],
   links: [{ a: 1, b: 2, label: "Trunk A" }],
 };
+
+export function largeInventory(): TopologyInventory {
+  // Searching for routers drops a middle device, not the last row. The
+  // switch appears on both sides of a link so both endpoints must be checked.
+  return {
+    devices: Array.from({ length: 151 }, (_, i) => {
+      const id = i + 1;
+      return {
+        id,
+        name: id === 75 ? "Switch 075" : `Router ${String(id).padStart(3, "0")}`,
+        address: `192.0.2.${id}`,
+        site: "Lab",
+        health: "reachable",
+        affected: false,
+      };
+    }),
+    links: [
+      { a: 1, b: 151, label: "Backbone" },
+      { a: 1, b: 75, label: "West uplink" },
+      { a: 75, b: 151, label: "East uplink" },
+    ],
+  };
+}
+
 const createdAt = new Date().toISOString();
 const expires = new Date(Date.parse(createdAt) + 86_400_000).toISOString();
 const accounts = {
@@ -151,7 +175,10 @@ function complete(change: ChangeRecord) {
 
 // One in-memory transport per test, shared only by that test's two actors.
 // Advance the review on explicit decisions, never on a read or a preview.
-export function createTransport(initial: "empty" | "pending" | "approved" | "completed" = "empty") {
+export function createTransport(
+  initial: "empty" | "pending" | "approved" | "completed" = "empty",
+  topology = inventory,
+) {
   const books = [original];
   const changes: ChangeRecord[] = [];
   const writes: { actor: Actor; path: string; body: unknown }[] = [];
@@ -205,7 +232,7 @@ export function createTransport(initial: "empty" | "pending" | "approved" | "com
         case "/api/job-templates":
           return [template];
         case "/api/orchestration/topology":
-          return inventory;
+          return topology;
         case "/api/orchestration":
           return { books, changes: changes.map((c) => c.summary), more: false };
         case "/api/governance":
