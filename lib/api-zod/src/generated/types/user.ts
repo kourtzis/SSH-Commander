@@ -8,6 +8,11 @@
 import type { UserRole } from "./userRole";
 
 export interface User {
+  scoped?: boolean;
+  scopeOps?: string[];
+  accessRevision?: string;
+  reviewJobs?: boolean;
+  reviewUpgrades?: boolean;
   id: number;
   username: string;
   email?: string;

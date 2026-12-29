@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 // ─── Authentication Routes ──────────────────────────────────────────
 // Session-based auth using express-session. Login validates credentials
 // with bcrypt, stores userId in the session, and the session cookie
@@ -352,7 +353,9 @@ router.get("/auth/me", async (req, res) => {
     res.status(401).json({ error: "Not authenticated" });
     return;
   }
-  res.json(publicUser(user));
+  const {access,rules,operations}=await import('../lib/governance/access.js');
+  const a=await access(user),policy=await rules();
+  res.json({...publicUser(user),scoped:!!a.grants,scopeOps:a.grants?operations.filter(op=>a.ids(op).length>0):[],accessRevision:createHash('sha256').update(JSON.stringify([a.grants,operations.map(op=>a.ids(op).sort((x,y)=>x-y)),user.role,user.canTerminal])).digest('hex'),reviewJobs:policy.jobs,reviewUpgrades:policy.upgrades,canTerminal:user.canTerminal&&!policy.jobs});
 });
 
 export default router;

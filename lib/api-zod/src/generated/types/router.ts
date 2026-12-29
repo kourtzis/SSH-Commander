@@ -7,6 +7,7 @@
  */
 
 export interface Router {
+  operations?: string[];
   id: number;
   name: string;
   ipAddress: string;

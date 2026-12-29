@@ -53,7 +53,8 @@ function feed(u: Viewer) {
  else 'event:'||event_type||':'||coalesce(entity_key,md5(subject))||':'||(created_at at time zone 'UTC')::date end as identity
  from (select event_type,subject,status,created_at,entity_key,id from alert_events where status<>'suppressed' and ${visibleAlert(u)} and created_at>=${cutoff(30)}) a) events
  order by identity,created_at desc,id desc),
- combined as (select * from live union all select d.* from deliveries d where not exists(select 1 from live l where l.key=d.key or (l.kind='outages' and d.key like 'event:device_down:%' and d.href=l.href)))
+ findings as (select distinct on (c.policy_id,c.router_id) c.*,r.name,p.definition->>'name' policy from policy_checks c join compliance_policies p on p.id=c.policy_id and p.revision=c.revision join routers r on r.id=c.router_id where p.retired_at is null order by c.policy_id,c.router_id,c.id desc),
+ combined as (select * from live union all select 'policy:'||policy_id||':'||revision||':'||router_id||':'||status,'alerts',policy||' · '||name,case when valid_until<=now() then 'Evidence expired' else status||' · '||evidence end,checked_at,'/governance?tab=findings&device='||router_id from findings where status in ('noncompliant','unknown') or valid_until<=now() union all select d.* from deliveries d where not exists(select 1 from live l where l.key=d.key or (l.kind='outages' and d.key like 'event:device_down:%' and d.href=l.href)))
  select c.*,coalesce(m.seen,false) as seen,coalesce(m.acknowledged,false) as acknowledged from combined c left join inbox_marks m on m.user_id=${u.id} and m.event_key=c.key`;
 }
 

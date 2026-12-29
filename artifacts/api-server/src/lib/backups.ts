@@ -184,6 +184,12 @@ export async function runBackupsForRouters(
     while (cursor < routers.length) {
       const r = routers[cursor++];
       try {
+        // A legacy operator may have switched to restricted access while
+        // this queue was draining. Only the system owns scheduled backups.
+        if (createdBy && kind==='manual') {
+          const {actor,grantList}=await import('./governance/access.js');
+          if(await grantList(await actor(createdBy))){summary.failed++;continue;}
+        }
         const out = await runBackupForRouter(r, kind, createdBy);
         if (out.ok && out.unchanged) summary.unchanged++;
         else if (out.ok) summary.succeeded++;

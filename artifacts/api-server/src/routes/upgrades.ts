@@ -79,6 +79,9 @@ router.post("/upgrades", async (req, res) => {
   const name = parsed.data.name?.trim() || `Upgrade ${new Date().toISOString().slice(0, 16).replace("T", " ")}`;
   const preBackup = parsed.data.preBackup ?? true;
 
+  const {holdUpgrade}=await import('../lib/governance/reviews.js');
+  const reviewId=await holdUpgrade(user,targets,{name,preBackup,direct:routerIds,groups:groupIds},(req as any).apiTokenAuth?.tokenId);
+  if(reviewId){res.status(202).json({reviewId});return;}
   const [run] = await db.insert(upgradeRunsTable).values({
     name,
     status: "running",

@@ -1,3 +1,4 @@
+import {Link} from "wouter";
 import { useState } from "react";
 import { 
   useListAuditLog, 
@@ -142,7 +143,9 @@ export default function AuditPage() {
                       <td className="px-6 py-3">
                         {item.resourceType ? (
                           <div className="flex flex-col">
-                            <span className="font-medium text-foreground">{item.resourceName || item.resourceId}</span>
+                            {item.resourceType==='review'?<Link className="underline" href={`/governance?review=${item.resourceId}`}>Request #{item.resourceId}</Link>:item.resourceType==='policy'?<Link className="underline" href={`/governance?tab=history&policy=${item.resourceId}`}>Policy #{item.resourceId}</Link>:<span className="font-medium text-foreground">{item.resourceName || item.resourceId}</span>}
+                            {item.details?.jobId&&<Link className="underline" href={`/jobs/${item.details.jobId}`}>Job #{item.details.jobId}</Link>}
+                            {item.details?.upgradeId&&<Link className="underline" href={`/upgrades?run=${item.details.upgradeId}`}>Upgrade #{item.details.upgradeId}</Link>}
                             <span className="text-[10px] text-muted-foreground/70 uppercase tracking-wider">{item.resourceType}</span>
                           </div>
                         ) : (

@@ -12,6 +12,8 @@ import { Loader2 } from "lucide-react";
 
 const Login = React.lazy(() => import("@/pages/login"));
 const Attention = React.lazy(() => import("@/components/fleet/health-lists").then(m=>({default:m.AttentionList})));
+const Governance=React.lazy(()=>import('@/pages/governance'));
+const ScopedFleet=React.lazy(()=>import('@/pages/scoped-fleet'));
 const Dashboard = React.lazy(() => import("@/pages/dashboard"));
 const Routers = React.lazy(() => import("@/pages/routers"));
 const Groups = React.lazy(() => import("@/pages/groups"));
@@ -54,7 +56,7 @@ function PageLoader() {
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
   const { user, isLoading } = useAuth();
-  const [, setLocation] = useLocation();
+  const [path, setLocation] = useLocation();
 
   React.useEffect(() => {
     if (!isLoading && !user) {
@@ -72,11 +74,12 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
 
   return (
     <AppLayout>
-      <Component />
+      {user.scoped && Component!==Security && Component!==Governance && Component!==RouterTerminal ? <ScopedFleet key={path}/> : <Component />}
     </AppLayout>
   );
 }
 
+const ProtectedGovernance=()=><ProtectedRoute component={Governance}/>;
 const ProtectedDashboard = () => <ProtectedRoute component={Dashboard} />;
 const ProtectedRouters = () => <ProtectedRoute component={Routers} />;
 const ProtectedGroups = () => <ProtectedRoute component={Groups} />;
@@ -124,6 +127,7 @@ function Router() {
         <Route path="/drift" component={ProtectedDrift} />
         <Route path="/upgrades" component={ProtectedUpgrades} />
         <Route path="/attention/:kind" component={ProtectedAttention} />
+        <Route path="/governance" component={ProtectedGovernance} />
         <Route path="/alerts" component={ProtectedAlerts} />
         <Route path="/audit" component={ProtectedAudit} />
         <Route path="/security" component={ProtectedSecurity} />

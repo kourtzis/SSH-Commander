@@ -66,6 +66,8 @@ export async function apiTokenAuth(req: Request, res: Response, next: NextFuncti
     res.status(401).json({ error: "API token has expired" });
     return;
   }
+  // Never combine an automation token's CSRF exemption with a cookie identity.
+  if(req.session?.userId){res.status(400).json({error:'Use a session or an API token, not both.'});return;}
   const method = req.method.toUpperCase();
   if (row.scope === "read" && method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
     res.status(403).json({ error: "This API token is read-only" });

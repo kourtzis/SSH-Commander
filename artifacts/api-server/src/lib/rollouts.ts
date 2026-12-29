@@ -172,6 +172,8 @@ async function run(id: number, approved: Endpoint[]) {
           throw new PolicyError("Device changed after review; stopped before dispatch");
         return device;
       });
+      const {canDispatch}=await import('./governance/reviews.js');
+      for(const device of selected)if(!await canDispatch(id,device.id))throw new PolicyError('Permission or approval expired before this batch');
       if (settings.preBackup) {
         const backups = await runConcurrent(
           selected,

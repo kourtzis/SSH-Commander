@@ -9,6 +9,7 @@ import type { BatchJobStatus } from "./batchJobStatus";
 import type { RolloutStatus } from "./rolloutStatus";
 
 export interface BatchJob {
+  reviewId?: number;
   rollout?: RolloutStatus;
   id: number;
   name: string;

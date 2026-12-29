@@ -7,6 +7,7 @@
  */
 
 export interface RetryReceipt {
+  reviewId?: number;
   jobId: number;
   retryOfId: number;
   count: number;

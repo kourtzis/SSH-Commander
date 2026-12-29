@@ -413,6 +413,8 @@ class InteractiveSessionManager {
     // remains here; only the lower-level scaffolding moved to ssh.ts.
     (async () => {
       try {
+        const {canDispatch}=await import('./governance/reviews.js');
+        if(!await canDispatch(jobId,router.id))throw new Error('Dispatch authorization expired');
         if (router.jumpHost) {
           log.push(`[${ts()}] Routing through jump host ${router.jumpHost.username}@${router.jumpHost.host}:${router.jumpHost.port}`);
         }

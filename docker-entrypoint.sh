@@ -242,6 +242,13 @@ const { Client } = require('pg');
     \"CREATE INDEX IF NOT EXISTS idx_health_at ON health_samples(at)\",
     \"CREATE TABLE IF NOT EXISTS device_outages(id serial PRIMARY KEY,router_id integer NOT NULL REFERENCES routers(id) ON DELETE CASCADE,started_at timestamptz NOT NULL,ended_at timestamptz)\",
     \"CREATE INDEX IF NOT EXISTS idx_outage_device ON device_outages(router_id,ended_at)\",
+    \"CREATE TABLE IF NOT EXISTS access_rules(user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, grants jsonb NOT NULL, changed_at timestamptz NOT NULL DEFAULT now())\",
+    \"CREATE TABLE IF NOT EXISTS change_reviews(id serial PRIMARY KEY, requester integer NOT NULL, kind text NOT NULL, job_id integer, upgrade_id integer, scope jsonb NOT NULL, digest text NOT NULL, state text NOT NULL, reviewer integer, reason text, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, decided_at timestamptz, released_at timestamptz)\",
+    \"CREATE UNIQUE INDEX IF NOT EXISTS review_job ON change_reviews(job_id)\",
+    \"CREATE INDEX IF NOT EXISTS review_state ON change_reviews(state,expires_at)\",
+    \"CREATE TABLE IF NOT EXISTS compliance_policies(id serial PRIMARY KEY, revision integer NOT NULL DEFAULT 1, definition jsonb NOT NULL, author integer NOT NULL, retired_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now())\",
+    \"CREATE TABLE IF NOT EXISTS policy_checks(id serial PRIMARY KEY, policy_id integer NOT NULL REFERENCES compliance_policies(id),revision integer NOT NULL,router_id integer NOT NULL,backup_id integer,status text NOT NULL,evidence text NOT NULL,valid_until timestamptz,checked_at timestamptz NOT NULL DEFAULT now())\",
+    \"CREATE INDEX IF NOT EXISTS policy_device_history ON policy_checks(policy_id,router_id,id)\",
 
     \"CREATE INDEX IF NOT EXISTS idx_alert_events_created_at ON alert_events (created_at)\",
     \"CREATE TABLE IF NOT EXISTS audit_log (\

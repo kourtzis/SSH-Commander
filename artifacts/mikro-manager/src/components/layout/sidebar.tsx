@@ -33,7 +33,7 @@ export function AppSidebar() {
       if (!r.ok) return [] as Array<{ taskId: number }>;
       return r.json() as Promise<Array<{ taskId: number }>>;
     },
-    enabled: !!user,
+    enabled: !!user && !user.scoped,
     refetchInterval: 10_000,
   });
   useEffect(() => {

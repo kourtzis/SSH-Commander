@@ -4,7 +4,7 @@
 
 import { Router, type IRouter } from "express";
 import bcrypt from "bcryptjs";
-import { db, usersTable } from "@workspace/db";
+import { db, usersTable,accessRules } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { CreateUserBody, UpdateUserBody } from "@workspace/api-zod";
 import { getCurrentUser, requireAuth, requireAdmin } from "../lib/auth.js";
@@ -66,10 +66,13 @@ router.post("/users", async (req, res) => {
   const { username, email, password, role, canTerminal } = parsed.data as any;
   const passwordHash = await bcrypt.hash(password, 12);
 
-  const [newUser] = await db
-    .insert(usersTable)
+  const newUser = await db.transaction(async tx=>{
+    const [created] = await tx.insert(usersTable)
     .values({ username, email, passwordHash, role, canTerminal: Boolean(canTerminal) })
     .returning();
+    if(created.role==='operator')await tx.insert(accessRules).values({userId:created.id,grants:[]});
+    return created;
+  });
 
   void logAudit(req, "user.create", {
     resourceType: "user",
@@ -121,11 +124,18 @@ router.put("/users/:id", async (req, res) => {
   if (canTerminal !== undefined) updates.canTerminal = Boolean(canTerminal);
   if (password !== undefined) updates.passwordHash = await bcrypt.hash(password, 12);
 
-  const [updated] = await db
-    .update(usersTable)
+  if(id===currentUser.id&&role==='operator'){res.status(409).json({error:'An administrator cannot demote their own account.'});return;}
+  const updated=await db.transaction(async tx=>{
+    // Serialize demotions and deletion even across two admin sessions.
+    await tx.execute(sql`lock table users in share row exclusive mode`);
+    const admins=await tx.select({id:usersTable.id}).from(usersTable).where(eq(usersTable.role,'admin'));
+    if(!admins.some(u=>u.id===currentUser.id))throw Object.assign(Error('Admin access changed'),{status:403});
+    if(role==='operator'&&admins.some(u=>u.id===id))await tx.insert(accessRules).values({userId:id,grants:[]}).onConflictDoUpdate({target:accessRules.userId,set:{grants:[],changedAt:new Date()}});
+    const [row]=await tx.update(usersTable)
     .set(updates)
     .where(eq(usersTable.id, id))
-    .returning();
+    .returning();return row;
+  });
 
   if (!updated) {
     res.status(404).json({ error: "User not found" });
@@ -148,8 +158,13 @@ router.delete("/users/:id", async (req, res) => {
   requireAdmin(currentUser!);
 
   const id = parseInt(req.params.id);
-  const [deleted] = await db.delete(usersTable).where(eq(usersTable.id, id))
-    .returning({ id: usersTable.id, username: usersTable.username });
+  if(id===currentUser.id){res.status(409).json({error:'An administrator cannot remove their own account.'});return;}
+  const deleted=await db.transaction(async tx=>{
+    await tx.execute(sql`lock table users in share row exclusive mode`);
+    const [self]=await tx.select({role:usersTable.role}).from(usersTable).where(eq(usersTable.id,currentUser.id));
+    if(self?.role!=='admin')throw Object.assign(Error('Admin access changed'),{status:403});
+    const [row]=await tx.delete(usersTable).where(eq(usersTable.id,id)).returning({id:usersTable.id,username:usersTable.username});return row;
+  });
   if (deleted) {
     void logAudit(req, "user.delete", { resourceType: "user", resourceId: id, resourceName: deleted.username });
   }

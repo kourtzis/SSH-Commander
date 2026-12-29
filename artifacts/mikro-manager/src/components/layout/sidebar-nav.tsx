@@ -1,3 +1,5 @@
+import {useAuth} from '@/contexts/auth-context';
+import type {User} from '@workspace/api-client-react';
 import {useInbox} from "@/components/fleet/health-lists";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -12,6 +14,7 @@ type Destination = { name: string; href: string; icon: LucideIcon };
 const pinned = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Alerts", href: "/alerts", icon: Bell },
+  { name: "Approvals & compliance", href:"/governance",icon:ShieldCheck },
 ];
 const security = { name: "Account & Security", href: "/security", icon: ShieldCheck };
 const sections = [
@@ -41,7 +44,11 @@ function visibleSections(admin: boolean) {
   return sections.filter(section => admin || !section.adminOnly);
 }
 
-export function sidebarDestinations(admin: boolean): Destination[] {
+export function sidebarDestinations(admin: boolean,user?:User|null): Destination[] {
+  if(user?.scoped){
+    const ops=user.scopeOps??[];
+    return [pinned[0],...(ops.includes('view')?[sections[0].items[0]]:[]),...(ops.includes('run')?[sections[1].items[0]]:[]),...(ops.some(op=>['run','compliance','review'].includes(op))?[pinned[2]]:[]),security];
+  }
   return [...pinned, ...visibleSections(admin).flatMap(section => section.items), security];
 }
 
@@ -120,7 +127,9 @@ function NavSection({ section, count }: { section: typeof sections[number]; coun
 }
 
 export function SidebarNav({ admin, count }: { admin: boolean; count: number }) {
-  const {data:inbox}=useInbox();
+  const {user}=useAuth();
+  const {data:inbox}=useInbox({},!user?.scoped);
+  if(user?.scoped)return <nav aria-label="Main" className="flex-1 px-3">{sidebarDestinations(false,user).filter(d=>d!==security).map(d=><SidebarLink key={d.href} {...d}/>)}</nav>;
   return (
     <nav aria-label="Main" className="flex min-h-64 flex-1 flex-col px-3">
       <div className="border-b border-sidebar-border pb-2">

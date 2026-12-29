@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 2.3.0** · [Release notes](CHANGELOG.md)
+**Version 2.4.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -9,6 +9,13 @@ While built with Mikrotik RouterOS devices in mind, it works with any SSH-enable
 ---
 
 ## Key Features
+
+### Permissions, approvals and compliance
+
+- **Users → Access** (administrator): choose a device or group, select operations, add the grant, then preview and save. Group membership, including nested and smart groups, resolves live. Grants combine; viewing the device is required for every operation. Export additionally requires permission to run jobs, and terminal additionally requires the account-level switch. Clear grants → Preview access → Revoke fleet access leaves only account access. Saving scoped access replaces the legacy operator role’s broad fleet permissions. New and demoted operators start scoped with no grants. Existing operators retain legacy behavior until explicitly scoped. Administrators retain recovery access and cannot delete or demote themselves.
+- **My fleet** is the restricted operator view. Search assigned devices, view permitted telemetry and policy results, submit direct-device jobs, inspect owned runs and export permitted results. Whole-fleet features, mixed-scope jobs, shared searches, templates, scheduled job editing and raw job streams are unavailable in this view. Only use noninteractive commands; confirmation prompts are answered automatically. Access changes refresh navigation and the page switcher. API tokens remain bounded by their owner and read/write scope; do not combine a token and a browser session.
+- **Approvals & compliance → Approval requirements** (administrator): optionally protect all script jobs and/or firmware upgrades for 1–168 hours. Configure a second eligible reviewer first. Script review disables raw terminals and extra free-form job input. Do not embed secrets in commands; sensitive lines cannot be approved. Reviewers must have review access for every device; firmware review requires another admin. The requester cannot approve. Approve or reject with a reason; the requester can withdraw or explicitly release an approved change. Expiry runs from submission, including dispatch. Scripts, settings, resolved targets, applicable schedule and templates must still match. Withdraw stale requests and submit fresh ones. Scheduled occurrences are queued when due; each needs its own release before the next occurrence changes the schedule. Empty groups skip a slot without disabling recurring schedules. A rejected, withdrawn or expired retry can be submitted again because it never ran. Approval never starts an automatic remediation. Decisions and settings changes require a signed-in session.
+- **Approvals & compliance → Policies**: select an existing golden configuration and a maximum backup age, then preview and save. Each policy has its own literal required and ignored assignment fields (up to 20 each), not the drift page’s regex rules. Exceptions require a group member, reason and UTC expiry within a year. Saving as an admin approves these fields and exceptions. Compliant and noncompliant reflect comparison against the latest successful backup; missing, malformed, stale or oversized evidence is unknown. Exempt applies only until the exception expires. Checks run on save, manually and during maintenance. Findings include a redacted explanation and backup reference. History shows the latest 500 authorized checks, including retired policy revisions. Superseded or retired results are pruned after 90 days. No commands run during policy checks.
 
 ### Fleet health and notifications
 
@@ -586,6 +593,8 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
+**2.4.0:** Back up PostgreSQL first. Docker startup creates the new permission, review and policy tables without replacing existing accounts or jobs. Local installs should run `pnpm --filter @workspace/db run push` before restarting. Both approval switches start off. No credential changes are required.
+
 **2.3.0:** Back up PostgreSQL first. Docker startup applies additive monitoring, notification and preference tables and alert source keys. Local installations should run `pnpm --filter @workspace/db run push` before restarting. Monitoring is off by default; outage history begins with observed checks after upgrade.
 
 **2.2.0:** Back up PostgreSQL and finish active runs before upgrading. Docker startup applies additive changes for Smart Groups, templates, rollout snapshots and skipped tasks. For a local installation run `pnpm --filter @workspace/db run push` before restarting. Existing schedules are not converted.
@@ -670,6 +679,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+Governance: `GET /api/governance`, `GET /api/governance/history`, `GET /api/governance/reviews/:id`, `POST /api/governance/decision`, `PUT /api/governance/settings`, `POST /api/governance/access` and `POST /api/governance/policies`. A protected submission returns a `reviewId`; HTTP 202 indicates a held job or upgrade, not execution.
 
 Fleet health: `GET /api/fleet/summary`, `GET /api/fleet/issues?kind=failures&days=7`, `PUT /api/fleet/preferences`, `GET /api/fleet/inbox`, `PUT /api/fleet/receipts` and `GET/PUT /api/fleet/devices/:id` (administrator-only changes). Lists return at most 25 items per page; pass `offset` to advance.
 

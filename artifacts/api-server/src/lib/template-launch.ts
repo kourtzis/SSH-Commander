@@ -1,3 +1,4 @@
+import {holdJob} from "./governance/reviews.js";
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
@@ -88,7 +89,7 @@ async function insertRun(tx: Tx, data: typeof jobs.$inferInsert, devices: Target
       );
   return job.id;
 }
-export async function launch(templateId: number, owner: number, input: LaunchTemplate) {
+export async function launch(templateId: number, owner: number, input: LaunchTemplate, tokenId?:number) {
   const { definition: d, devices, review } = await preview(templateId, owner, input);
   if (input.fingerprint !== review.fingerprint)
     throw new PolicyError("Targets or inputs changed. Preview again.");
@@ -164,7 +165,11 @@ export async function launch(templateId: number, owner: number, input: LaunchTem
       .returning();
     return { id, scheduleId: scheduled.id };
   });
-  if (!when) startRollout(receipt.id, devices);
+  if (!when) {
+    const reviewId=await holdJob(receipt.id,{tokenId});
+    if(reviewId)return {...receipt,reviewId};
+    startRollout(receipt.id, devices);
+  }
   return receipt;
 }
 // Every scheduled occurrence consumes its slot and creates its tasks in the
@@ -252,6 +257,9 @@ export async function dispatchScheduled(s: Schedule, job: BatchJob, now: Date, n
       .where(eq(schedules.id, s.id));
     return runId;
   });
-  if (id) startRollout(id, devices);
+  if(id){
+    const reviewId=await holdJob(id,{scheduleId:s.id});
+    if(!reviewId)startRollout(id,devices);
+  }
   return id;
 }

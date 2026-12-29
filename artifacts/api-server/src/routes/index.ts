@@ -1,5 +1,7 @@
 // Central route aggregator — mounts all API route modules under /api
 import { Router, type IRouter } from "express";
+import governanceRouter from "./governance.js";
+import {scopedGuard} from "./scoped.js";
 import fleetRouter from "./fleet.js";
 import healthRouter from "./health.js";
 import authRouter from "./auth.js";
@@ -23,9 +25,12 @@ import tokensRouter from "./tokens.js";
 
 const router: IRouter = Router();
 
-router.use(fleetRouter);
+router.use(governanceRouter);
 router.use(healthRouter);     // GET /api/health
 router.use(authRouter);       // POST /api/auth/login, /logout, /totp/*, GET /api/auth/me
+router.use(tokensRouter);
+router.use(scopedGuard);
+router.use(fleetRouter);
 router.use(usersRouter);      // CRUD /api/users (admin only) + reset-totp
 router.use(routersRouter);    // CRUD /api/routers + import + reachability
 router.use(groupsRouter);     // CRUD /api/groups + member management
@@ -44,6 +49,6 @@ router.use(goldenRouter);     // /api/golden-configs + drift checks
 router.use(upgradesRouter);   // /api/upgrades + overview/cancel
 router.use(alertsRouter);     // /api/alert-channels|rules|events
 router.use(auditRouter);      // /api/audit (admin)
-router.use(tokensRouter);     // /api/tokens
+
 
 export default router;

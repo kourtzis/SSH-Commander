@@ -30,9 +30,9 @@ const info = {
   upgrades: "Device upgrade tasks that have not finished.",
 };
 export const selectStyle = "min-h-10 min-w-0 rounded-md border border-border bg-background px-3 text-sm";
-export function useInbox(params: ListFleetInboxParams = {}) {
+export function useInbox(params: ListFleetInboxParams = {},enabled=true) {
   return useListFleetInbox(params, {
-    query: { queryKey: getListFleetInboxQueryKey(params), refetchInterval: 30000 },
+    query: { enabled,queryKey: getListFleetInboxQueryKey(params), refetchInterval: 30000 },
   });
 }
 export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void }) {

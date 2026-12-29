@@ -1,3 +1,4 @@
+import {AccessEditor} from "@/components/governance/access-editor";
 import { useState } from "react";
 import { useListUsers, getListUsersQueryKey, useResetUserTotp } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -229,6 +230,7 @@ export default function Users() {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2">
+                          {u.role==="operator"&&<AccessEditor user={u}/>}
                           {(u as any).totpEnabled && (
                             <Button variant="ghost" size="icon" title="Reset 2FA" className="text-amber-400 hover:text-amber-400 hover:bg-amber-500/10" onClick={() => handleResetTotp(u)} data-testid={`button-reset-totp-${u.id}`}>
                               <KeyRound className="w-4 h-4" />
@@ -274,10 +276,10 @@ export default function Users() {
               <Label>Role</Label>
               <select 
                 className="flex h-10 w-full rounded-xl border border-input bg-background/50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
-                value={role} 
+                value={role} disabled={editingUser?.id===user.id}
                 onChange={(e: any) => setRole(e.target.value)}
               >
-                <option value="operator">Operator (Run jobs only)</option>
+                <option value="operator">Operator (assign access after creation)</option>
                 <option value="admin">Administrator (Full access)</option>
               </select>
             </div>

@@ -1,3 +1,4 @@
+import {Link as ReviewLink} from "wouter";
 import { RolloutProgress } from "./rollout-progress";
 import { RetryActions } from "./retry-actions";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -546,6 +547,7 @@ function JobRun({ jobId }: { jobId: number }) {
 
   return (
     <div className="space-y-6">
+      {job.status==='pending'&&<p role="status" className="rounded-xl border p-4">Waiting for approval. No commands sent. <ReviewLink className="underline" href="/governance">Open approval inbox</ReviewLink></p>}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-3">

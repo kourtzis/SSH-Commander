@@ -7,6 +7,208 @@
  */
 import * as zod from "zod";
 
+export const GetGovernanceResponse = zod.object({
+  settings: zod.object({
+    jobs: zod.boolean(),
+    upgrades: zod.boolean(),
+    hours: zod.number(),
+  }),
+  reviews: zod.array(
+    zod.object({
+      id: zod.number(),
+      by: zod.string(),
+      kind: zod.string(),
+      jobId: zod.number().optional(),
+      upgradeId: zod.number().optional(),
+      count: zod.number(),
+      state: zod.string(),
+      reason: zod.string().optional(),
+      reviewer: zod.number().optional(),
+      decidedAt: zod.string().optional(),
+      expiresAt: zod.string(),
+      createdAt: zod.string(),
+      releasedAt: zod.string().optional(),
+      mine: zod.boolean(),
+      canReview: zod.boolean(),
+    }),
+  ),
+  policies: zod.array(
+    zod.object({
+      id: zod.number(),
+      revision: zod.number(),
+      definition: zod.object({
+        name: zod.string(),
+        goldenId: zod.number(),
+        maxAgeHours: zod.number(),
+        ignore: zod.array(zod.string()),
+        required: zod.array(zod.string()),
+        exceptions: zod.array(
+          zod.object({
+            id: zod.number(),
+            until: zod.string(),
+            reason: zod.string(),
+          }),
+        ),
+      }),
+      retiredAt: zod.string().optional(),
+      author: zod.number(),
+      updatedAt: zod.string(),
+    }),
+  ),
+  findings: zod.array(
+    zod.object({
+      id: zod.number().optional(),
+      policyId: zod.number().optional(),
+      policy: zod.string().optional(),
+      revision: zod.number().optional(),
+      routerId: zod.number(),
+      name: zod.string(),
+      backupId: zod.number().optional(),
+      status: zod.string(),
+      evidence: zod.string(),
+      validUntil: zod.string().optional(),
+      checkedAt: zod.string().optional(),
+    }),
+  ),
+});
+
+export const GetPolicyHistoryResponseItem = zod.object({
+  id: zod.number().optional(),
+  policyId: zod.number().optional(),
+  policy: zod.string().optional(),
+  revision: zod.number().optional(),
+  routerId: zod.number(),
+  name: zod.string(),
+  backupId: zod.number().optional(),
+  status: zod.string(),
+  evidence: zod.string(),
+  validUntil: zod.string().optional(),
+  checkedAt: zod.string().optional(),
+});
+export const GetPolicyHistoryResponse = zod.array(GetPolicyHistoryResponseItem);
+
+export const InspectChangeParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const InspectChangeResponse = zod.object({
+  name: zod.string(),
+  sourceId: zod.number().optional(),
+  scheduleId: zod.number().optional(),
+  window: zod.object({}).passthrough().optional(),
+  settings: zod.object({}).passthrough(),
+  risk: zod.string(),
+  targets: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      address: zod.string(),
+      change: zod.string(),
+    }),
+  ),
+});
+
+export const DecideChangeBody = zod.object({
+  id: zod.number(),
+  action: zod.string(),
+  reason: zod.string(),
+});
+
+export const DecideChangeResponse = zod.object({
+  id: zod.number(),
+  upgradeId: zod.number().optional(),
+  jobId: zod.number().optional(),
+});
+
+export const SaveRequirementsBody = zod.object({
+  jobs: zod.boolean(),
+  upgrades: zod.boolean(),
+  hours: zod.number(),
+});
+
+export const SaveRequirementsResponse = zod.object({
+  jobs: zod.boolean(),
+  upgrades: zod.boolean(),
+  hours: zod.number(),
+});
+
+export const PreviewAccessBody = zod.object({
+  userId: zod.number(),
+  grants: zod
+    .array(
+      zod.object({
+        type: zod.string(),
+        id: zod.number(),
+        operations: zod.array(zod.string()),
+      }),
+    )
+    .optional(),
+  save: zod.boolean(),
+});
+
+export const PreviewAccessResponse = zod.object({
+  grants: zod
+    .array(
+      zod.object({
+        type: zod.string(),
+        id: zod.number(),
+        operations: zod.array(zod.string()),
+      }),
+    )
+    .optional(),
+  devices: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      operations: zod.array(zod.string()).optional(),
+    }),
+  ),
+  groups: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      operations: zod.array(zod.string()).optional(),
+    }),
+  ),
+});
+
+export const ManagePolicyBody = zod.object({
+  action: zod.string(),
+  id: zod.number().optional(),
+  revision: zod.number().optional(),
+  definition: zod
+    .object({
+      name: zod.string(),
+      goldenId: zod.number(),
+      maxAgeHours: zod.number(),
+      ignore: zod.array(zod.string()),
+      required: zod.array(zod.string()),
+      exceptions: zod.array(
+        zod.object({
+          id: zod.number(),
+          until: zod.string(),
+          reason: zod.string(),
+        }),
+      ),
+    })
+    .optional(),
+});
+
+export const ManagePolicyResponseItem = zod.object({
+  id: zod.number().optional(),
+  policyId: zod.number().optional(),
+  policy: zod.string().optional(),
+  revision: zod.number().optional(),
+  routerId: zod.number(),
+  name: zod.string(),
+  backupId: zod.number().optional(),
+  status: zod.string(),
+  evidence: zod.string(),
+  validUntil: zod.string().optional(),
+  checkedAt: zod.string().optional(),
+});
+export const ManagePolicyResponse = zod.array(ManagePolicyResponseItem);
+
 export const GetFleetSummaryResponse = zod.object({
   preferences: zod.object({
     days: zod.number(),
@@ -259,6 +461,11 @@ export const LoginBody = zod.object({
 export const LoginResponse = zod.object({
   user: zod
     .object({
+      scoped: zod.boolean().optional(),
+      scopeOps: zod.array(zod.string()).optional(),
+      accessRevision: zod.string().optional(),
+      reviewJobs: zod.boolean().optional(),
+      reviewUpgrades: zod.boolean().optional(),
       id: zod.number(),
       username: zod.string(),
       email: zod.string().optional(),
@@ -293,6 +500,11 @@ export const LogoutResponse = zod.object({
  * @summary Get current authenticated user
  */
 export const GetMeResponse = zod.object({
+  scoped: zod.boolean().optional(),
+  scopeOps: zod.array(zod.string()).optional(),
+  accessRevision: zod.string().optional(),
+  reviewJobs: zod.boolean().optional(),
+  reviewUpgrades: zod.boolean().optional(),
   id: zod.number(),
   username: zod.string(),
   email: zod.string().optional(),
@@ -311,6 +523,11 @@ export const GetMeResponse = zod.object({
  * @summary List all users (admin only)
  */
 export const ListUsersResponseItem = zod.object({
+  scoped: zod.boolean().optional(),
+  scopeOps: zod.array(zod.string()).optional(),
+  accessRevision: zod.string().optional(),
+  reviewJobs: zod.boolean().optional(),
+  reviewUpgrades: zod.boolean().optional(),
   id: zod.number(),
   username: zod.string(),
   email: zod.string().optional(),
@@ -345,6 +562,11 @@ export const GetUserParams = zod.object({
 });
 
 export const GetUserResponse = zod.object({
+  scoped: zod.boolean().optional(),
+  scopeOps: zod.array(zod.string()).optional(),
+  accessRevision: zod.string().optional(),
+  reviewJobs: zod.boolean().optional(),
+  reviewUpgrades: zod.boolean().optional(),
   id: zod.number(),
   username: zod.string(),
   email: zod.string().optional(),
@@ -375,6 +597,11 @@ export const UpdateUserBody = zod.object({
 });
 
 export const UpdateUserResponse = zod.object({
+  scoped: zod.boolean().optional(),
+  scopeOps: zod.array(zod.string()).optional(),
+  accessRevision: zod.string().optional(),
+  reviewJobs: zod.boolean().optional(),
+  reviewUpgrades: zod.boolean().optional(),
   id: zod.number(),
   username: zod.string(),
   email: zod.string().optional(),
@@ -404,6 +631,7 @@ export const DeleteUserResponse = zod.object({
  * @summary List all routers
  */
 export const ListRoutersResponseItem = zod.object({
+  operations: zod.array(zod.string()).optional(),
   id: zod.number(),
   name: zod.string(),
   ipAddress: zod.string(),
@@ -513,6 +741,7 @@ export const GetRouterParams = zod.object({
 });
 
 export const GetRouterResponse = zod.object({
+  operations: zod.array(zod.string()).optional(),
   id: zod.number(),
   name: zod.string(),
   ipAddress: zod.string(),
@@ -546,6 +775,7 @@ export const UpdateRouterBody = zod.object({
 });
 
 export const UpdateRouterResponse = zod.object({
+  operations: zod.array(zod.string()).optional(),
   id: zod.number(),
   name: zod.string(),
   ipAddress: zod.string(),
@@ -1137,6 +1367,7 @@ export const RetireJobTemplateParams = zod.object({
 });
 
 export const RetireJobTemplateResponse = zod.object({
+  reviewId: zod.number().optional(),
   id: zod.number(),
   scheduleId: zod.number().optional(),
 });
@@ -1207,6 +1438,7 @@ export const StartTemplateRunBody = zod.object({
 });
 
 export const StartTemplateRunResponse = zod.object({
+  reviewId: zod.number().optional(),
   id: zod.number(),
   scheduleId: zod.number().optional(),
 });
@@ -1228,6 +1460,7 @@ export const ControlRolloutBody = zod.object({
 });
 
 export const ControlRolloutResponse = zod.object({
+  reviewId: zod.number().optional(),
   id: zod.number(),
   scheduleId: zod.number().optional(),
 });
@@ -1339,6 +1572,7 @@ export const GetGroupResponse = zod.object({
   createdAt: zod.date(),
   routers: zod.array(
     zod.object({
+      operations: zod.array(zod.string()).optional(),
       id: zod.number(),
       name: zod.string(),
       ipAddress: zod.string(),
@@ -1591,6 +1825,7 @@ export const listJobsResponseRolloutSettingsWindowEndRegExp = new RegExp(
 );
 
 export const ListJobsResponseItem = zod.object({
+  reviewId: zod.number().optional(),
   rollout: zod
     .object({
       templateId: zod.number(),
@@ -1751,6 +1986,7 @@ export const getJobResponseRolloutSettingsWindowEndRegExp = new RegExp(
 );
 
 export const GetJobResponse = zod.object({
+  canExport: zod.boolean().optional(),
   rollout: zod
     .object({
       templateId: zod.number(),
@@ -1935,6 +2171,7 @@ export const updateJobResponseRolloutSettingsWindowEndRegExp = new RegExp(
 );
 
 export const UpdateJobResponse = zod.object({
+  reviewId: zod.number().optional(),
   rollout: zod
     .object({
       templateId: zod.number(),
@@ -3119,6 +3356,11 @@ export const VerifyTotpBody = zod.object({
 export const VerifyTotpResponse = zod.object({
   user: zod
     .object({
+      scoped: zod.boolean().optional(),
+      scopeOps: zod.array(zod.string()).optional(),
+      accessRevision: zod.string().optional(),
+      reviewJobs: zod.boolean().optional(),
+      reviewUpgrades: zod.boolean().optional(),
       id: zod.number(),
       username: zod.string(),
       email: zod.string().optional(),

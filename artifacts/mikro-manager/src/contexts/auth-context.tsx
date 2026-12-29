@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { useEffect,useRef,createContext, useContext, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useGetMe, useLogin, useLogout, getGetMeQueryKey } from "@workspace/api-client-react";
 import type { User, LoginRequest, AuthResponse } from "@workspace/api-client-react";
@@ -23,10 +23,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     query: {
       queryKey: getGetMeQueryKey(),
       retry: false,
-      staleTime: Infinity,
+      staleTime: 15000,
+      refetchInterval: 15000,
     },
   });
 
+  const previous=useRef<string|undefined>(undefined);
+  useEffect(()=>{
+    const key=user&&`${user.id}:${user.accessRevision}`;
+    if(previous.current && key && previous.current!==key){
+      // A role change must also discard local snapshots, search and open streams.
+      queryClient.clear();window.location.reload();
+    }
+    previous.current=key;
+  },[user,queryClient]);
   const { mutateAsync: loginMutate, isPending: isLoggingIn } = useLogin();
   const { mutateAsync: logoutMutate } = useLogout();
 

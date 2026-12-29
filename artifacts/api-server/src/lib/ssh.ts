@@ -1149,6 +1149,8 @@ export interface JumpHostConfig {
 }
 
 export interface SSHExecOptions {
+  // Recheck grants even when a connection retry wakes after a backoff.
+  authorize?: () => Promise<boolean>;
   timeoutMs?: number;
   autoConfirm?: boolean;
   enablePassword?: string;
@@ -1849,6 +1851,7 @@ export async function executeSSH(
   let last: SSHResult = { success: false, output: "", errorMessage: "no attempt", connectionLog: "" };
   let attempts = 0;
   for (let i = 0; i <= retryCount; i++) {
+    if(options.authorize && !await options.authorize())return {attemptCount:attempts,success:false,output:'',connectionLog:'',errorMessage:'Dispatch permission or approval expired'};
     attempts++;
     options.onAttempt?.(attempts);
     last = await executeOnce(host, port, username, password, command, options);

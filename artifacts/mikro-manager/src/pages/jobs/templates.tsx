@@ -184,7 +184,7 @@ function Review({ row, onBack }: { row: JobBlueprintRecord; onBack: () => void }
       });
       for (const queryKey of [getListJobsQueryKey(), getListSchedulesQueryKey()])
         void query.invalidateQueries({ queryKey });
-      navigate(result.scheduleId ? "/scheduler" : `/jobs/${result.id}`);
+      navigate('reviewId' in result ? '/governance' : result.scheduleId ? "/scheduler" : `/jobs/${result.id}`);
     } catch (e) {
       setError(message(e));
     } finally {

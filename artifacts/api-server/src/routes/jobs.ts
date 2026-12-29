@@ -1,3 +1,5 @@
+import {PolicyError} from "../lib/rollout-policy.js";
+import {holdJob,canDispatch} from "../lib/governance/reviews.js";
 // ─── Batch Job Routes ───────────────────────────────────────────────
 // Create, monitor, rerun, and cancel batch SSH jobs. A job runs a script
 // across multiple routers (resolved from direct IDs + group hierarchy).
@@ -348,6 +350,8 @@ router.post("/jobs", async (req, res) => {
     return { job, insertedTasks };
   });
 
+  const reviewId=await holdJob(job.id,{tokenId:(req as any).apiTokenAuth?.tokenId});
+  if(reviewId){res.status(202).json({...job,status:'pending',reviewId});return;}
   // Choose execution mode based on autoConfirm setting
   const useInteractive = !(autoConfirm ?? true);
 
@@ -474,6 +478,7 @@ export async function runJobInBackground(
         creds.password,
         finalScript,
         {
+          authorize: () => canDispatch(jobId,r.id),
           timeoutMs: reliability.timeoutSeconds * 1000,
           autoConfirm,
           enablePassword: creds.enablePassword,
@@ -818,7 +823,9 @@ const retryLimiter = rateLimit({
 });
 const retryLog = childLogger("job-retry");
 function retryError(res: Response, error: unknown, jobId: number) {
-  if (error instanceof RetryConflict) {
+  if (error instanceof PolicyError) {
+    res.status(error.status).json({ error: error.message });
+  } else if (error instanceof RetryConflict) {
     res.status(409).json({ error: error.message });
   } else {
     retryLog.error({ jobId }, "Retry request failed");
@@ -849,6 +856,8 @@ router.post("/jobs/:id/retry", retryLimiter, async (req, res): Promise<void> => 
   const { user } = await requireJobAccess(req, id);
   try {
     const { job, targets, inserted, scripts } = await createRetry(id, user, input.data, req.ip);
+    const reviewId=await holdJob(job.id,{sourceId:id,tokenId:(req as any).apiTokenAuth?.tokenId});
+    if(reviewId){res.status(202).json({jobId:job.id,retryOfId:id,count:targets.length,reviewId});return;}
     const taskIds = new Map(inserted.map(t => [t.routerId, t.id]));
     const run = job.autoConfirm
       ? runJobInBackground(job.id, targets, job.scriptCode, undefined, true, targets.map(r => taskIds.get(r.id)!), job, scripts)
@@ -935,6 +944,8 @@ router.post("/jobs/:id/rerun", async (req, res) => {
     .set({ status: "running" })
     .where(eq(batchJobsTable.id, newJob.id));
 
+  const reviewId=await holdJob(newJob.id,{sourceId:id,tokenId:(req as any).apiTokenAuth?.tokenId});
+  if(reviewId){res.status(202).json({...newJob,status:'pending',reviewId});return;}
   // Use the same execution mode as the original job
   const useInteractive = !sourceJob.autoConfirm;
 

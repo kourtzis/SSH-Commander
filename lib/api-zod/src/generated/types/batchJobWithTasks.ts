@@ -11,6 +11,7 @@ import type { JobTask } from "./jobTask";
 import type { RolloutStatus } from "./rolloutStatus";
 
 export interface BatchJobWithTasks {
+  canExport?: boolean;
   rollout?: RolloutStatus;
   retryOfId?: number;
   retryJobIds?: number[];

@@ -28,3 +28,11 @@ forgotten in the other.
 
 **How to apply:** any change to prompt detection, timeout suspension, resume, or bulk operator
 actions must be mirrored in BOTH paths, and both frontend panels.
+
+## Recovery boundary
+
+Keep a distinction between a request known never to have dispatched and one whose outcome is unknown.
+
+**Why:** A job may already have per-device tasks and retry reservations while waiting for human review. Their existence alone is not evidence that a command was attempted. Conversely a lost in-memory session does not prove the remote side did nothing.
+
+**How to apply:** Recovery may release a retry reservation only if there is positive evidence that dispatch never began. On an uncertain outcome keep the reservation and require operator reconciliation.

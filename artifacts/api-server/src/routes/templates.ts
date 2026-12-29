@@ -88,7 +88,7 @@ router.post("/job-templates/:id/start", rateLimit({ windowMs: 60000, limit: 12 }
   const actor = await user(req),
     input = StartTemplateRunBody.safeParse(req.body);
   if (!input.success) throw new PolicyError("Review inputs and scheduling options.", 400);
-  const receipt = await launch(id(req.params.id), actor.id, input.data);
+  const receipt = await launch(id(req.params.id), actor.id, input.data,(req as any).apiTokenAuth?.tokenId);
   void logAudit(req, receipt.scheduleId ? "template.schedule" : "template.start", {
     resourceType: "job",
     resourceId: receipt.id,

@@ -67,6 +67,7 @@ async function maybeRunDriftChecks(force: boolean): Promise<void> {
   lastDriftDate = today;
 
   const summary = await runAllDriftChecks();
+  await (await import("./governance/compliance.js")).refreshPolicies(true);
   if (summary.goldens === 0) return;
   log.info(summary, "drift check pass done");
   await logAuditSystem("golden.scheduled_check", {
@@ -86,6 +87,12 @@ async function maybeSweepRetention(): Promise<void> {
     .where(lt(auditLogTable.createdAt, sql`now() - make_interval(days => ${days})`));
   const events = await db.delete(alertEventsTable)
     .where(lt(alertEventsTable.createdAt, sql`now() - interval '90 days'`));
+  // Keep the current result even when no newer check could be obtained.
+  await db.execute(sql`delete from policy_checks c where c.checked_at < now()-interval '90 days'
+    and (exists(select 1 from policy_checks newer where newer.policy_id=c.policy_id
+         and newer.router_id=c.router_id and newer.id>c.id)
+       or exists(select 1 from compliance_policies p where p.id=c.policy_id
+         and (p.retired_at is not null or p.revision<>c.revision)))`);
   log.info({ auditRetentionDays: days }, "retention sweep done");
   void audit;
   void events;
@@ -98,6 +105,7 @@ async function tick(): Promise<void> {
     await maybeRunScheduledBackups();
     await maybeSweepRetention();
     await maybeRunDriftChecks(false);
+    await (await import("./governance/compliance.js")).refreshPolicies();
   } catch (err) {
     log.warn({ err }, "maintenance tick failed");
   } finally {

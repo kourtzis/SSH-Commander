@@ -45,7 +45,7 @@ function PageSwitcher() {
           <CommandInput placeholder="Search pages…" className="h-12 pr-10" />
           <CommandList className="max-h-[min(60vh,22rem)] p-1">
             <CommandEmpty>No matching pages.</CommandEmpty>
-            {sidebarDestinations(user?.role === "admin").map(({ name, href, icon: Icon }) => (
+            {sidebarDestinations(user?.role === "admin",user).map(({ name, href, icon: Icon }) => (
               <CommandItem key={href} value={name} className="cursor-pointer gap-3 px-3 py-2.5"
                 onSelect={() => {
                   setOpen(false);

@@ -5,6 +5,139 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+export interface ReviewRequirements {
+  jobs: boolean;
+  upgrades: boolean;
+  hours: number;
+}
+
+export interface AccessGrant {
+  type: string;
+  id: number;
+  operations: string[];
+}
+
+export interface GrantDevice {
+  id: number;
+  name: string;
+  operations?: string[];
+}
+
+export interface AccessPreview {
+  grants?: AccessGrant[];
+  devices: GrantDevice[];
+  groups: GrantDevice[];
+}
+
+export interface AccessRequest {
+  userId: number;
+  grants?: AccessGrant[];
+  save: boolean;
+}
+
+export interface ChangeReview {
+  id: number;
+  by: string;
+  kind: string;
+  jobId?: number;
+  upgradeId?: number;
+  count: number;
+  state: string;
+  reason?: string;
+  reviewer?: number;
+  decidedAt?: string;
+  expiresAt: string;
+  createdAt: string;
+  releasedAt?: string;
+  mine: boolean;
+  canReview: boolean;
+}
+
+export interface ReviewTarget {
+  id: number;
+  name: string;
+  address: string;
+  change: string;
+}
+
+export type ChangeInspectionWindow = { [key: string]: unknown };
+
+export type ChangeInspectionSettings = { [key: string]: unknown };
+
+export interface ChangeInspection {
+  name: string;
+  sourceId?: number;
+  scheduleId?: number;
+  window?: ChangeInspectionWindow;
+  settings: ChangeInspectionSettings;
+  risk: string;
+  targets: ReviewTarget[];
+}
+
+export interface ChangeDecision {
+  id: number;
+  action: string;
+  reason: string;
+}
+
+export interface ChangeReceipt {
+  id: number;
+  upgradeId?: number;
+  jobId?: number;
+}
+
+export interface PolicyException {
+  id: number;
+  until: string;
+  reason: string;
+}
+
+export interface ComplianceDefinition {
+  name: string;
+  goldenId: number;
+  maxAgeHours: number;
+  ignore: string[];
+  required: string[];
+  exceptions: PolicyException[];
+}
+
+export interface CompliancePolicy {
+  id: number;
+  revision: number;
+  definition: ComplianceDefinition;
+  retiredAt?: string;
+  author: number;
+  updatedAt: string;
+}
+
+export interface PolicyRequest {
+  action: string;
+  id?: number;
+  revision?: number;
+  definition?: ComplianceDefinition;
+}
+
+export interface PolicyFinding {
+  id?: number;
+  policyId?: number;
+  policy?: string;
+  revision?: number;
+  routerId: number;
+  name: string;
+  backupId?: number;
+  status: string;
+  evidence: string;
+  validUntil?: string;
+  checkedAt?: string;
+}
+
+export interface GovernanceOverview {
+  settings: ReviewRequirements;
+  reviews: ChangeReview[];
+  policies: CompliancePolicy[];
+  findings: PolicyFinding[];
+}
+
 export interface FleetPreferences {
   days: number;
   widgets: string[];
@@ -131,6 +264,11 @@ export const UserRole = {
 } as const;
 
 export interface User {
+  scoped?: boolean;
+  scopeOps?: string[];
+  accessRevision?: string;
+  reviewJobs?: boolean;
+  reviewUpgrades?: boolean;
   id: number;
   username: string;
   email?: string;
@@ -252,12 +390,14 @@ export interface RetryConfirmation {
 }
 
 export interface RetryReceipt {
+  reviewId?: number;
   jobId: number;
   retryOfId: number;
   count: number;
 }
 
 export interface Router {
+  operations?: string[];
   id: number;
   name: string;
   ipAddress: string;
@@ -577,6 +717,7 @@ export interface RolloutControl {
 }
 
 export interface AutomationReceipt {
+  reviewId?: number;
   id: number;
   scheduleId?: number;
 }
@@ -676,6 +817,7 @@ export const BatchJobStatus = {
 } as const;
 
 export interface BatchJob {
+  reviewId?: number;
   rollout?: RolloutStatus;
   id: number;
   name: string;
@@ -746,6 +888,7 @@ The SSH session itself succeeded; this flags suspicious output.
 }
 
 export interface BatchJobWithTasks {
+  canExport?: boolean;
   rollout?: RolloutStatus;
   retryOfId?: number;
   retryJobIds?: number[];
@@ -1142,6 +1285,10 @@ export interface UpgradeOverviewGroup {
   vendor?: string | null;
   count: number;
   routers: UpgradeOverviewRouter[];
+}
+
+export interface HeldUpgrade {
+  reviewId: number;
 }
 
 export type UpgradeRunStatus =

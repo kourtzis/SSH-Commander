@@ -38,7 +38,8 @@ export async function reapOrphanedJobs(): Promise<void> {
         promptText: null,
         completedAt: new Date(),
       })
-      .where(inArray(jobTasksTable.status, ["pending", "running", "waiting_input"]))
+      .where(and(inArray(jobTasksTable.status, ["pending", "running", "waiting_input"]),
+        sql`not exists(select 1 from change_reviews r where r.job_id=${jobTasksTable.jobId} and r.state in ('pending','approved'))`))
       .returning({ id: jobTasksTable.id });
 
     await db.execute(sql`update batch_jobs j set rollout=rollout || jsonb_build_object('phase','interrupted','paused',false,'events',(rollout->'events') || jsonb_build_array('Interrupted by restart; verify before retrying')),

@@ -102,6 +102,8 @@ async function runTask(run: typeof upgradeRunsTable.$inferSelect, task: TaskRow)
     return "failed";
   };
 
+  const {canDispatch}=await import('./governance/reviews.js');
+  if(!await canDispatch(run.id,task.routerId,true))return fail('Upgrade authorization expired');
   const [router] = await db.select().from(routersTable).where(eq(routersTable.id, task.routerId)).limit(1);
   if (!router) return fail("Router no longer exists");
 
@@ -159,6 +161,7 @@ async function runTask(run: typeof upgradeRunsTable.$inferSelect, task: TaskRow)
     return fail(`Could not determine update availability from device output: ${checkOut.slice(0, 300)}`);
   }
 
+  if(!await canDispatch(run.id,task.routerId,true))return fail('Authorization expired before installation');
   // Step 3: install (device downloads packages and reboots — SSH will drop).
   await appendLog(taskId, "Installing update (/system package update install) — device will reboot...");
   const install = await sshExec(router, creds, "/system package update install", 45_000);

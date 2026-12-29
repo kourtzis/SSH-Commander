@@ -42,7 +42,7 @@ export function DeviceActions({ ids, compact = false }: { ids: number[]; compact
         <Play />
         Run job
       </Button>
-      {ids.length === 1 && (admin || user?.canTerminal) && (
+      {ids.length === 1 && (!user?.reviewJobs && (admin || user?.canTerminal)) && (
         <Button asChild size={size} variant="outline">
           <Link href={`/routers/${ids[0]}/terminal`}>
             <Terminal />

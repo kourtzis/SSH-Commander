@@ -95,7 +95,7 @@ export default function JobsList() {
     e.stopPropagation();
     try {
       const newJob = await rerunJob.mutateAsync({ id: jobId });
-      toast({ title: "Job started!" });
+      toast({ title: newJob.status==="pending"?"Submitted for approval":"Job started!" });
       setLocation(`/jobs/${newJob.id}`);
     } catch (err: any) {
       toast({ title: "Failed to re-run job", description: err.message, variant: "destructive" });

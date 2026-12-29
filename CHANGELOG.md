@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [2.4.0] - 2026-12-29
+
+### Permissions, approvals and compliance
+
+- Assign device and group permissions from Users → Access. Preview effective rights before saving or revoking access. New operators start without fleet grants; existing accounts keep their current role access until deliberately scoped.
+- Require a different authorized reviewer for scripts or firmware. Review exact targets, commands, risk, expiry and maintenance windows. A separate release step checks access, schedules and targets again. Decisions and releases link to the audit log. Empty groups skip an occurrence without disabling recurrence; retries that never dispatched remain eligible after review closes.
+- Create, preview, edit and retire golden-configuration policies. Set required or ignored fields and time-limited exceptions. Open scoped findings and history from the dashboard, device details and audit records without exposing raw configuration values.
+- Back up PostgreSQL first. Docker startup creates the new permission, review and policy tables without replacing existing accounts or jobs. Local installs should run `pnpm --filter @workspace/db run push` before restarting. Both approval switches start off. No credential changes are required.
+
+---
+
 ## [2.3.0] - 2026-12-29
 
 ### Fleet health and notifications

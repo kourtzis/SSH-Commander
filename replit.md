@@ -135,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `2.3.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `2.4.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v2.4.0: Explicit access rows replace legacy operator access. Preserve empty grants on revocation and keep all scoped endpoints fail-closed. Each protected occurrence needs independent approval and requester release. Never write scripts or raw evidence into review audit details. GOVERNANCE_TEST_DB is only for an isolated local governance_test database.
 - v2.3.0: Dashboard and inbox queries share authorized issue definitions. Read and acknowledgement state is per account. Keep health collection opt-in, read-only and bounded; do not retain raw device output. Use a disposable local health_test database for HEALTH_TEST_DB integration tests.
 - v2.2.0: Smart Groups are shared admin-managed leaves. Personal template launches snapshot settings and reviewed target fingerprints. The coordinator alone finalizes managed jobs in both prompt modes. On interruption, skip unstarted tasks and never replay uncertain work. Use ROLLOUT_TEST_DB only with a separate disposable local rollout_test database; integration tests run the startup reaper.
 - v2.1.0: grouped navigation, Ctrl/Cmd+K, bookmarkable device overviews, selection handoff and confirmed selective retries. The overview reads saved signals and filters job activity by owner. New retries must use original task snapshots, not group resolution, with an atomic claim and audit event. A connection retry must never replay a command after dispatch.

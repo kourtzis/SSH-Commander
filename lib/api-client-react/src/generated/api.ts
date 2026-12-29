@@ -17,6 +17,8 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AccessPreview,
+  AccessRequest,
   AddGroupMemberRequest,
   AlertChannelInput,
   AlertChannelUpdate,
@@ -39,6 +41,9 @@ import type {
   BatchJob,
   BatchJobWithTasks,
   BlueprintDraft,
+  ChangeDecision,
+  ChangeInspection,
+  ChangeReceipt,
   ConfigBackup,
   CreateGroupRequest,
   CreateJobRequest,
@@ -68,7 +73,9 @@ import type {
   GoldenConfig,
   GoldenConfigInput,
   GoldenConfigUpdate,
+  GovernanceOverview,
   HealthStatus,
+  HeldUpgrade,
   ImportRoutersRequest,
   ImportRoutersResponse,
   InboxAction,
@@ -88,10 +95,13 @@ import type {
   NotificationChannel,
   OutputGroup,
   OutputSearchPage,
+  PolicyFinding,
+  PolicyRequest,
   RemoveGroupMemberRequest,
   RetryConfirmation,
   RetryPreview,
   RetryReceipt,
+  ReviewRequirements,
   RolloutControl,
   Router,
   RouterGroup,
@@ -131,6 +141,542 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getGetGovernanceUrl = () => {
+  return `/api/governance`;
+};
+
+export const getGovernance = async (
+  options?: RequestInit,
+): Promise<GovernanceOverview> => {
+  return customFetch<GovernanceOverview>(getGetGovernanceUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetGovernanceQueryKey = () => {
+  return [`/api/governance`] as const;
+};
+
+export const getGetGovernanceQueryOptions = <
+  TData = Awaited<ReturnType<typeof getGovernance>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getGovernance>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetGovernanceQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getGovernance>>> = ({
+    signal,
+  }) => getGovernance({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getGovernance>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetGovernanceQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getGovernance>>
+>;
+export type GetGovernanceQueryError = ErrorType<unknown>;
+
+export function useGetGovernance<
+  TData = Awaited<ReturnType<typeof getGovernance>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getGovernance>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetGovernanceQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getGetPolicyHistoryUrl = () => {
+  return `/api/governance/history`;
+};
+
+export const getPolicyHistory = async (
+  options?: RequestInit,
+): Promise<PolicyFinding[]> => {
+  return customFetch<PolicyFinding[]>(getGetPolicyHistoryUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPolicyHistoryQueryKey = () => {
+  return [`/api/governance/history`] as const;
+};
+
+export const getGetPolicyHistoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPolicyHistory>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getPolicyHistory>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetPolicyHistoryQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getPolicyHistory>>
+  > = ({ signal }) => getPolicyHistory({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPolicyHistory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetPolicyHistoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPolicyHistory>>
+>;
+export type GetPolicyHistoryQueryError = ErrorType<unknown>;
+
+export function useGetPolicyHistory<
+  TData = Awaited<ReturnType<typeof getPolicyHistory>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getPolicyHistory>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPolicyHistoryQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getInspectChangeUrl = (id: number) => {
+  return `/api/governance/reviews/${id}`;
+};
+
+export const inspectChange = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ChangeInspection> => {
+  return customFetch<ChangeInspection>(getInspectChangeUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getInspectChangeQueryKey = (id: number) => {
+  return [`/api/governance/reviews/${id}`] as const;
+};
+
+export const getInspectChangeQueryOptions = <
+  TData = Awaited<ReturnType<typeof inspectChange>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof inspectChange>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getInspectChangeQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof inspectChange>>> = ({
+    signal,
+  }) => inspectChange(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof inspectChange>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type InspectChangeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof inspectChange>>
+>;
+export type InspectChangeQueryError = ErrorType<unknown>;
+
+export function useInspectChange<
+  TData = Awaited<ReturnType<typeof inspectChange>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof inspectChange>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getInspectChangeQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getDecideChangeUrl = () => {
+  return `/api/governance/decision`;
+};
+
+export const decideChange = async (
+  changeDecision: ChangeDecision,
+  options?: RequestInit,
+): Promise<ChangeReceipt> => {
+  return customFetch<ChangeReceipt>(getDecideChangeUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(changeDecision),
+  });
+};
+
+export const getDecideChangeMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof decideChange>>,
+    TError,
+    { data: BodyType<ChangeDecision> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof decideChange>>,
+  TError,
+  { data: BodyType<ChangeDecision> },
+  TContext
+> => {
+  const mutationKey = ["decideChange"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof decideChange>>,
+    { data: BodyType<ChangeDecision> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return decideChange(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DecideChangeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof decideChange>>
+>;
+export type DecideChangeMutationBody = BodyType<ChangeDecision>;
+export type DecideChangeMutationError = ErrorType<unknown>;
+
+export const useDecideChange = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof decideChange>>,
+    TError,
+    { data: BodyType<ChangeDecision> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof decideChange>>,
+  TError,
+  { data: BodyType<ChangeDecision> },
+  TContext
+> => {
+  return useMutation(getDecideChangeMutationOptions(options));
+};
+
+export const getSaveRequirementsUrl = () => {
+  return `/api/governance/settings`;
+};
+
+export const saveRequirements = async (
+  reviewRequirements: ReviewRequirements,
+  options?: RequestInit,
+): Promise<ReviewRequirements> => {
+  return customFetch<ReviewRequirements>(getSaveRequirementsUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(reviewRequirements),
+  });
+};
+
+export const getSaveRequirementsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveRequirements>>,
+    TError,
+    { data: BodyType<ReviewRequirements> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveRequirements>>,
+  TError,
+  { data: BodyType<ReviewRequirements> },
+  TContext
+> => {
+  const mutationKey = ["saveRequirements"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveRequirements>>,
+    { data: BodyType<ReviewRequirements> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveRequirements(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveRequirementsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveRequirements>>
+>;
+export type SaveRequirementsMutationBody = BodyType<ReviewRequirements>;
+export type SaveRequirementsMutationError = ErrorType<unknown>;
+
+export const useSaveRequirements = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveRequirements>>,
+    TError,
+    { data: BodyType<ReviewRequirements> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveRequirements>>,
+  TError,
+  { data: BodyType<ReviewRequirements> },
+  TContext
+> => {
+  return useMutation(getSaveRequirementsMutationOptions(options));
+};
+
+export const getPreviewAccessUrl = () => {
+  return `/api/governance/access`;
+};
+
+export const previewAccess = async (
+  accessRequest: AccessRequest,
+  options?: RequestInit,
+): Promise<AccessPreview> => {
+  return customFetch<AccessPreview>(getPreviewAccessUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(accessRequest),
+  });
+};
+
+export const getPreviewAccessMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewAccess>>,
+    TError,
+    { data: BodyType<AccessRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewAccess>>,
+  TError,
+  { data: BodyType<AccessRequest> },
+  TContext
+> => {
+  const mutationKey = ["previewAccess"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewAccess>>,
+    { data: BodyType<AccessRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewAccess(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewAccessMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewAccess>>
+>;
+export type PreviewAccessMutationBody = BodyType<AccessRequest>;
+export type PreviewAccessMutationError = ErrorType<unknown>;
+
+export const usePreviewAccess = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewAccess>>,
+    TError,
+    { data: BodyType<AccessRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewAccess>>,
+  TError,
+  { data: BodyType<AccessRequest> },
+  TContext
+> => {
+  return useMutation(getPreviewAccessMutationOptions(options));
+};
+
+export const getManagePolicyUrl = () => {
+  return `/api/governance/policies`;
+};
+
+export const managePolicy = async (
+  policyRequest: PolicyRequest,
+  options?: RequestInit,
+): Promise<PolicyFinding[]> => {
+  return customFetch<PolicyFinding[]>(getManagePolicyUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(policyRequest),
+  });
+};
+
+export const getManagePolicyMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof managePolicy>>,
+    TError,
+    { data: BodyType<PolicyRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof managePolicy>>,
+  TError,
+  { data: BodyType<PolicyRequest> },
+  TContext
+> => {
+  const mutationKey = ["managePolicy"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof managePolicy>>,
+    { data: BodyType<PolicyRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return managePolicy(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ManagePolicyMutationResult = NonNullable<
+  Awaited<ReturnType<typeof managePolicy>>
+>;
+export type ManagePolicyMutationBody = BodyType<PolicyRequest>;
+export type ManagePolicyMutationError = ErrorType<unknown>;
+
+export const useManagePolicy = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof managePolicy>>,
+    TError,
+    { data: BodyType<PolicyRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof managePolicy>>,
+  TError,
+  { data: BodyType<PolicyRequest> },
+  TContext
+> => {
+  return useMutation(getManagePolicyMutationOptions(options));
+};
 
 export const getGetFleetSummaryUrl = () => {
   return `/api/fleet/summary`;
@@ -7432,8 +7978,8 @@ export const getCreateUpgradeRunUrl = () => {
 export const createUpgradeRun = async (
   upgradeRunInput: UpgradeRunInput,
   options?: RequestInit,
-): Promise<UpgradeRun> => {
-  return customFetch<UpgradeRun>(getCreateUpgradeRunUrl(), {
+): Promise<UpgradeRun | HeldUpgrade> => {
+  return customFetch<UpgradeRun | HeldUpgrade>(getCreateUpgradeRunUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },

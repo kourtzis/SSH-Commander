@@ -1,3 +1,6 @@
+import {canDispatch,expireReviews} from './governance/reviews.js';
+import {scheduleGate} from './governance/schedules.js';
+import {PolicyError} from './rollout-policy.js';
 // ─── Job Scheduler ──────────────────────────────────────────────────
 // Background tick engine that polls every 30 seconds for due schedules.
 // When a schedule fires, it clones the template job and runs SSH commands
@@ -96,6 +99,7 @@ async function executeJobTasks(
         const result = await executeSSH(
           r.ipAddress, r.sshPort ?? 22, creds.username, creds.password, finalScript,
           {
+            authorize:()=>canDispatch(jobId,r.id),
             timeoutMs: (options.timeoutSeconds || 30) * 1000,
             autoConfirm: options.autoConfirm ?? undefined,
             enablePassword: creds.enablePassword,
@@ -281,6 +285,7 @@ async function runJobFromTemplate(templateJob: typeof batchJobsTable.$inferSelec
 async function tick() {
   try {
     const now = new Date();
+    await expireReviews();
     const due = await db.select().from(schedulesTable)
       .where(and(
         eq(schedulesTable.enabled, true),
@@ -306,6 +311,18 @@ async function tick() {
 
       log.info({ scheduleId: schedule.id, name: schedule.name }, "Running schedule");
 
+      // Authorization failure consumes no SSH slot and must not block other owners.
+      try {
+        if(await scheduleGate(schedule,templateJob))continue;
+      }catch(err){
+        if(err instanceof PolicyError && err.status===403){
+          log.warn({scheduleId:schedule.id},'Schedule permission revoked');
+          await db.update(schedulesTable).set({enabled:false,lastOutcome:'Access changed. Review this schedule.'}).where(and(eq(schedulesTable.id,schedule.id),eq(schedulesTable.nextRunAt,schedule.nextRunAt!)));
+        }else{
+          log.warn({scheduleId:schedule.id,err:{name:err instanceof Error?err.name:'Error',code:(err as {code?:string})?.code}},'Schedule check failed; will retry next tick');
+        }
+        continue;
+      }
       if (templateJob.rollout) {
         await dispatchScheduled(schedule,templateJob,new Date(),schedule.type==="once"?null:computeNextRun(schedule));
         continue;

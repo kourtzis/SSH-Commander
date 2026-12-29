@@ -29,6 +29,20 @@ tags:
     description: Saved views management
 
 paths:
+  /governance:
+    get: {"operationId": "getGovernance", "tags": ["governance"], "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GovernanceOverview"}}}}}}
+  /governance/history:
+    get: {"operationId": "getPolicyHistory", "tags": ["governance"], "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyFinding"}}}}}}}
+  /governance/reviews/{id}:
+    get: {"operationId": "inspectChange", "tags": ["governance"], "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}], "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChangeInspection"}}}}}}
+  /governance/decision:
+    post: {"operationId": "decideChange", "tags": ["governance"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChangeDecision"}}}}, "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChangeReceipt"}}}}}}
+  /governance/settings:
+    put: {"operationId": "saveRequirements", "tags": ["governance"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReviewRequirements"}}}}, "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReviewRequirements"}}}}}}
+  /governance/access:
+    post: {"operationId": "previewAccess", "tags": ["governance"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessRequest"}}}}, "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessPreview"}}}}}}
+  /governance/policies:
+    post: {"operationId": "managePolicy", "tags": ["governance"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PolicyRequest"}}}}, "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyFinding"}}}}}}}
   /fleet/summary:
     get:
       operationId: getFleetSummary
@@ -417,6 +431,11 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/RetryConfirmation" }
       responses:
+        "202":
+          description: Held for independent approval. See governance inbox.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetryReceipt" }
         "201":
           description: Confirm a reviewed subset of failed devices
           content:
@@ -994,6 +1013,11 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateJobRequest"
       responses:
+        "202":
+          description: Held for independent approval. See governance inbox.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchJob" }
         "201":
           description: Job created
           content:
@@ -1115,6 +1139,11 @@ paths:
           schema:
             type: integer
       responses:
+        "202":
+          description: Held for independent approval. See governance inbox.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchJob" }
         "201":
           description: New job created and started
           content:
@@ -1789,6 +1818,11 @@ paths:
             schema:
               $ref: "#/components/schemas/UpgradeRunInput"
       responses:
+        "202":
+          description: Held for independent approval. See governance inbox.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HeldUpgrade" }
         "201":
           description: Run created and started
           content:
@@ -2297,6 +2331,22 @@ paths:
                   $ref: "#/components/schemas/OutputGroup"
 components:
   schemas:
+    ReviewRequirements: {"type": "object", "properties": {"jobs": {"type": "boolean"}, "upgrades": {"type": "boolean"}, "hours": {"type": "integer"}}, "required": ["jobs", "upgrades", "hours"]}
+    AccessGrant: {"type": "object", "properties": {"type": {"type": "string"}, "id": {"type": "integer"}, "operations": {"type": "array", "items": {"type": "string"}}}, "required": ["type", "id", "operations"]}
+    GrantDevice: {"type": "object", "properties": {"id": {"type": "integer"}, "name": {"type": "string"}, "operations": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "name"]}
+    AccessPreview: {"type": "object", "properties": {"grants": {"type": "array", "items": {"$ref": "#/components/schemas/AccessGrant"}}, "devices": {"type": "array", "items": {"$ref": "#/components/schemas/GrantDevice"}}, "groups": {"type": "array", "items": {"$ref": "#/components/schemas/GrantDevice"}}}, "required": ["devices", "groups"]}
+    AccessRequest: {"type": "object", "properties": {"userId": {"type": "integer"}, "grants": {"type": "array", "items": {"$ref": "#/components/schemas/AccessGrant"}}, "save": {"type": "boolean"}}, "required": ["userId", "save"]}
+    ChangeReview: {"type": "object", "properties": {"id": {"type": "integer"}, "by": {"type": "string"}, "kind": {"type": "string"}, "jobId": {"type": "integer"}, "upgradeId": {"type": "integer"}, "count": {"type": "integer"}, "state": {"type": "string"}, "reason": {"type": "string"}, "reviewer": {"type": "integer"}, "decidedAt": {"type": "string"}, "expiresAt": {"type": "string"}, "createdAt": {"type": "string"}, "releasedAt": {"type": "string"}, "mine": {"type": "boolean"}, "canReview": {"type": "boolean"}}, "required": ["id", "by", "kind", "count", "state", "expiresAt", "createdAt", "mine", "canReview"]}
+    ReviewTarget: {"type": "object", "properties": {"id": {"type": "integer"}, "name": {"type": "string"}, "address": {"type": "string"}, "change": {"type": "string"}}, "required": ["id", "name", "address", "change"]}
+    ChangeInspection: {"type": "object", "properties": {"name": {"type": "string"}, "sourceId": {"type": "integer"}, "scheduleId": {"type": "integer"}, "window": {"type": "object"}, "settings": {"type": "object"}, "risk": {"type": "string"}, "targets": {"type": "array", "items": {"$ref": "#/components/schemas/ReviewTarget"}}}, "required": ["name", "settings", "risk", "targets"]}
+    ChangeDecision: {"type": "object", "properties": {"id": {"type": "integer"}, "action": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "action", "reason"]}
+    ChangeReceipt: {"type": "object", "properties": {"id": {"type": "integer"}, "upgradeId": {"type": "integer"}, "jobId": {"type": "integer"}}, "required": ["id"]}
+    PolicyException: {"type": "object", "properties": {"id": {"type": "integer"}, "until": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "until", "reason"]}
+    ComplianceDefinition: {"type": "object", "properties": {"name": {"type": "string"}, "goldenId": {"type": "integer"}, "maxAgeHours": {"type": "integer"}, "ignore": {"type": "array", "items": {"type": "string"}}, "required": {"type": "array", "items": {"type": "string"}}, "exceptions": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyException"}}}, "required": ["name", "goldenId", "maxAgeHours", "ignore", "required", "exceptions"]}
+    CompliancePolicy: {"type": "object", "properties": {"id": {"type": "integer"}, "revision": {"type": "integer"}, "definition": {"$ref": "#/components/schemas/ComplianceDefinition"}, "retiredAt": {"type": "string"}, "author": {"type": "integer"}, "updatedAt": {"type": "string"}}, "required": ["id", "revision", "definition", "author", "updatedAt"]}
+    PolicyRequest: {"type": "object", "properties": {"action": {"type": "string"}, "id": {"type": "integer"}, "revision": {"type": "integer"}, "definition": {"$ref": "#/components/schemas/ComplianceDefinition"}}, "required": ["action"]}
+    PolicyFinding: {"type": "object", "properties": {"id": {"type": "integer"}, "policyId": {"type": "integer"}, "policy": {"type": "string"}, "revision": {"type": "integer"}, "routerId": {"type": "integer"}, "name": {"type": "string"}, "backupId": {"type": "integer"}, "status": {"type": "string"}, "evidence": {"type": "string"}, "validUntil": {"type": "string"}, "checkedAt": {"type": "string"}}, "required": ["routerId", "name", "status", "evidence"]}
+    GovernanceOverview: {"type": "object", "properties": {"settings": {"$ref": "#/components/schemas/ReviewRequirements"}, "reviews": {"type": "array", "items": {"$ref": "#/components/schemas/ChangeReview"}}, "policies": {"type": "array", "items": {"$ref": "#/components/schemas/CompliancePolicy"}}, "findings": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyFinding"}}}, "required": ["settings", "reviews", "policies", "findings"]}
     FleetPreferences:
       type: object
       required: [days, widgets]
@@ -2462,6 +2512,11 @@ components:
     User:
       type: object
       properties:
+        scoped: {type: boolean}
+        scopeOps: {type: array, items: {type: string}}
+        accessRevision: {type: string}
+        reviewJobs: {type: boolean}
+        reviewUpgrades: {type: boolean}
         id:
           type: integer
         username:
@@ -2580,6 +2635,7 @@ components:
       type: object
       required: [jobId, retryOfId, count]
       properties:
+        reviewId: { type: integer }
         jobId: { type: integer }
         retryOfId: { type: integer }
         count: { type: integer }
@@ -2587,6 +2643,7 @@ components:
     Router:
       type: object
       properties:
+        operations: { type: array, items: { type: string } }
         id: { type: integer }
         name: { type: string }
         ipAddress: { type: string }
@@ -2831,6 +2888,7 @@ components:
       type: object
       required: [id]
       properties:
+        reviewId: { type: integer }
         id: { type: integer }
         scheduleId: { type: integer }
     RouterGroup:
@@ -2997,6 +3055,7 @@ components:
     BatchJob:
       type: object
       properties:
+        reviewId: { type: integer }
         rollout: { $ref: "#/components/schemas/RolloutStatus" }
         id:
           type: integer
@@ -3055,6 +3114,7 @@ components:
     BatchJobWithTasks:
       type: object
       properties:
+        canExport: { type: boolean }
         rollout: { $ref: "#/components/schemas/RolloutStatus" }
         retryOfId: { type: integer }
         retryJobIds:
@@ -3632,6 +3692,11 @@ components:
           items:
             $ref: "#/components/schemas/UpgradeOverviewRouter"
       required: [count, routers]
+    HeldUpgrade:
+      type: object
+      required: [reviewId]
+      properties:
+        reviewId: { type: integer }
     UpgradeRun:
       type: object
       properties:

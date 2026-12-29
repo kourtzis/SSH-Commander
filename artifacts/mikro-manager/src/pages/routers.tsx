@@ -543,7 +543,7 @@ export default function Routers() {
                       <td className="px-2 py-3 text-right whitespace-nowrap">
                         <div className="flex justify-end gap-0.5 flex-nowrap">
                           {admin && <FingerprintRowButton routerId={router.id} />}
-                          {(admin || user?.canTerminal) && (
+                          {(!user?.reviewJobs && (admin || user?.canTerminal)) && (
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button asChild variant="ghost" size="icon" className="h-7 w-7" data-testid={`terminal-button-${router.id}`}>

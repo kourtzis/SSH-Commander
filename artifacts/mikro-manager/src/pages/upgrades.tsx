@@ -364,6 +364,7 @@ function CreateRunModal({ initialIds, onOpenChange }: { initialIds: number[], on
     return routerIds.some(id => !available.has(id));
   }, [routers, routerIds]);
 
+  const review=useAuth().user?.reviewUpgrades;
   const handleStart = async () => {
     if (routerIds.length === 0 && groupIds.length === 0) {
       toast({ title: "Select targets", description: "Choose at least one device or group to upgrade.", variant: "destructive" });
@@ -371,7 +372,7 @@ function CreateRunModal({ initialIds, onOpenChange }: { initialIds: number[], on
     }
 
     try {
-      await createMut.mutateAsync({
+      const response=await createMut.mutateAsync({
         data: {
           name: name.trim() || undefined,
           routerIds,
@@ -379,7 +380,7 @@ function CreateRunModal({ initialIds, onOpenChange }: { initialIds: number[], on
           preBackup
         }
       });
-      toast({ title: "Upgrade run started" });
+      toast({ title: "reviewId" in response?"Submitted for approval. Open Approvals & compliance.":"Upgrade run started" });
       queryClient.invalidateQueries({ queryKey: getListUpgradeRunsQueryKey() });
       onOpenChange(false);
     } catch (err: any) {
@@ -393,7 +394,7 @@ function CreateRunModal({ initialIds, onOpenChange }: { initialIds: number[], on
         <DialogHeader>
           <DialogTitle>Start Upgrade Run</DialogTitle>
           <DialogDescription>
-            Review targets for an immediate RouterOS update. Devices will download the latest stable firmware, reboot, and verify.
+            {review?'An independent administrator must approve before you can release this update.':'Review targets for an immediate RouterOS update.'} Devices may reboot during installation.
           </DialogDescription>
         </DialogHeader>
         <div className="flex-1 overflow-y-auto space-y-6 py-4 pr-1">
@@ -437,7 +438,7 @@ function CreateRunModal({ initialIds, onOpenChange }: { initialIds: number[], on
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={handleStart} disabled={createMut.isPending || missingTargets || (routerIds.length === 0 && groupIds.length === 0)}>
             {createMut.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-            Confirm & Start Upgrades
+            {review?'Request approval':'Confirm & Start Upgrades'}
           </Button>
         </DialogFooter>
       </DialogContent>

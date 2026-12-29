@@ -1,3 +1,4 @@
+import {GovernanceSummary} from '@/components/governance/summary';
 import { useState } from "react";
 import {
   useGetFleetSummary,
@@ -103,6 +104,7 @@ export default function Dashboard() {
           Customize
         </Button>
       </header>
+      <GovernanceSummary/>
       {error && <p role="alert">{error}</p>}
       {edit && (
         <fieldset className="p-4 rounded-xl border bg-card/80 space-y-3" disabled={saving}>

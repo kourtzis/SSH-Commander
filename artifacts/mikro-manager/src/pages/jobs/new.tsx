@@ -326,7 +326,7 @@ export default function NewJob() {
           toast({ title: "Job template saved! Now configure the schedule." });
           setLocation(`/scheduler/new?jobId=${res.id}`);
         } else {
-          toast({ title: "Job started successfully!" });
+          toast({ title: res.status==="pending"?"Submitted for approval":"Job started successfully!" });
           setLocation(`/jobs/${res.id}`);
         }
       }

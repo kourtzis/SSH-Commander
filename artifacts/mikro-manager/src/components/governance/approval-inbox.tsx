@@ -1,0 +1,279 @@
+import { useState } from "react";
+import { Link } from "wouter";
+import {
+  decideChange,
+  getInspectChangeQueryKey,
+  useInspectChange,
+  saveRequirements,
+  type ChangeReview,
+  type ReviewRequirements,
+} from "@workspace/api-client-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { formatDate } from "@/lib/utils";
+import { useAuth } from "@/contexts/auth-context";
+import { useQueryClient } from "@tanstack/react-query";
+import { useConfirm } from "@/components/confirm-dialog";
+
+function Requirements({ current }: { current: ReviewRequirements }) {
+  const [form, set] = useState(current),
+    [status, message] = useState(""),
+    [busy, setBusy] = useState(false);
+  const client = useQueryClient();
+  const confirm = useConfirm();
+  async function save() {
+    if (
+      !(await confirm({
+        title: "Change approval requirements?",
+        description:
+          "New protected operations will wait for a different reviewer and requester release. Existing requests still require review. Make sure a second reviewer has access.",
+        confirmLabel: "Save requirements",
+      }))
+    )
+      return;
+    setBusy(true);
+    try {
+      await saveRequirements(form);
+      await client.invalidateQueries();
+      message("Requirements saved.");
+    } catch {
+      message("Could not save. Enter 1–168 hours.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card className="glass-panel p-4">
+      <details>
+        <summary className="cursor-pointer font-semibold">Approval requirements</summary>
+        <fieldset disabled={busy} className="grid gap-3 mt-3">
+          <label>
+            <input
+              type="checkbox"
+              checked={form.jobs}
+              onChange={(e) => set({ ...form, jobs: e.target.checked })}
+            />{" "}
+            All script jobs, retries and scheduled runs
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={form.upgrades}
+              onChange={(e) => set({ ...form, upgrades: e.target.checked })}
+            />{" "}
+            Firmware upgrades
+          </label>
+          <label className="flex flex-wrap gap-2 items-center">
+            Expires after{" "}
+            <Input
+              className="w-24"
+              type="number"
+              min="1"
+              max="168"
+              value={form.hours}
+              onChange={(e) => set({ ...form, hours: Number(e.target.value) })}
+            />{" "}
+            hours
+          </label>
+          <p className="text-sm text-muted-foreground">
+            Job review disables raw terminals and unreviewed prompt input. Each scheduled occurrence needs a
+            new approval. Firmware reviewers must be admins.
+          </p>
+          <Button className="w-fit" onClick={save}>
+            Save requirements
+          </Button>
+          <p role="status">{status}</p>
+        </fieldset>
+      </details>
+    </Card>
+  );
+}
+function Inspection({ r }: { r: ChangeReview }) {
+  const { data, isError } = useInspectChange(r.id, {
+    query: { queryKey: getInspectChangeQueryKey(r.id), retry: false, staleTime: 0 },
+  });
+  const [reason, setReason] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const client = useQueryClient();
+  const confirm = useConfirm();
+  async function decide(action: string) {
+    if (
+      action === "release" &&
+      !(await confirm({
+        title: "Release this exact change?",
+        description: `Start a live ${r.kind} on ${r.count} reviewed devices. This can interrupt connectivity.`,
+        confirmLabel: "Start approved change",
+      }))
+    )
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      await decideChange({ id: r.id, action, reason });
+      await client.invalidateQueries();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Request changed. Refresh the inbox.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="space-y-3 mt-4 border-t pt-4">
+      {isError ? (
+        <p role="alert">
+          The snapshot no longer matches. Withdraw or reject this request and submit a fresh change.
+        </p>
+      ) : !data ? (
+        <p role="status">Checking the snapshot…</p>
+      ) : (
+        <>
+          <strong>{data.name}</strong>
+          <p className="text-amber-400">{data.risk}</p>
+          <p>
+            {data.scheduleId && `Schedule #${data.scheduleId} · `}
+            {data.sourceId && `Source job #${data.sourceId} · `}Window:{" "}
+            {data.window ? JSON.stringify(data.window) : "Until request expires"}
+          </p>
+          <details>
+            <summary className="cursor-pointer">Execution settings</summary>
+            <pre className="whitespace-pre-wrap break-all">{JSON.stringify(data.settings, null, 2)}</pre>
+          </details>
+          {data.targets.map((t) => (
+            <div key={t.id} className="space-y-1">
+              <p className="font-semibold">
+                {t.name} · {t.address}
+              </p>
+              <pre className="rounded-md bg-muted p-3 whitespace-pre-wrap break-all">{t.change}</pre>
+            </div>
+          ))}
+        </>
+      )}
+      <fieldset disabled={busy} className="flex flex-wrap gap-2">
+        {r.state === "pending" && r.canReview && (
+          <>
+            <label className="w-full">
+              Decision reason
+              <Input
+                maxLength={500}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Explain your decision without including secrets"
+              />
+            </label>
+            <Button disabled={!data || isError || reason.trim().length < 3} onClick={() => decide("approve")}>
+              Approve
+            </Button>
+            <Button variant="outline" disabled={reason.trim().length < 3} onClick={() => decide("reject")}>
+              Reject
+            </Button>
+          </>
+        )}
+        {r.mine && r.state === "approved" && (
+          <Button disabled={!data || isError} onClick={() => decide("release")}>
+            Release approved change
+          </Button>
+        )}
+        {r.mine && (
+          <Button variant="outline" onClick={() => decide("withdraw")}>
+            Withdraw
+          </Button>
+        )}
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+export function ApprovalInbox({
+  reviews,
+  settings,
+  initial,
+}: {
+  reviews: ChangeReview[];
+  settings: ReviewRequirements;
+  initial: number;
+}) {
+  const { user } = useAuth(),
+    [selected, setSelected] = useState(initial),
+    [filter, setFilter] = useState(initial ? "all" : "open");
+  const rows = reviews.filter(
+    (r) =>
+      filter === "all" ||
+      (filter === "mine"
+        ? r.mine
+        : filter === "review"
+          ? r.canReview && r.state === "pending"
+          : ["approved", "pending"].includes(r.state)),
+  );
+  return (
+    <div className="space-y-4 text-sm">
+      {user?.role === "admin" && <Requirements current={settings} key={JSON.stringify(settings)} />}
+      <p>
+        Review the change and targets before deciding. Approval never runs a change automatically. The
+        requester releases it before it expires.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {[
+          ["open", "Open"],
+          ["review", "Needs my review"],
+          ["mine", "My requests"],
+          ["all", "All decisions"],
+        ].map(([key, label]) => (
+          <Button
+            key={key}
+            size="sm"
+            variant={filter === key ? "default" : "outline"}
+            onClick={() => setFilter(key)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      {!rows.length && <p role="status">No matching requests.</p>}
+      {rows.map((r) => (
+        <Card key={r.id} className="glass-panel p-4 break-words">
+          <div className="flex gap-3 flex-wrap items-center justify-between">
+            <div className="space-y-1">
+              <h2 className="font-semibold text-base">
+                #{r.id} · {r.kind === "job" ? "Script job" : "Firmware upgrade"} · {r.count} devices
+              </h2>
+              <p>
+                Requested by {r.by} · {formatDate(r.createdAt)}
+              </p>
+              <p className="text-primary capitalize">
+                {r.state}{" "}
+                {["pending", "approved"].includes(r.state) && `· Expires ${formatDate(r.expiresAt)}`}
+              </p>
+              {r.reviewer && (
+                <p>
+                  Reviewer #{r.reviewer} · {r.decidedAt && formatDate(r.decidedAt)} · {r.reason}
+                </p>
+              )}
+              {r.jobId && (r.mine || user?.role === "admin") && (
+                <Link className="underline" href={`/jobs/${r.jobId}`}>
+                  Job #{r.jobId}
+                </Link>
+              )}
+              {r.upgradeId && (
+                <Link className="underline" href={`/upgrades?run=${r.upgradeId}`}>
+                  Upgrade #{r.upgradeId}
+                </Link>
+              )}
+            </div>
+            {["pending", "approved"].includes(r.state) && (
+              <Button
+                variant="outline"
+                onClick={() => setSelected(selected === r.id ? 0 : r.id)}
+                aria-expanded={selected === r.id}
+              >
+                {selected === r.id ? "Close" : "Inspect change"}
+              </Button>
+            )}
+          </div>
+          {selected === r.id && ["pending", "approved"].includes(r.state) && <Inspection r={r} />}
+        </Card>
+      ))}
+    </div>
+  );
+}

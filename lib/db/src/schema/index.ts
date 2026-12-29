@@ -18,3 +18,5 @@ export * from "./fleet_health";
 export * from "./audit_log";
 export * from "./api_tokens";
 export * from "./app_settings";
+
+export * from "./governance";

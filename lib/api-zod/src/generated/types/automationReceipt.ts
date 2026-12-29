@@ -7,6 +7,7 @@
  */
 
 export interface AutomationReceipt {
+  reviewId?: number;
   id: number;
   scheduleId?: number;
 }
