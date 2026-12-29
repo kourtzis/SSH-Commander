@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "wouter";
+import {
+  Archive, Bell, ChevronDown, Clock, Code2, GitCompare, KeyRound,
+  LayoutDashboard, Network, PlaySquare, Rocket, ScrollText, Server,
+  ShieldCheck, Terminal, Users, type LucideIcon,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type Destination = { name: string; href: string; icon: LucideIcon };
+const sections = [
+  { name: "Fleet", items: [
+    { name: "Devices", href: "/routers", icon: Server },
+    { name: "Groups", href: "/groups", icon: Network },
+  ] },
+  { name: "Automation", items: [
+    { name: "Batch Jobs", href: "/jobs", icon: PlaySquare },
+    { name: "Scheduler", href: "/scheduler", icon: Clock },
+    { name: "Snippets", href: "/snippets", icon: Code2 },
+  ] },
+  { name: "Maintenance", items: [
+    { name: "Backups", href: "/backups", icon: Archive },
+    { name: "Configuration Drift", href: "/drift", icon: GitCompare },
+    { name: "Upgrades", href: "/upgrades", icon: Rocket },
+  ] },
+  { name: "Administration", adminOnly: true, items: [
+    { name: "Credentials", href: "/credentials", icon: KeyRound },
+    { name: "Terminals", href: "/admin/terminals", icon: Terminal },
+    { name: "Users", href: "/users", icon: Users },
+    { name: "Audit Log", href: "/audit", icon: ScrollText },
+  ] },
+];
+
+export function WaitingBadge({ count }: { count: number }) {
+  if (!count) return null;
+  const label = `${count} device${count === 1 ? "" : "s"} waiting for input`;
+  return (
+    <span title={label} className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-xs font-bold tracking-normal text-black">
+      <span aria-hidden="true">{count}</span><span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+function matches(path: string, href: string) {
+  return path === href || (href !== "/" && path.startsWith(`${href}/`));
+}
+
+export function SidebarLink({ name, href, icon: Icon, count = 0 }: Destination & { count?: number }) {
+  const [path] = useLocation();
+  const active = matches(path, href);
+  const ref = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [active, path]);
+  return (
+    <Link ref={ref} href={href} aria-current={active ? (path === href ? "page" : "location") : undefined}
+      className={cn("flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm md:min-h-9 hover:bg-sidebar-accent",
+        active ? "bg-primary/10 font-semibold text-sidebar-foreground ring-1 ring-inset ring-primary/40" : "text-muted-foreground hover:text-sidebar-foreground")}>
+      <Icon aria-hidden className={cn("size-[18px] shrink-0", active && "text-primary")} />
+      <span className="flex-1">{name}</span>
+      <WaitingBadge count={count} />
+    </Link>
+  );
+}
+
+function NavSection({ section, count }: { section: typeof sections[number]; count: number }) {
+  const [path] = useLocation();
+  const active = section.items.some(item => matches(path, item.href));
+  const id = `nav-${section.name}`;
+  const [open, setOpen] = useState(() => {
+    if (active) return true;
+    try {
+      const saved = sessionStorage.getItem(id);
+      if (saved !== null) return saved === "open";
+    } catch { /* Storage is optional. */ }
+    return !section.adminOnly;
+  });
+  useEffect(() => {
+    if (active) setOpen(true);
+  }, [active, path]);
+
+  function toggle() {
+    setOpen(!open);
+    try { sessionStorage.setItem(id, open ? "closed" : "open"); } catch { /* Private browsing */ }
+  }
+
+  return (
+    <section>
+      <h2>
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={toggle}
+          className={cn("flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-[11px] font-semibold uppercase tracking-widest hover:bg-sidebar-accent md:min-h-9",
+            active ? "text-sidebar-foreground" : "text-muted-foreground")}>
+          {active && <span className="size-1.5 rounded-full bg-primary"><span className="sr-only">Current section:</span></span>}
+          {section.name}
+          <span className="ml-auto" />
+          {!open && <WaitingBadge count={count} />}
+          <ChevronDown aria-hidden className={cn("size-4 motion-safe:transition-transform", !open && "-rotate-90")} />
+        </button>
+      </h2>
+      <div id={id} hidden={!open}>
+        {section.items.map(item => <SidebarLink key={item.href} {...item} count={item.href === "/jobs" ? count : 0} />)}
+      </div>
+    </section>
+  );
+}
+
+export function SidebarNav({ admin, count }: { admin: boolean; count: number }) {
+  return (
+    <nav aria-label="Main" className="flex min-h-64 flex-1 flex-col px-3">
+      <div className="border-b border-sidebar-border pb-2">
+        <SidebarLink name="Dashboard" href="/" icon={LayoutDashboard} />
+        <SidebarLink name="Alerts" href="/alerts" icon={Bell} />
+      </div>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain py-2">
+        {sections.filter(section => admin || !section.adminOnly).map(section => (
+          <NavSection key={section.name} section={section} count={section.name === "Automation" ? count : 0} />
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+export function SecurityLink() {
+  return <SidebarLink name="Account & Security" href="/security" icon={ShieldCheck} />;
+}

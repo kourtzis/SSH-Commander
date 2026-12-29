@@ -1,66 +1,23 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { SidebarNav, SecurityLink, WaitingBadge } from "./sidebar-nav";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
 import { playAttentionSound } from "@/lib/attention-sound";
-import {
-  LayoutDashboard,
-  Server,
-  Network,
-  Code2,
-  PlaySquare,
-  Users,
-  LogOut,
-  Clock,
-  KeyRound,
-  Terminal,
-  Menu,
-  Moon,
-  Sun,
-  X,
-  Archive,
-  GitCompare,
-  Rocket,
-  Bell,
-  ShieldCheck,
-  ScrollText
-} from "lucide-react";
-import { cn } from "@/lib/utils";
+import { LogOut, Menu, Moon, Sun } from "lucide-react";
 import { APP_VERSION } from "@/lib/version";
 import { ChangelogDialog } from "@/components/changelog-dialog";
 import { useTheme } from "@/contexts/theme-context";
-
-const navItems = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard },
-  { name: "Devices", href: "/routers", icon: Server },
-  { name: "Groups", href: "/groups", icon: Network },
-  { name: "Snippets", href: "/snippets", icon: Code2 },
-  { name: "Batch Jobs", href: "/jobs", icon: PlaySquare },
-  { name: "Scheduler", href: "/scheduler", icon: Clock },
-  { name: "Backups", href: "/backups", icon: Archive },
-  { name: "Drift", href: "/drift", icon: GitCompare },
-  { name: "Upgrades", href: "/upgrades", icon: Rocket },
-  { name: "Alerts", href: "/alerts", icon: Bell },
-  { name: "Security", href: "/security", icon: ShieldCheck },
-];
 
 export function AppSidebar() {
   const [location] = useLocation();
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location]);
-
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [mobileOpen]);
+  const mobile = useIsMobile();
+  useEffect(() => setMobileOpen(false), [location, mobile]);
 
   const { theme, toggle: toggleTheme } = useTheme();
 
@@ -86,132 +43,60 @@ export function AppSidebar() {
     lastParkedRef.current = next;
   }, [parkedAll.length]);
   const parkedCount = parkedAll.length;
-  // Admins see "Credentials" inserted between Snippets and Batch Jobs (it
-  // belongs with the other config-of-targets items), and "Users" appended
-  // at the end of the nav.
-  const items = [...navItems];
-  if (user?.role === "admin") {
-    const insertAt = items.findIndex((i) => i.href === "/jobs");
-    const credentialsItem = { name: "Credentials", href: "/credentials", icon: KeyRound };
-    if (insertAt >= 0) items.splice(insertAt, 0, credentialsItem);
-    else items.push(credentialsItem);
-    items.push({ name: "Terminals", href: "/admin/terminals", icon: Terminal });
-    items.push({ name: "Users", href: "/users", icon: Users });
-    items.push({ name: "Audit Log", href: "/audit", icon: ScrollText });
-  }
-
   const sidebarContent = (
-    <>
-      <div className="p-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="bg-primary/10 p-1.5 rounded-xl border border-primary/30 shadow-[0_0_15px_rgba(45,212,191,0.2)] overflow-hidden">
-            <img src={`${import.meta.env.BASE_URL}logo.png`} alt="SSH Commander" className="w-7 h-7 object-contain" />
-          </div>
-          <div className="flex flex-col">
-            <span className="font-display font-bold text-xl tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white to-white/70">
-              SSH Commander
-            </span>
-            <ChangelogDialog>
-              <button className="text-[10px] text-muted-foreground/50 hover:text-primary transition-colors text-left cursor-pointer">
-                v{APP_VERSION}
-              </button>
-            </ChangelogDialog>
-          </div>
+    <div className="flex h-full flex-col overflow-y-auto bg-sidebar text-sidebar-foreground [&_:focus-visible]:outline-2 [&_:focus-visible]:-outline-offset-2 [&_:focus-visible]:outline-ring">
+      <div className="flex items-center gap-3 px-5 py-4">
+        <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" className="size-9 rounded-lg bg-primary/10 p-1" />
+        <div>
+          <div className="font-display text-lg font-bold tracking-tight">SSH Commander</div>
+          <ChangelogDialog>
+            <button className="block text-xs text-muted-foreground hover:underline" aria-label={`View changelog for version ${APP_VERSION}`}>v{APP_VERSION}</button>
+          </ChangelogDialog>
         </div>
-        <button
-          onClick={() => setMobileOpen(false)}
-          className="md:hidden p-1.5 rounded-lg hover:bg-white/10 text-muted-foreground"
-          aria-label="Close menu"
-        >
-          <X className="w-5 h-5" />
-        </button>
       </div>
-
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-1">
-        {items.map((item) => {
-          const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
-          return (
-            <Link key={item.name} href={item.href} className="block">
-              <div className={cn(
-                "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 cursor-pointer group",
-                isActive 
-                  ? "bg-primary/10 text-primary font-medium border border-primary/20 shadow-inner" 
-                  : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
-              )}>
-                <item.icon className={cn(
-                  "w-5 h-5 transition-transform duration-200", 
-                  isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground group-hover:scale-110"
-                )} />
-                <span className="flex-1">{item.name}</span>
-                {item.href === "/jobs" && parkedCount > 0 && (
-                  <span
-                    className="ml-auto inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-black animate-pulse"
-                    title={`${parkedCount} device${parkedCount !== 1 ? "s" : ""} waiting for input`}
-                  >
-                    {parkedCount}
-                  </span>
-                )}
-              </div>
-            </Link>
-          );
-        })}
-      </div>
-
-      <div className="p-4 border-t border-sidebar-border bg-black/20">
-        <div className="flex items-center gap-3 mb-4 px-2">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-primary to-accent flex items-center justify-center text-sm font-bold text-white shadow-lg">
-            {user?.username?.charAt(0).toUpperCase() || 'U'}
+      <SidebarNav admin={user?.role === "admin"} count={parkedCount} />
+      <div className="border-t border-sidebar-border p-3">
+        <div className="mb-1 flex items-center gap-3 px-3">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 font-semibold" aria-hidden>
+            {user?.username?.charAt(0).toUpperCase()}
           </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-medium leading-none">{user?.username}</span>
-            <span className="text-xs text-muted-foreground mt-1 capitalize">{user?.role}</span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{user?.username}</div>
+            <div className="text-xs capitalize text-muted-foreground">{user?.role}</div>
           </div>
+          <button type="button" onClick={toggleTheme} data-testid="theme-toggle" className="rounded-lg p-3 hover:bg-sidebar-accent"
+            aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"} title={theme === "dark" ? "Use light theme" : "Use dark theme"}>
+            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          </button>
         </div>
-        <button
-          onClick={toggleTheme}
-          className="w-full flex items-center gap-2 px-3 py-2 mb-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-          data-testid="theme-toggle"
-        >
-          {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          {theme === "dark" ? "Light Theme" : "Dark Theme"}
-        </button>
-        <button
-          onClick={() => logout()}
-          className="w-full flex items-center gap-2 px-3 py-2 text-sm font-semibold text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          Sign Out
+        <SecurityLink />
+        <button onClick={() => logout()} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-red-400 hover:bg-red-500/10 [.light_&]:text-red-700 md:min-h-9">
+          <LogOut className="size-[18px]" /> Sign Out
         </button>
       </div>
-    </>
+    </div>
+  );
+
+  if (!mobile) return (
+    <aside className="fixed inset-y-0 left-0 z-50 hidden w-64 border-r border-sidebar-border md:block">
+      {sidebarContent}
+    </aside>
   );
 
   return (
-    <>
-      {!mobileOpen && (
-        <button
-          onClick={() => setMobileOpen(true)}
-          className="md:hidden fixed top-4 left-4 z-50 p-2 rounded-xl bg-sidebar border border-sidebar-border text-sidebar-foreground shadow-lg"
-          aria-label="Open menu"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
-      )}
-
-      {mobileOpen && (
-        <div
-          className="md:hidden fixed inset-0 bg-black/60 z-40"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-
-      <div className={cn(
-        "w-64 h-screen bg-sidebar border-r border-sidebar-border flex flex-col fixed left-0 top-0 text-sidebar-foreground z-50 transition-transform duration-300",
-        "md:translate-x-0",
-        mobileOpen ? "translate-x-0" : "-translate-x-full"
-      )}>
+    <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+      <SheetTrigger aria-label={parkedCount ? `Open menu, ${parkedCount} waiting for input` : "Open menu"}
+        className="fixed left-3 top-3 z-40 flex min-h-11 items-center gap-2 rounded-xl border border-sidebar-border bg-sidebar px-3 text-sidebar-foreground shadow-lg">
+        <Menu className="size-5" />
+        <WaitingBadge count={parkedCount} />
+      </SheetTrigger>
+      <SheetContent side="left" aria-describedby={undefined} className="w-72 max-w-[95vw] gap-0 p-0 motion-reduce:animate-none [&>button]:-m-2 [&>button]:p-3"
+        onClick={event => {
+          if (event.target instanceof Element && event.target.closest("a[href]")) setMobileOpen(false);
+        }}>
+        <SheetTitle className="sr-only">Main navigation</SheetTitle>
         {sidebarContent}
-      </div>
-    </>
+      </SheetContent>
+    </Sheet>
   );
 }
