@@ -26,7 +26,7 @@ export default function AuditPage() {
   const { user } = useAuth();
   const [page, setPage] = useState(1);
   const limit = 50;
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [activeFilters, setActiveFilters] = useState<Record<string, string>>({});
   const [selectedDetails, setSelectedDetails] = useState<any>(null);
 

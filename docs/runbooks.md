@@ -1,0 +1,41 @@
+# Runbooks and fleet changes
+
+## Start with a preview
+
+1. As a full operator or administrator, open **Batch Jobs → Job Templates**. Create a personal template for a small set of managed devices or Smart Groups. Choose the canary, batch size, stop threshold, pauses, output checks, alerts and maintenance window there. Use a staged rollout and require Continue for the first trial.
+2. Use only the configuration settings below. For example, define the text variable `node` for `/system identity set name={{node}}`. Keep credentials in credential profiles, never in templates, variable values, labels or notes. Templates, non-secret inputs, snapshots and job results persist in PostgreSQL.
+3. Open **Automation → Runbooks & changes → New runbook**, choose the template and bind each input to an operator value or a locked inventory field. A binding to the managed device ID works with a numeric variable. A site binding needs an assigned site. Use **Topology** to check assignments. Inventory bindings cannot be overridden at launch.
+4. Choose health, compliance, before-review backup, post-change capture and notification settings. Review, change and output validation are mandatory. An optional stop records an explicit end. Pre-check failure can stop, notify and stop, or hold until the requester retries checks. No branch can jump back to a write. Validate and save; edit creates a revision, duplicate starts a separate series. Earlier versions keep their original configuration; rebind a new revision if the source template changed or was retired.
+5. Open the preview, supply non-secret typed values and inspect every proposed setting and batch. Preview uses saved inventory only. `[not observed]` means missing, unsupported or unavailable evidence, not a blank value. No job, backup or approval is created until submission. Schedule a single future local time or submit now. The calendar shows planned starts in local time, grouped by the current history page. A schedule starts checks, not an unattended configuration write.
+
+## Supported configuration settings
+
+One setting per line, no duplicate keys. Runbooks are deliberately narrower than standalone Batch Jobs. Only known compatible vendors are accepted. Use 1–100 managed devices per request, up to 12 inputs and 1,024 template characters. No free-form command steps or network discovery.
+
+| Vendor | Template example | Input |
+| --- | --- | --- |
+| MikroTik | `/system identity set name={{node}}` | text or inventory name |
+| MikroTik | `/system clock set time-zone-name={{zone}}` | text, e.g. `Europe/Athens` |
+| MikroTik | `/system ntp client set enabled={{enabled}}` | boolean |
+| MikroTik | `/ip dns set servers={{resolver}}` | individual IP address |
+| Cisco | `hostname {{node}}` | text |
+
+The local rule set validates format, not firmware support. Verify compatibility on a lab device first. Comparisons extract only recognized setting lines from an export up to 256 KiB. Unrecognized, default-omitted, normalized or oversized exports can make verification fail even when the command succeeded. Investigate a mismatch rather than resending automatically.
+
+## Review and execution
+
+RouterOS exports can group settings, quote values, or wrap a line with a backslash. Comparisons extract the named property within its section. New backups of devices in a finished batch do not invalidate the remaining devices. Read-only verification can finish after the write window closes. Pause returns claimed but unstarted work to the queue; an attempt already admitted to device I/O can finish.
+
+- Reachability means a recent **saved** check, not a live test. Compliance is advisory unless required. Choose a realistic age and confirm monitoring or evidence collection is enabled. If a check holds, correct the observation or window before retrying. Pre-review backup is read-only but does contact devices after submission. Templates requiring a per-batch backup also require a pre-review baseline.
+- A second authorized person opens **Approvals & compliance**, inspects the version and per-device differences, then approves or rejects. The requester releases while the approval and maintenance window are valid. Runbooks always require approval, even if general job review is off. A scoped reviewer needs review and view on every target. Scoped accounts can use their permitted device map and approval inbox; full template and backup access is required to author changes.
+- A changed template, rendered setting, target set, endpoint, required permission or reviewed evidence can invalidate a request. Withdraw it and preview a new change. Expiry or lost rights block subsequent dispatches. Pause, resume, continue or cancel from the change record. Pausing prevents new work, not commands already sent. In-flight outcomes can take a scheduler sweep to appear. Interrupted tasks need device verification in **Administration → Operations**; acknowledgment never retries a command.
+- The job retains per-device results. If enabled, a second export verifies the saved settings against the proposal. The notification step posts to the authorized Alerts inbox; existing job notification rules still apply. A named snapshot records evidence and backup references, not a database dump. Compare snapshots, add non-sensitive notes and download a JSON report. The report omits free text, device names and addresses, commands, values, credentials and raw output. Treat IDs and times as internal operational data.
+- **Fleet → Topology** uses managed inventory and links explicitly documented by administrators. Search, filter by site or health, and open devices by keyboard from the map or list. The page labels missing links as undocumented. Device health is restricted separately. Large selections fall back to the list.
+
+## Recovery and compatibility
+
+After a released change closes, use **Plan recovery**. Check the last known-good evidence, select or create a corrective template for all or a subset of the original devices, and enter the intended settings. Review the new differences, request independent approval and release separately. Never assume a failed job changed nothing. The application does not replay a backup or silently roll back a device.
+
+Before upgrading, drain running work and back up PostgreSQL plus the matching `.env` separately. Preserve the encryption key. Keep the same Docker project and volume. See [Windows maintenance](windows.md) for isolated restore verification. Local installs use `pnpm --filter @workspace/db run push` against the intended database before restarting services; Docker performs additive schema setup on startup. Existing schedules and bookmarks keep their URLs. New tables start empty. Restore into an isolated database, stop outgoing work, reconcile real device state and old approvals before re-enabling any schedules. A database restore is not a device rollback.
+
+Verified here with simulated transports, saved health, two independent accounts, stale-worker recovery and disposable PostgreSQL, including a fresh schema and a direct v2.0.1 fixture upgrade. Desktop and phone checks used mounted React flows, not visual verification in a signed-in browser. No live device or notification delivery, Windows PowerShell, Docker Desktop, or live production upgrade was tested here.

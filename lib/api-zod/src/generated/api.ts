@@ -7,6 +7,750 @@
  */
 import * as zod from "zod";
 
+export const ListRunbooksQueryParams = zod.object({
+  page: zod.coerce.number().optional(),
+});
+
+export const listRunbooksResponseBooksItemConfigurationNameMax = 120;
+
+export const listRunbooksResponseBooksItemConfigurationScriptCodeMax = 32000;
+
+export const listRunbooksResponseBooksItemConfigurationInputsItemNameRegExp =
+  new RegExp("^[A-Za-z][A-Za-z0-9_]{0,39}$");
+export const listRunbooksResponseBooksItemConfigurationInputsMax = 30;
+
+export const listRunbooksResponseBooksItemConfigurationTargetRouterIdsMax = 5000;
+
+export const listRunbooksResponseBooksItemConfigurationTargetGroupIdsMax = 100;
+
+export const listRunbooksResponseBooksItemConfigurationTimeoutSecondsMax = 3600;
+
+export const listRunbooksResponseBooksItemConfigurationRetryCountMin = 0;
+export const listRunbooksResponseBooksItemConfigurationRetryCountMax = 10;
+
+export const listRunbooksResponseBooksItemConfigurationRetryBackoffSecondsMin = 0;
+export const listRunbooksResponseBooksItemConfigurationRetryBackoffSecondsMax = 300;
+
+export const listRunbooksResponseBooksItemConfigurationSettingsCanaryMax = 100;
+
+export const listRunbooksResponseBooksItemConfigurationSettingsBatchSizeMax = 250;
+
+export const listRunbooksResponseBooksItemConfigurationSettingsDelaySecondsMin = 0;
+export const listRunbooksResponseBooksItemConfigurationSettingsDelaySecondsMax = 86400;
+
+export const listRunbooksResponseBooksItemConfigurationSettingsStopAtMax = 5000;
+
+export const listRunbooksResponseBooksItemConfigurationSettingsValidateContainsMax = 250;
+
+export const listRunbooksResponseBooksItemConfigurationSettingsWindowZoneMax = 80;
+
+export const listRunbooksResponseBooksItemConfigurationSettingsWindowDaysItemMin = 0;
+export const listRunbooksResponseBooksItemConfigurationSettingsWindowDaysItemMax = 6;
+
+export const listRunbooksResponseBooksItemConfigurationSettingsWindowDaysMax = 7;
+
+export const listRunbooksResponseBooksItemConfigurationSettingsWindowStartRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+export const listRunbooksResponseBooksItemConfigurationSettingsWindowEndRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+
+export const ListRunbooksResponse = zod.object({
+  books: zod.array(
+    zod.object({
+      configuration: zod
+        .object({
+          name: zod
+            .string()
+            .min(1)
+            .max(listRunbooksResponseBooksItemConfigurationNameMax),
+          scriptCode: zod
+            .string()
+            .min(1)
+            .max(listRunbooksResponseBooksItemConfigurationScriptCodeMax),
+          inputs: zod
+            .array(
+              zod.object({
+                name: zod
+                  .string()
+                  .regex(
+                    listRunbooksResponseBooksItemConfigurationInputsItemNameRegExp,
+                  ),
+                kind: zod.enum(["text", "number", "boolean", "ip"]),
+              }),
+            )
+            .max(listRunbooksResponseBooksItemConfigurationInputsMax),
+          targetRouterIds: zod
+            .array(zod.number().min(1))
+            .max(listRunbooksResponseBooksItemConfigurationTargetRouterIdsMax),
+          targetGroupIds: zod
+            .array(zod.number().min(1))
+            .max(listRunbooksResponseBooksItemConfigurationTargetGroupIdsMax),
+          autoConfirm: zod.boolean(),
+          timeoutSeconds: zod
+            .number()
+            .min(1)
+            .max(listRunbooksResponseBooksItemConfigurationTimeoutSecondsMax),
+          retryCount: zod
+            .number()
+            .min(listRunbooksResponseBooksItemConfigurationRetryCountMin)
+            .max(listRunbooksResponseBooksItemConfigurationRetryCountMax),
+          retryBackoffSeconds: zod
+            .number()
+            .min(
+              listRunbooksResponseBooksItemConfigurationRetryBackoffSecondsMin,
+            )
+            .max(
+              listRunbooksResponseBooksItemConfigurationRetryBackoffSecondsMax,
+            ),
+          settings: zod.object({
+            strategy: zod.enum(["parallel", "sequential", "staged"]),
+            canary: zod
+              .number()
+              .min(1)
+              .max(listRunbooksResponseBooksItemConfigurationSettingsCanaryMax),
+            batchSize: zod
+              .number()
+              .min(1)
+              .max(
+                listRunbooksResponseBooksItemConfigurationSettingsBatchSizeMax,
+              ),
+            delaySeconds: zod
+              .number()
+              .min(
+                listRunbooksResponseBooksItemConfigurationSettingsDelaySecondsMin,
+              )
+              .max(
+                listRunbooksResponseBooksItemConfigurationSettingsDelaySecondsMax,
+              ),
+            stopAt: zod
+              .number()
+              .min(1)
+              .max(listRunbooksResponseBooksItemConfigurationSettingsStopAtMax),
+            requireContinue: zod.boolean(),
+            preBackup: zod.boolean(),
+            validateContains: zod
+              .string()
+              .max(
+                listRunbooksResponseBooksItemConfigurationSettingsValidateContainsMax,
+              ),
+            notify: zod.enum(["all", "failures", "none"]),
+            window: zod
+              .object({
+                zone: zod
+                  .string()
+                  .max(
+                    listRunbooksResponseBooksItemConfigurationSettingsWindowZoneMax,
+                  ),
+                days: zod
+                  .array(
+                    zod
+                      .number()
+                      .min(
+                        listRunbooksResponseBooksItemConfigurationSettingsWindowDaysItemMin,
+                      )
+                      .max(
+                        listRunbooksResponseBooksItemConfigurationSettingsWindowDaysItemMax,
+                      ),
+                  )
+                  .min(1)
+                  .max(
+                    listRunbooksResponseBooksItemConfigurationSettingsWindowDaysMax,
+                  ),
+                start: zod
+                  .string()
+                  .regex(
+                    listRunbooksResponseBooksItemConfigurationSettingsWindowStartRegExp,
+                  ),
+                end: zod
+                  .string()
+                  .regex(
+                    listRunbooksResponseBooksItemConfigurationSettingsWindowEndRegExp,
+                  ),
+              })
+              .optional(),
+          }),
+        })
+        .optional(),
+      id: zod.number(),
+      version: zod.number(),
+      series: zod.string(),
+      definition: zod.object({
+        title: zod.string(),
+        templateId: zod.number(),
+        revision: zod.number(),
+        bindings: zod.array(
+          zod.object({
+            name: zod.string(),
+            source: zod.enum([
+              "input",
+              "name",
+              "address",
+              "site",
+              "model",
+              "id",
+            ]),
+          }),
+        ),
+        steps: zod.array(
+          zod.enum([
+            "health",
+            "backup",
+            "review",
+            "change",
+            "validate",
+            "notify",
+            "stop",
+          ]),
+        ),
+        failure: zod.enum(["hold", "stop", "notify"]),
+        age: zod.number(),
+        checkPolicy: zod.boolean(),
+        verifyBackup: zod.boolean(),
+      }),
+      createdAt: zod.string(),
+    }),
+  ),
+  changes: zod.array(
+    zod.object({
+      id: zod.number(),
+      title: zod.string(),
+      version: zod.number(),
+      owner: zod.number(),
+      bookId: zod.number(),
+      sourceId: zod.number().optional(),
+      jobId: zod.number().optional(),
+      reviewId: zod.number().optional(),
+      state: zod.string(),
+      paused: zod.boolean(),
+      due: zod.string(),
+      createdAt: zod.string(),
+      ids: zod.array(zod.number()),
+    }),
+  ),
+  more: zod.boolean(),
+});
+
+export const SaveRunbookBody = zod.object({
+  baseId: zod.number().optional(),
+  definition: zod.object({
+    title: zod.string(),
+    templateId: zod.number(),
+    revision: zod.number(),
+    bindings: zod.array(
+      zod.object({
+        name: zod.string(),
+        source: zod.enum(["input", "name", "address", "site", "model", "id"]),
+      }),
+    ),
+    steps: zod.array(
+      zod.enum([
+        "health",
+        "backup",
+        "review",
+        "change",
+        "validate",
+        "notify",
+        "stop",
+      ]),
+    ),
+    failure: zod.enum(["hold", "stop", "notify"]),
+    age: zod.number(),
+    checkPolicy: zod.boolean(),
+    verifyBackup: zod.boolean(),
+  }),
+});
+
+export const saveRunbookResponseConfigurationNameMax = 120;
+
+export const saveRunbookResponseConfigurationScriptCodeMax = 32000;
+
+export const saveRunbookResponseConfigurationInputsItemNameRegExp = new RegExp(
+  "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+);
+export const saveRunbookResponseConfigurationInputsMax = 30;
+
+export const saveRunbookResponseConfigurationTargetRouterIdsMax = 5000;
+
+export const saveRunbookResponseConfigurationTargetGroupIdsMax = 100;
+
+export const saveRunbookResponseConfigurationTimeoutSecondsMax = 3600;
+
+export const saveRunbookResponseConfigurationRetryCountMin = 0;
+export const saveRunbookResponseConfigurationRetryCountMax = 10;
+
+export const saveRunbookResponseConfigurationRetryBackoffSecondsMin = 0;
+export const saveRunbookResponseConfigurationRetryBackoffSecondsMax = 300;
+
+export const saveRunbookResponseConfigurationSettingsCanaryMax = 100;
+
+export const saveRunbookResponseConfigurationSettingsBatchSizeMax = 250;
+
+export const saveRunbookResponseConfigurationSettingsDelaySecondsMin = 0;
+export const saveRunbookResponseConfigurationSettingsDelaySecondsMax = 86400;
+
+export const saveRunbookResponseConfigurationSettingsStopAtMax = 5000;
+
+export const saveRunbookResponseConfigurationSettingsValidateContainsMax = 250;
+
+export const saveRunbookResponseConfigurationSettingsWindowZoneMax = 80;
+
+export const saveRunbookResponseConfigurationSettingsWindowDaysItemMin = 0;
+export const saveRunbookResponseConfigurationSettingsWindowDaysItemMax = 6;
+
+export const saveRunbookResponseConfigurationSettingsWindowDaysMax = 7;
+
+export const saveRunbookResponseConfigurationSettingsWindowStartRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+export const saveRunbookResponseConfigurationSettingsWindowEndRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+
+export const SaveRunbookResponse = zod.object({
+  configuration: zod
+    .object({
+      name: zod.string().min(1).max(saveRunbookResponseConfigurationNameMax),
+      scriptCode: zod
+        .string()
+        .min(1)
+        .max(saveRunbookResponseConfigurationScriptCodeMax),
+      inputs: zod
+        .array(
+          zod.object({
+            name: zod
+              .string()
+              .regex(saveRunbookResponseConfigurationInputsItemNameRegExp),
+            kind: zod.enum(["text", "number", "boolean", "ip"]),
+          }),
+        )
+        .max(saveRunbookResponseConfigurationInputsMax),
+      targetRouterIds: zod
+        .array(zod.number().min(1))
+        .max(saveRunbookResponseConfigurationTargetRouterIdsMax),
+      targetGroupIds: zod
+        .array(zod.number().min(1))
+        .max(saveRunbookResponseConfigurationTargetGroupIdsMax),
+      autoConfirm: zod.boolean(),
+      timeoutSeconds: zod
+        .number()
+        .min(1)
+        .max(saveRunbookResponseConfigurationTimeoutSecondsMax),
+      retryCount: zod
+        .number()
+        .min(saveRunbookResponseConfigurationRetryCountMin)
+        .max(saveRunbookResponseConfigurationRetryCountMax),
+      retryBackoffSeconds: zod
+        .number()
+        .min(saveRunbookResponseConfigurationRetryBackoffSecondsMin)
+        .max(saveRunbookResponseConfigurationRetryBackoffSecondsMax),
+      settings: zod.object({
+        strategy: zod.enum(["parallel", "sequential", "staged"]),
+        canary: zod
+          .number()
+          .min(1)
+          .max(saveRunbookResponseConfigurationSettingsCanaryMax),
+        batchSize: zod
+          .number()
+          .min(1)
+          .max(saveRunbookResponseConfigurationSettingsBatchSizeMax),
+        delaySeconds: zod
+          .number()
+          .min(saveRunbookResponseConfigurationSettingsDelaySecondsMin)
+          .max(saveRunbookResponseConfigurationSettingsDelaySecondsMax),
+        stopAt: zod
+          .number()
+          .min(1)
+          .max(saveRunbookResponseConfigurationSettingsStopAtMax),
+        requireContinue: zod.boolean(),
+        preBackup: zod.boolean(),
+        validateContains: zod
+          .string()
+          .max(saveRunbookResponseConfigurationSettingsValidateContainsMax),
+        notify: zod.enum(["all", "failures", "none"]),
+        window: zod
+          .object({
+            zone: zod
+              .string()
+              .max(saveRunbookResponseConfigurationSettingsWindowZoneMax),
+            days: zod
+              .array(
+                zod
+                  .number()
+                  .min(
+                    saveRunbookResponseConfigurationSettingsWindowDaysItemMin,
+                  )
+                  .max(
+                    saveRunbookResponseConfigurationSettingsWindowDaysItemMax,
+                  ),
+              )
+              .min(1)
+              .max(saveRunbookResponseConfigurationSettingsWindowDaysMax),
+            start: zod
+              .string()
+              .regex(saveRunbookResponseConfigurationSettingsWindowStartRegExp),
+            end: zod
+              .string()
+              .regex(saveRunbookResponseConfigurationSettingsWindowEndRegExp),
+          })
+          .optional(),
+      }),
+    })
+    .optional(),
+  id: zod.number(),
+  version: zod.number(),
+  series: zod.string(),
+  definition: zod.object({
+    title: zod.string(),
+    templateId: zod.number(),
+    revision: zod.number(),
+    bindings: zod.array(
+      zod.object({
+        name: zod.string(),
+        source: zod.enum(["input", "name", "address", "site", "model", "id"]),
+      }),
+    ),
+    steps: zod.array(
+      zod.enum([
+        "health",
+        "backup",
+        "review",
+        "change",
+        "validate",
+        "notify",
+        "stop",
+      ]),
+    ),
+    failure: zod.enum(["hold", "stop", "notify"]),
+    age: zod.number(),
+    checkPolicy: zod.boolean(),
+    verifyBackup: zod.boolean(),
+  }),
+  createdAt: zod.string(),
+});
+
+export const PreviewRunbookBody = zod.object({
+  bookId: zod.number(),
+  sourceId: zod.number().optional(),
+  values: zod.record(zod.string(), zod.string()),
+});
+
+export const previewRunbookResponseSettingsCanaryMax = 100;
+
+export const previewRunbookResponseSettingsBatchSizeMax = 250;
+
+export const previewRunbookResponseSettingsDelaySecondsMin = 0;
+export const previewRunbookResponseSettingsDelaySecondsMax = 86400;
+
+export const previewRunbookResponseSettingsStopAtMax = 5000;
+
+export const previewRunbookResponseSettingsValidateContainsMax = 250;
+
+export const previewRunbookResponseSettingsWindowZoneMax = 80;
+
+export const previewRunbookResponseSettingsWindowDaysItemMin = 0;
+export const previewRunbookResponseSettingsWindowDaysItemMax = 6;
+
+export const previewRunbookResponseSettingsWindowDaysMax = 7;
+
+export const previewRunbookResponseSettingsWindowStartRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+export const previewRunbookResponseSettingsWindowEndRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+
+export const PreviewRunbookResponse = zod.object({
+  devices: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      address: zod.string(),
+      site: zod.string(),
+      before: zod.string(),
+      after: zod.string(),
+      backup: zod.number().optional(),
+      health: zod.string(),
+      policy: zod.string(),
+      batch: zod.number(),
+    }),
+  ),
+  steps: zod.array(zod.string()),
+  warnings: zod.array(zod.string()),
+  missing: zod.array(zod.string()),
+  fingerprint: zod.string(),
+  settings: zod.object({
+    strategy: zod.enum(["parallel", "sequential", "staged"]),
+    canary: zod.number().min(1).max(previewRunbookResponseSettingsCanaryMax),
+    batchSize: zod
+      .number()
+      .min(1)
+      .max(previewRunbookResponseSettingsBatchSizeMax),
+    delaySeconds: zod
+      .number()
+      .min(previewRunbookResponseSettingsDelaySecondsMin)
+      .max(previewRunbookResponseSettingsDelaySecondsMax),
+    stopAt: zod.number().min(1).max(previewRunbookResponseSettingsStopAtMax),
+    requireContinue: zod.boolean(),
+    preBackup: zod.boolean(),
+    validateContains: zod
+      .string()
+      .max(previewRunbookResponseSettingsValidateContainsMax),
+    notify: zod.enum(["all", "failures", "none"]),
+    window: zod
+      .object({
+        zone: zod.string().max(previewRunbookResponseSettingsWindowZoneMax),
+        days: zod
+          .array(
+            zod
+              .number()
+              .min(previewRunbookResponseSettingsWindowDaysItemMin)
+              .max(previewRunbookResponseSettingsWindowDaysItemMax),
+          )
+          .min(1)
+          .max(previewRunbookResponseSettingsWindowDaysMax),
+        start: zod
+          .string()
+          .regex(previewRunbookResponseSettingsWindowStartRegExp),
+        end: zod.string().regex(previewRunbookResponseSettingsWindowEndRegExp),
+      })
+      .optional(),
+  }),
+  windowOpen: zod.boolean(),
+  templateName: zod.string(),
+  revision: zod.number(),
+  bookId: zod.number(),
+});
+
+export const SubmitRunbookBody = zod.object({
+  bookId: zod.number(),
+  sourceId: zod.number().optional(),
+  values: zod.record(zod.string(), zod.string()),
+  fingerprint: zod.string(),
+  due: zod.string().optional(),
+  requestKey: zod.string(),
+});
+
+export const SubmitRunbookResponse = zod.object({
+  id: zod.number(),
+});
+
+export const ReadFleetChangeParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const readFleetChangeResponsePlanSettingsCanaryMax = 100;
+
+export const readFleetChangeResponsePlanSettingsBatchSizeMax = 250;
+
+export const readFleetChangeResponsePlanSettingsDelaySecondsMin = 0;
+export const readFleetChangeResponsePlanSettingsDelaySecondsMax = 86400;
+
+export const readFleetChangeResponsePlanSettingsStopAtMax = 5000;
+
+export const readFleetChangeResponsePlanSettingsValidateContainsMax = 250;
+
+export const readFleetChangeResponsePlanSettingsWindowZoneMax = 80;
+
+export const readFleetChangeResponsePlanSettingsWindowDaysItemMin = 0;
+export const readFleetChangeResponsePlanSettingsWindowDaysItemMax = 6;
+
+export const readFleetChangeResponsePlanSettingsWindowDaysMax = 7;
+
+export const readFleetChangeResponsePlanSettingsWindowStartRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+export const readFleetChangeResponsePlanSettingsWindowEndRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+
+export const ReadFleetChangeResponse = zod.object({
+  summary: zod.object({
+    id: zod.number(),
+    title: zod.string(),
+    version: zod.number(),
+    owner: zod.number(),
+    bookId: zod.number(),
+    sourceId: zod.number().optional(),
+    jobId: zod.number().optional(),
+    reviewId: zod.number().optional(),
+    state: zod.string(),
+    paused: zod.boolean(),
+    due: zod.string(),
+    createdAt: zod.string(),
+    ids: zod.array(zod.number()),
+  }),
+  plan: zod.object({
+    devices: zod.array(
+      zod.object({
+        id: zod.number(),
+        name: zod.string(),
+        address: zod.string(),
+        site: zod.string(),
+        before: zod.string(),
+        after: zod.string(),
+        backup: zod.number().optional(),
+        health: zod.string(),
+        policy: zod.string(),
+        batch: zod.number(),
+      }),
+    ),
+    steps: zod.array(zod.string()),
+    warnings: zod.array(zod.string()),
+    missing: zod.array(zod.string()),
+    fingerprint: zod.string(),
+    settings: zod.object({
+      strategy: zod.enum(["parallel", "sequential", "staged"]),
+      canary: zod
+        .number()
+        .min(1)
+        .max(readFleetChangeResponsePlanSettingsCanaryMax),
+      batchSize: zod
+        .number()
+        .min(1)
+        .max(readFleetChangeResponsePlanSettingsBatchSizeMax),
+      delaySeconds: zod
+        .number()
+        .min(readFleetChangeResponsePlanSettingsDelaySecondsMin)
+        .max(readFleetChangeResponsePlanSettingsDelaySecondsMax),
+      stopAt: zod
+        .number()
+        .min(1)
+        .max(readFleetChangeResponsePlanSettingsStopAtMax),
+      requireContinue: zod.boolean(),
+      preBackup: zod.boolean(),
+      validateContains: zod
+        .string()
+        .max(readFleetChangeResponsePlanSettingsValidateContainsMax),
+      notify: zod.enum(["all", "failures", "none"]),
+      window: zod
+        .object({
+          zone: zod
+            .string()
+            .max(readFleetChangeResponsePlanSettingsWindowZoneMax),
+          days: zod
+            .array(
+              zod
+                .number()
+                .min(readFleetChangeResponsePlanSettingsWindowDaysItemMin)
+                .max(readFleetChangeResponsePlanSettingsWindowDaysItemMax),
+            )
+            .min(1)
+            .max(readFleetChangeResponsePlanSettingsWindowDaysMax),
+          start: zod
+            .string()
+            .regex(readFleetChangeResponsePlanSettingsWindowStartRegExp),
+          end: zod
+            .string()
+            .regex(readFleetChangeResponsePlanSettingsWindowEndRegExp),
+        })
+        .optional(),
+    }),
+    windowOpen: zod.boolean(),
+    templateName: zod.string(),
+    revision: zod.number(),
+    bookId: zod.number(),
+  }),
+  history: zod.array(
+    zod.object({
+      at: zod.string(),
+      label: zod.string(),
+      actor: zod.number().optional(),
+      note: zod.string().optional(),
+    }),
+  ),
+  snapshots: zod.array(
+    zod.object({
+      at: zod.string(),
+      name: zod.string(),
+      devices: zod.array(
+        zod.object({
+          id: zod.number(),
+          health: zod.string(),
+          backup: zod.number().optional(),
+          status: zod.string(),
+          policy: zod.string(),
+          batch: zod.number(),
+        }),
+      ),
+    }),
+  ),
+  devices: zod.array(
+    zod.object({
+      id: zod.number(),
+      health: zod.string(),
+      backup: zod.number().optional(),
+      status: zod.string(),
+      policy: zod.string(),
+      batch: zod.number(),
+    }),
+  ),
+  events: zod.array(zod.string()),
+  phase: zod.string().optional(),
+  batch: zod.number().optional(),
+  review: zod.string().optional(),
+  reviewer: zod.number().optional(),
+  expires: zod.string().optional(),
+  decided: zod.string().optional(),
+  released: zod.string().optional(),
+});
+
+export const ControlFleetChangeParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ControlFleetChangeBody = zod.object({
+  action: zod.enum([
+    "pause",
+    "resume",
+    "continue",
+    "cancel",
+    "retry",
+    "note",
+    "snapshot",
+  ]),
+  batch: zod.number().optional(),
+  text: zod.string().optional(),
+});
+
+export const ControlFleetChangeResponse = zod.object({
+  id: zod.number(),
+});
+
+export const ExportFleetChangeParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ExportFleetChangeResponse = zod.object({}).passthrough();
+
+export const GetTopologyResponse = zod.object({
+  devices: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      address: zod.string(),
+      site: zod.string(),
+      health: zod.string(),
+      affected: zod.boolean(),
+    }),
+  ),
+  links: zod.array(
+    zod.object({
+      a: zod.number(),
+      b: zod.number(),
+      label: zod.string(),
+    }),
+  ),
+});
+
+export const EditTopologyBody = zod.object({
+  action: zod.enum(["site", "link", "unlink"]),
+  a: zod.number(),
+  b: zod.number().optional(),
+  label: zod.string().optional(),
+});
+
+export const EditTopologyResponse = zod.object({
+  id: zod.number(),
+});
+
 /**
  * @summary Administrator queue, diagnostics and output archive
  */
@@ -213,6 +957,8 @@ export const InspectChangeResponse = zod.object({
   risk: zod.string(),
   targets: zod.array(
     zod.object({
+      before: zod.string().optional(),
+      policy: zod.string().optional(),
       id: zod.number(),
       name: zod.string(),
       address: zod.string(),
@@ -1997,6 +2743,9 @@ export const ListJobsResponseItem = zod.object({
       paused: zod.boolean(),
       cancelled: zod.boolean(),
       readyAt: zod.string().optional(),
+      changeId: zod.number().optional(),
+      stopReason: zod.string().optional(),
+      interrupted: zod.boolean().optional(),
       events: zod.array(zod.string()),
     })
     .optional(),
@@ -2150,6 +2899,9 @@ export const GetJobResponse = zod.object({
       paused: zod.boolean(),
       cancelled: zod.boolean(),
       readyAt: zod.string().optional(),
+      changeId: zod.number().optional(),
+      stopReason: zod.string().optional(),
+      interrupted: zod.boolean().optional(),
       events: zod.array(zod.string()),
     })
     .optional(),
@@ -2343,6 +3095,9 @@ export const UpdateJobResponse = zod.object({
       paused: zod.boolean(),
       cancelled: zod.boolean(),
       readyAt: zod.string().optional(),
+      changeId: zod.number().optional(),
+      stopReason: zod.string().optional(),
+      interrupted: zod.boolean().optional(),
       events: zod.array(zod.string()),
     })
     .optional(),

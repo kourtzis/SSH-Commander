@@ -1,4 +1,4 @@
-export const APP_VERSION = "2.5.0";
+export const APP_VERSION = "3.0.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,22 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.0.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Runbooks and fleet changes",
+        items: [
+          "Create and version runbooks from supported configuration templates. Bind typed inputs to inventory, check health and compliance, and preview device differences and staged batches before starting or scheduling.",
+          "Every runbook requires independent approval and requester release. Track gates, backups, verification, pauses, cancellation and inbox notifications in one change record.",
+          "Search managed devices by site in Topology. Use the map or keyboard-accessible list to inspect documented links and affected devices. No links are inferred.",
+          "Compare named snapshots, add notes, export a redacted report and preview a separately approved recovery. No automatic rollback.",
+          "A failed or interrupted backup now stops the rollout even when a concurrent backup finishes later. Shutdown stops queue admissions immediately. Production cookie examples use secure cookies; the source build keeps its separate HTTP setting.",
+        ],
+      },
+    ],
+  },
   {
     version: "2.5.0",
     date: "2026-12-29",

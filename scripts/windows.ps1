@@ -63,7 +63,7 @@ if($env:ALLOW_DESTRUCTIVE_MIGRATIONS -eq '1' -or $env:ALLOW_ORPHAN_CLEANUP -eq '
 if(!(Test-Path .env)){
  if($Action -ne 'Install'){throw 'Restore your original .env first.'}
  if((DockerRun volume ls --filter 'label=com.docker.compose.volume=pgdata' -q)){throw 'Existing Compose data detected. Restore the original .env, or prepare a separate new checkout with its own .env.'}
- $data="DB_PASSWORD=$(NewHex)`nCREDENTIAL_ENCRYPTION_KEY=$(NewHex)`nSESSION_SECRET=$(NewHex)`nAPP_PORT=$Port`nAPP_BIND=127.0.0.1`nSOURCE_COOKIE_SECURE=false`nCOOKIE_SECURE=false`nTRUST_PROXY_HOPS=0`n"
+ $data="DB_PASSWORD=$(NewHex)`nCREDENTIAL_ENCRYPTION_KEY=$(NewHex)`nSESSION_SECRET=$(NewHex)`nAPP_PORT=$Port`nAPP_BIND=127.0.0.1`nSOURCE_COOKIE_SECURE=false`nCOOKIE_SECURE=true`nTRUST_PROXY_HOPS=0`n"
  $handle=[IO.File]::Open((Join-Path $PWD '.env'),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write)
  try{$bytes=[Text.Encoding]::UTF8.GetBytes($data);$handle.Write($bytes,0,$bytes.Length)}finally{$handle.Dispose()}
  Write-Host 'Created .env for this installation. Protect it and back it up separately now.'
@@ -123,6 +123,12 @@ if($Action -eq 'Restore'){
  if((QueryDb $candidate "select count(*) from upgrade_runs where status='running'") -ne '0'){throw 'Unfinished upgrades in restored database.'}
  if((QueryDb $candidate "select to_regclass('public.work_queue')") -eq 'work_queue'){
   if((QueryDb $candidate "select count(*) from work_queue where state not in ('completed','interrupted')") -ne '0'){throw 'Restored database has unresolved queue entries.'}
+ }
+ # A restored request may be older than its device-side effects. Keep
+ # outstanding runbooks and approvals isolated until an operator reconciles them.
+ if((QueryDb $candidate "select to_regclass('public.fleet_changes')") -eq 'fleet_changes'){
+  if((QueryDb $candidate "select count(*) from fleet_changes where state in ('checking','review','running','backup','verify')") -ne '0'){throw 'Reconcile outstanding changes in the isolated database before activation.'}
+  QueryDb $candidate "update fleet_changes set paused=true where state='scheduled'" | Out-Null
  }
  QueryDb $candidate "update schedules set enabled=false; update app_settings set value=jsonb_set(value,'{enabled}','false'::jsonb) where key='backup_schedule'; update app_settings set value=jsonb_set(value,'{automatic}','false'::jsonb) where key='output_retention'" | Out-Null
  if((QueryDb $candidate "select to_regclass('public.health_monitors')") -eq 'health_monitors'){QueryDb $candidate 'update health_monitors set enabled=false' | Out-Null}

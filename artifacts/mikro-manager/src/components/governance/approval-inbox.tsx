@@ -145,6 +145,14 @@ function Inspection({ r }: { r: ChangeReview }) {
               <p className="font-semibold">
                 {t.name} · {t.address}
               </p>
+              {t.before !== undefined && (
+                <>
+                  <p className="text-sm">{t.policy}</p>
+                  <p>Before · saved configuration</p>
+                  <pre className="rounded-md bg-muted p-3 whitespace-pre-wrap break-all">{t.before}</pre>
+                  <p>Proposed configuration</p>
+                </>
+              )}
               <pre className="rounded-md bg-muted p-3 whitespace-pre-wrap break-all">{t.change}</pre>
             </div>
           ))}

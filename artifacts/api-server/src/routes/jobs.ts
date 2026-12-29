@@ -771,6 +771,7 @@ router.delete("/jobs/:id", async (req, res) => {
     res.status(404).json({ error: "Job not found" });
     return;
   }
+  if (job.launchKey?.startsWith('change:')) { res.status(409).json({error:'This job is retained as evidence for a fleet change.'});return; }
   if (job.status === "running" || job.status === "pending") { res.status(409).json({ error: "Cancel or withdraw the run first" }); return; }
   if((await db.execute(sql`select 1 from work_queue where kind='job' and run_key=${String(id)} and state<>'completed' union all select 1 from output_archive where job_id=${id} limit 1`)).rows.length){res.status(409).json({error:'Resolve pending work or restore archived output first.'});return;}
   // Cascade: remove any schedules + tasks atomically with the parent

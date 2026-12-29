@@ -15,7 +15,7 @@ import { event } from "../rollout-policy.js";
 import { emitAlert } from "../alerts.js";
 import { interactiveSessions } from "../interactive-session.js";
 import { mutex, owner, waiting, runWhere, log, type Work, type Tx } from "./queue.js";
-export type Result = "done" | "prepared" | "failed" | "interrupted" | "cancelled" | "stale";
+export type Result = "done" | "prepared" | "failed" | "interrupted" | "cancelled" | "skipped" | "stale";
 const open = ["active", ...waiting];
 async function skip(tx: Tx, w: Work, reason: string) {
   const rows = await tx
@@ -35,7 +35,7 @@ async function skip(tx: Tx, w: Work, reason: string) {
       .set({ status: "skipped", errorMessage: reason, completedAt: new Date() })
       .where(and(inArray(steps.id, ids), eq(steps.status, "pending")));
 }
-export async function settle(id: number, result: Result, note: string) {
+export async function settle(id: number, result: Result, note: string, captureId?: number | null) {
   const final = await db.transaction(async (tx) => {
     await mutex(tx);
     const [w] = await tx.select().from(q).where(eq(q.id, id)).for("update");
@@ -52,7 +52,7 @@ export async function settle(id: number, result: Result, note: string) {
       )
         return;
     } else if (w.state === "active" && w.worker !== owner) return;
-    else if (w.state !== "active" && !["cancelled", "failed"].includes(result)) return;
+    else if (w.state !== "active" && !["cancelled", "failed", "skipped"].includes(result)) return;
     const jobId = +w.runKey,
       completedAt = new Date();
     const [job] =
@@ -65,16 +65,16 @@ export async function settle(id: number, result: Result, note: string) {
       job?.status === "cancelled" ||
       run?.status === "cancelled" ||
       !!rollout?.cancelled;
-    if (result === "prepared" && !cancelled) {
+    if (result === "prepared" && !cancelled && !rollout?.stopReason) {
       await tx
         .update(q)
         .set({ prepared: true, state: "queued", worker: null, note: "Backup ready", updatedAt: completedAt })
         .where(eq(q.id, id));
       return;
     }
-    if (result === "prepared" && cancelled) {
+    if (result === "prepared" || (rollout?.stopReason && (result === "failed" || result === "skipped"))) {
       result = "cancelled";
-      note = "Cancelled after backup";
+      note = rollout?.stopReason ?? "Cancelled after backup";
     }
     if (stale) result = "interrupted";
     if (job) {
@@ -134,7 +134,13 @@ export async function settle(id: number, result: Result, note: string) {
     const interrupted = result === "interrupted";
     await tx
       .update(q)
-      .set({ state: interrupted ? "interrupted" : "completed", worker: null, note, updatedAt: completedAt })
+      .set({
+        ...(w.kind === "backup" && captureId ? { taskId: captureId } : {}),
+        state: interrupted ? "interrupted" : "completed",
+        worker: null,
+        note,
+        updatedAt: completedAt,
+      })
       .where(eq(q.id, id));
     if (interrupted)
       await tx.insert(auditLogTable).values({
@@ -154,19 +160,21 @@ export async function settle(id: number, result: Result, note: string) {
             : sql`select count(*) filter(where state='completed' and note in ('Saved','Unchanged'))::int ok,count(*) filter(where state='interrupted' or note='Backup failed')::int bad from work_queue where kind=${w.kind} and run_key=${w.runKey}`,
       )
     ).rows;
-    const stopping = rollout && (interrupted || result === "failed" || count.bad >= rollout.settings.stopAt);
-    if (cancelled || stopping)
-      await skip(
-        tx,
-        w,
-        cancelled
-          ? "Cancelled"
-          : interrupted
-            ? "Interrupted; verify device before continuing"
-            : result === "failed"
-              ? note
-              : "Failure threshold reached",
-      );
+    // Persist the barrier before any concurrent backup can requeue. Interrupted
+    // takes precedence over failure even when a later device finishes normally.
+    if (rollout && (interrupted || result === "failed" || count.bad >= rollout.settings.stopAt)) {
+      if (interrupted) rollout.interrupted = true;
+      if (!rollout.stopReason || interrupted) {
+        rollout.stopReason = interrupted
+          ? "Interrupted; verify device before continuing"
+          : result === "failed"
+            ? note
+            : "Failure threshold reached";
+        rollout.phase = "stopping";
+        event(rollout, rollout.stopReason);
+      }
+    }
+    if (cancelled || rollout?.stopReason) await skip(tx, w, rollout?.stopReason ?? "Cancelled");
     const [remaining] = await tx
       .select({ batch: q.batch })
       .from(q)
@@ -175,7 +183,7 @@ export async function settle(id: number, result: Result, note: string) {
       .limit(1);
     const totals = { completedTasks: count.ok, failedTasks: count.bad };
     if (remaining) {
-      if (rollout && remaining.batch > w.batch) {
+      if (rollout && !rollout.stopReason && !cancelled && remaining.batch > w.batch) {
         event(rollout, `Batch ${w.batch} finished`);
         rollout.phase = rollout.settings.requireContinue ? "awaiting continue" : "ready";
         if (rollout.settings.delaySeconds)
@@ -198,9 +206,15 @@ export async function settle(id: number, result: Result, note: string) {
       if (run) await tx.update(runs).set(totals).where(eq(runs.id, jobId));
       return;
     }
-    const status = cancelled ? "cancelled" : count.bad && (!count.ok || rollout) ? "failed" : "completed";
+    const status = rollout?.stopReason
+      ? "failed"
+      : cancelled
+        ? "cancelled"
+        : count.bad && (!count.ok || rollout)
+          ? "failed"
+          : "completed";
     if (rollout) {
-      rollout.phase = interrupted ? "interrupted" : status;
+      rollout.phase = rollout.interrupted ? "interrupted" : status;
       rollout.paused = false;
       delete rollout.readyAt;
       event(rollout, `Rollout ${rollout.phase}`);
@@ -226,6 +240,13 @@ export async function settle(id: number, result: Result, note: string) {
   });
   if (!final) return;
   const { w, job, run, status, bad, ok, notify } = final;
+  const changeKey = job?.launchKey ?? (w.kind === "backup" ? w.runKey : null);
+  if (changeKey?.startsWith("change:")) {
+    const id = Number(changeKey.split(":")[1]);
+    await import("../orchestration/engine.js")
+      .then(({ advance }) => advance(id))
+      .catch(() => log.warn({ changeId: id }, "Change reconciliation deferred"));
+  }
   if (job && !job.autoConfirm) interactiveSessions.finishRollout(job.id, status);
   if (w.kind === "backup" && w.runKey.startsWith("daily:")) {
     const { runAllDriftChecks } = await import("../drift-check.js");

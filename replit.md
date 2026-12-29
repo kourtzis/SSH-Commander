@@ -135,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `2.5.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `3.0.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.0.0: Runbooks use reviewed, bounded setting templates only. Revalidate the exact target set and rendered plan on release and dispatch. Never infer topology, replay ambiguous writes or restore devices from a database backup. CHANGE_TEST_DB is only for a disposable local change_test instance. See docs/runbooks.md.
 - v2.5.0: Only durable queue claims may start device work. Parent, targets and review or queue entries commit together. Never replay a lost prompt or an ambiguous operation. Check both transport paths. QUEUE_TEST_DB is for a disposable socket-only queue_test database. Keep both Docker Compose databases private and test the same built image before push.
 - v2.4.0: Explicit access rows replace legacy operator access. Preserve empty grants on revocation and keep all scoped endpoints fail-closed. Each protected occurrence needs independent approval and requester release. Never write scripts or raw evidence into review audit details. GOVERNANCE_TEST_DB is only for an isolated local governance_test database.
 - v2.3.0: Dashboard and inbox queries share authorized issue definitions. Read and acknowledgement state is per account. Keep health collection opt-in, read-only and bounded; do not retain raw device output. Use a disposable local health_test database for HEALTH_TEST_DB integration tests.

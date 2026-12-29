@@ -93,11 +93,12 @@ it.skipIf(!process.env.QUEUE_TEST_DB)(
       );
       return { status: res.status, data: (await res.json()) as any };
     };
-    const run = async (ds: typeof devices) => {
+    const run = async (ds: typeof devices, rollout?: object) => {
       const [job] = await db
         .insert(jobs)
         .values({
           name: label,
+          rollout,
           scriptCode: "fixture",
           targetRouterIds: ds.map((r) => r.id),
           createdBy: admin.id,
@@ -124,6 +125,34 @@ it.skipIf(!process.env.QUEUE_TEST_DB)(
       who = admin.id;
       const options = { global: 2, groups: [{ id: group.id, limit: 1 }], paused: false };
       await setSetting("work_limits", options);
+      for (const stale of [false, true]) {
+        const [x, y] = await run([a, c], {
+          settings: { strategy: "parallel", stopAt: 1, preBackup: true },
+          batch: 0,
+          events: [],
+        });
+        const cap = await capacity();
+        expect((await claim(x.id, cap))?.prep).toBe(true);
+        expect((await claim(y.id, cap))?.prep).toBe(true);
+        if (stale) {
+          await db
+            .update(q)
+            .set({ heartbeat: new Date(0) })
+            .where(eq(q.id, x.id));
+          await recover();
+        } else await settle(x.id, "failed", "Backup failed");
+        await settle(y.id, "prepared", "Late success");
+        expect((await read(y.id)).state).toBe("completed");
+        expect(await claim(y.id, cap)).toBeUndefined();
+        expect((await db.select().from(tasks).where(eq(tasks.id, y.taskId!)))[0].status).toBe("skipped");
+        const [job] = await db.select().from(jobs).where(eq(jobs.id, +x.runKey));
+        expect(job.rollout).toMatchObject({ phase: stale ? "interrupted" : "failed" });
+        expect(job.status).toBe("failed");
+        await pump();
+        expect(execute).not.toHaveBeenCalled();
+        if (stale)
+          expect((await api("", { action: "acknowledge", id: x.id, confirm: "VERIFIED" })).status).toBe(200);
+      }
       const cap = await capacity(),
         rows = await run(devices),
         [first, second, third] = rows;

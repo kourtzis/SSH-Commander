@@ -27,6 +27,7 @@ import { applyTagSubstitution } from "../ssh.js";
 type Review = typeof reviews.$inferSelect;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Scope = {
+  changeId?: number;
   ids: number[];
   scheduleId?: number;
   tokenId?: number;
@@ -153,6 +154,10 @@ async function snapshot(tx: Tx, owner: number, jobId: number | null, scope: Scop
     )
       throw changed();
   }
+  const record = scope.changeId
+    ? await (await import("../orchestration/plan.js")).assertCurrent(tx, scope.changeId, jobId)
+    : undefined;
+  if (job.launchKey?.startsWith("change:") && !record) throw changed();
   const digest = hash([
     owner,
     job.id,
@@ -169,8 +174,9 @@ async function snapshot(tx: Tx, owner: number, jobId: number | null, scope: Scop
     schedule,
     endpoints,
     scripts,
+    ...(record ? [scope.changeId, record.preview.fingerprint] : []),
   ]);
-  return { devices, endpoints, digest, scripts, job, pending, window: state?.settings.window };
+  return { devices, endpoints, digest, scripts, job, pending, record, window: state?.settings.window };
 }
 export async function queueReview(tx: Tx, u: Actor, jobId: number | null, scope: Scope, hours: number) {
   const snap = await snapshot(tx, u.id, jobId, scope);
@@ -301,6 +307,7 @@ export async function inspect(a: Access, id: number) {
       snap = await snapshot(tx, r.requester, r.jobId, s);
     if (snap.digest !== r.digest) throw changed();
     const job = snap.job;
+    const record = snap.record;
     return {
       name: publicText(job?.name ?? s.firmware!.name),
       scheduleId: s.scheduleId,
@@ -315,13 +322,21 @@ export async function inspect(a: Access, id: number) {
             rollout: (job.rollout as RolloutStatus)?.settings,
           }
         : { preBackup: s.firmware?.preBackup },
-      risk: s.firmware
-        ? "Install latest RouterOS update on the configured channel. Devices can reboot and lose connectivity."
-        : "Commands may modify configuration or interrupt service. Only approve commands you understand.",
+      risk: record
+        ? `Change #${s.changeId} · ${record.definition.title} v${record.version} · template #${record.definition.templateId} revision ${record.definition.revision}. ${record.definition.steps.join(" → ")}. ${record.preview.warnings.join(" ")}`
+        : s.firmware
+          ? "Install latest RouterOS update on the configured channel. Devices can reboot and lose connectivity."
+          : "Commands may modify configuration or interrupt service. Only approve commands you understand.",
       targets: snap.devices.map((d, i) => ({
         id: d.id,
         name: d.name,
         address: `${d.ipAddress}:${d.sshPort}`,
+        ...(record
+          ? {
+              before: record.preview.devices[i].before,
+              policy: `Batch ${record.preview.devices[i].batch} · ${a.can("compliance", d.id) ? record.preview.devices[i].policy : "policy restricted"} · ${a.can("health", d.id) ? record.preview.devices[i].health : "health restricted"}`,
+            }
+          : {}),
         change: publicText(snap.scripts[i] ?? "/system package update install"),
       })),
     };
@@ -414,6 +429,13 @@ export async function decide(
       .where(eq(reviews.id, id))
       .returning();
     await enqueue(tx, upgradeId ? "upgrade" : "job", upgradeId ?? r.jobId!, s.tokenId);
+    if (s.changeId) {
+      const { changes } = await import("@workspace/db");
+      const [change] = await tx.select().from(changes).where(eq(changes.id, s.changeId)).for("update");
+      if (!change || change.state !== "review" || change.jobId !== r.jobId) throw changed();
+      change.state = "running";
+      await (await import("../orchestration/records.js")).record(tx, change, "Released after approval", u);
+    }
     await trace(tx, u, "released", sent);
     return { id, snap, upgradeId };
   });
@@ -447,9 +469,21 @@ export async function canDispatch(id: number, routerId: number, upgrade = false)
     )
       return false;
     const rollout = "rollout" in run ? (run.rollout as RolloutStatus | null) : null;
-    if (rollout && (rollout.cancelled || !windowOpen(rollout.settings.window))) return false;
+    if (rollout && (rollout.stopReason || rollout.cancelled || !windowOpen(rollout.settings.window)))
+      return false;
     const owner = await access(await actor(run.createdBy));
     if (!owner.can("run", routerId) || (upgrade && owner.user.role !== "admin")) return false;
+    if (!upgrade && "launchKey" in run && run.launchKey?.startsWith("change:")) {
+      const cid = (review?.scope as Scope | undefined)?.changeId;
+      if (!cid || owner.grants) return false;
+      await (await import("../orchestration/plan.js")).assertCurrent(db, cid, id, true);
+      // Rendering can take time. Do not rely on the earlier ticket if another
+      // batch stopped the rollout or the lease expired during these checks.
+      const current = await db.execute(
+        sql`select 1 from work_queue w join batch_jobs j on j.id::text=w.run_key where w.kind='job' and j.id=${id} and w.router_id=${routerId} and j.status='running' and w.state='active' and w.worker=${workerId} and w.heartbeat>now()-interval '60 seconds' and j.rollout->>'stopReason' is null and j.rollout->>'cancelled'='false'`,
+      );
+      if (!current.rows.length) return false;
+    }
     if (!review) {
       const policy = await rules();
       return !(upgrade ? policy.upgrades : policy.jobs);

@@ -4,7 +4,7 @@ import {useInbox} from "@/components/fleet/health-lists";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  Activity, Archive, Bell, ChevronDown, Clock, Code2, GitCompare, KeyRound,
+  MapPinned, Workflow, Activity, Archive, Bell, ChevronDown, Clock, Code2, GitCompare, KeyRound,
   LayoutDashboard, Network, PlaySquare, Rocket, ScrollText, Server,
   ShieldCheck, Terminal, Users, type LucideIcon,
 } from "lucide-react";
@@ -20,10 +20,12 @@ const security = { name: "Account & Security", href: "/security", icon: ShieldCh
 const sections = [
   { name: "Fleet", items: [
     { name: "Devices", href: "/routers", icon: Server },
+    { name:"Topology",href:"/topology",icon:MapPinned },
     { name: "Groups", href: "/groups", icon: Network },
   ] },
   { name: "Automation", items: [
     { name: "Batch Jobs", href: "/jobs", icon: PlaySquare },
+    { name:"Runbooks & changes",href:"/changes",icon:Workflow },
     { name: "Scheduler", href: "/scheduler", icon: Clock },
     { name: "Snippets", href: "/snippets", icon: Code2 },
   ] },
@@ -48,7 +50,7 @@ function visibleSections(admin: boolean) {
 export function sidebarDestinations(admin: boolean,user?:User|null): Destination[] {
   if(user?.scoped){
     const ops=user.scopeOps??[];
-    return [pinned[0],...(ops.includes('view')?[sections[0].items[0]]:[]),...(ops.includes('run')?[sections[1].items[0]]:[]),...(ops.some(op=>['run','compliance','review'].includes(op))?[pinned[2]]:[]),security];
+    return [pinned[0],...(ops.includes('view')?[sections[0].items[0],sections[0].items[1]]:[]),...(ops.includes('run')?[sections[1].items[0]]:[]),...(ops.some(op=>['run','compliance','review'].includes(op))?[pinned[2]]:[]),security];
   }
   return [...pinned, ...visibleSections(admin).flatMap(section => section.items), security];
 }

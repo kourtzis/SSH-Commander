@@ -39,14 +39,14 @@ function issues(u: Viewer, days: number) {
 export const visibleAlert = (u: Viewer) =>
   u.role === "admin"
     ? sql`true`
-    : sql`(alert_events.event_type not in ('job_failed','job_completed','schedule_failed') or exists(select 1 from batch_jobs j where 'job:'||j.id=alert_events.entity_key and j.created_by=${u.id}))`;
+    : sql`(case when alert_events.event_type='fleet_change' then exists(select 1 from fleet_changes c where 'change:'||c.id=alert_events.entity_key and c.owner=${u.id}) else (alert_events.event_type not in ('job_failed','job_completed','schedule_failed') or exists(select 1 from batch_jobs j where 'job:'||j.id=alert_events.entity_key and j.created_by=${u.id})) end)`;
 async function feed(u: Viewer) {
   const members=await (await import('./governance/compliance.js')).policyMembers();
   const pairs=JSON.stringify([...members].flatMap(([policy,ids])=>[...ids].map(router=>({policy,router}))));
   return sql`
  with live as (${issues(u, 30)}), deliveries as (
  select distinct on (identity) identity as key,'alerts' as kind,subject as title,replace(event_type,'_',' ')||' · '||status::text as detail,created_at as at,
- case when entity_key ~ '^job:[0-9]+$' then '/jobs/'||split_part(entity_key,':',2)
+ case when entity_key ~ '^change:[0-9]+$' then '/changes/'||split_part(entity_key,':',2) when entity_key ~ '^job:[0-9]+$' then '/jobs/'||split_part(entity_key,':',2)
  when entity_key ~ '^router:[0-9]+$' then '/routers/'||split_part(entity_key,':',2)
  when entity_key ~ '^upgrade:[0-9]+$' then '/upgrades?run='||split_part(entity_key,':',2)
  when entity_key ~ '^golden:[0-9]+$' then '/drift?baseline='||split_part(entity_key,':',2)

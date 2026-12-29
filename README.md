@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 2.5.0** · [Release notes](CHANGELOG.md)
+**Version 3.0.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -9,6 +9,13 @@ While built with Mikrotik RouterOS devices in mind, it works with any SSH-enable
 ---
 
 ## Key Features
+
+### Runbooks and fleet changes
+
+- **Automation → Runbooks & changes**: select a saved Job Template, bind inventory inputs, choose the pre-check failure path and preview per-device differences. A second person must approve; the requester releases. Track starts in Calendar and outcomes in History.
+- **Fleet → Topology**: document sites and links, filter affected devices, and open a device from the keyboard-accessible map or list.
+- **Change records**: inspect batches, compare snapshots, add notes, export a redacted report and plan separately approved recovery.
+- See the [runbook guide](docs/runbooks.md) for supported MikroTik and Cisco settings, role boundaries, validation, an example and upgrade checks. No active discovery, automatic rollback or unrestricted runbook scripts.
 
 ### Restart-safe fleet operations
 
@@ -357,6 +364,8 @@ pnpm --filter @workspace/mikro-manager run dev
 
 ### Docker Installation (Recommended for Production)
 
+**Before first login:** `docker-compose.prod.yml` defaults to HTTPS session cookies. For a trusted plain-HTTP install only, set `COOKIE_SECURE=false` in `.env` before starting or the browser will reject the cookie and login will loop. Prefer HTTPS for any shared installation. Source builds (`docker-compose.yml`) use `SOURCE_COOKIE_SECURE` instead, defaulting to `false` for local HTTP.
+
 For a Windows source build, follow [Docker Desktop on Windows](docs/windows.md). Keep the original Compose project and volume when updating.
 
 Docker is the simplest way to run SSH Commander. There are two options: using Docker Compose (recommended) or running containers manually.
@@ -603,6 +612,8 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
+**3.0.0:** Back up PostgreSQL and the original `.env` separately. Drain active work first. Additive migrations preserve existing jobs, schedules and backups. Local installs must push the database schema before restarting; Docker runs migrations on startup. Check the [runbook guide](docs/runbooks.md) before enabling or recovering changes.
+
 **2.5.0:** Back up PostgreSQL and your matching `.env` separately. Finish older active runs before upgrading; only new queue-backed work can resume safely. Docker adds the queue and archive tables on startup; for local builds run `pnpm --filter @workspace/db run push` before restarting. Do not run a mixed fleet of old and new workers. Legacy orphan cleanup now requires explicit opt-in. Existing source builds keep LAN access and HTTP cookies; set `APP_BIND=127.0.0.1` for local-only access or `SOURCE_COOKIE_SECURE=true` behind HTTPS. Production Compose still uses `COOKIE_SECURE`.
 
 **2.4.0:** Back up PostgreSQL first. Docker startup creates the new permission, review and policy tables without replacing existing accounts or jobs. Local installs should run `pnpm --filter @workspace/db run push` before restarting. Both approval switches start off. No credential changes are required.
@@ -693,6 +704,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+The session-only `/api/orchestration` routes cover runbook versions, previews, submissions, change records and reports, and scoped topology. Approvals use the existing governance API. See `lib/api-spec/openapi.yaml` for request and response schemas.
 
 Operations (admin sessions only): `GET /api/operations?state=interrupted&page=1`, `GET /api/operations/support`, `POST /api/operations` (limits, preview, apply, acknowledge, cancel or restore).
 

@@ -19,7 +19,7 @@ First login uses `admin` and the initial password you configured. Otherwise star
 
 ## Update and backup
 
-Older source installations without `APP_BIND` retain their existing LAN binding; set `APP_BIND=127.0.0.1` to restrict access to this PC. The source build continues to override old `COOKIE_SECURE` values for HTTP. Set `SOURCE_COOKIE_SECURE=true` only when using HTTPS. Production Compose still uses `COOKIE_SECURE`.
+Older source installations without `APP_BIND` retain their existing LAN binding; set `APP_BIND=127.0.0.1` to restrict access to this PC. The source build continues to override old `COOKIE_SECURE` values for HTTP. Set `SOURCE_COOKIE_SECURE=true` only when using HTTPS. Production Compose uses `COOKIE_SECURE=true` for HTTPS. If using Production Compose on a trusted plain-HTTP installation, set `COOKIE_SECURE=false` before starting or login will loop.
 
 Keep the **original folder, Compose project name, `.env` and volume**. Don't set conflicting environment variables in your shell. Drain active work and close terminals before updating. Avoid an imminent scheduled run. Do not run `docker compose down -v`. If you renamed the checkout, recover the original project name before continuing. If your containers were removed but the volume is present, first reattach the original project with its original settings.
 
@@ -46,7 +46,7 @@ This creates a **separate database** in the current Postgres volume, restores in
 .\scripts\windows.ps1 Restore -File .\private-backups\YOUR-FILE.dump -Activate -ConfirmRestore SWITCH-DATABASE
 ```
 
-The script restores a new copy, checks for unfinished work, disables schedules, monitoring, scheduled backups and automatic output retention in the copy, stops the app, backs up the current database and renames it instead of dropping it. It retains `previous_…` and attempts to reverse the rename if the switch fails. A failed health check after the switch does **not** roll back automatically. Keep the app offline until recovery is verified. Inspect users, access, approvals, device identities, encrypted profiles and automation settings before allowing operations again. A database restore is not a router rollback.
+The script restores a new copy, checks for unfinished work, refuses to activate outstanding change reviews or executions, pauses scheduled runbooks, disables schedules, monitoring, scheduled backups and automatic output retention in the copy, stops the app, backs up the current database and renames it instead of dropping it. It retains `previous_…` and attempts to reverse the rename if the switch fails. A failed health check after the switch does **not** roll back automatically. Keep the app offline until recovery is verified. Inspect users, access, approvals, device identities, encrypted profiles and automation settings before allowing operations again. A database restore is not a router rollback.
 
 ## Verification and publishing
 

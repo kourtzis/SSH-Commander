@@ -102,7 +102,8 @@ export function event(s: RolloutStatus, message: string) {
   s.events = s.events.slice(-250);
 }
 export function control(s: RolloutStatus, action: string, batch: number) {
-  if (s.batch !== batch || s.cancelled) throw new PolicyError("Rollout changed. Refresh before continuing.");
+  if (s.batch !== batch || s.cancelled || s.stopReason)
+    throw new PolicyError("Rollout changed. Refresh before continuing.");
   if (action === "cancel") s.cancelled = true;
   else if (action === "pause" && !s.paused) s.paused = true;
   else if (action === "resume" && s.paused) s.paused = false;

@@ -12,6 +12,19 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.0.0] - 2026-12-29
+
+### Runbooks and fleet changes
+
+- Create and version runbooks from supported configuration templates. Bind typed inputs to inventory, check health and compliance, and preview device differences and staged batches before starting or scheduling.
+- Every runbook requires independent approval and requester release. Track gates, backups, verification, pauses, cancellation and inbox notifications in one change record.
+- Search managed devices by site in Topology. Use the map or keyboard-accessible list to inspect documented links and affected devices. No links are inferred.
+- Compare named snapshots, add notes, export a redacted report and preview a separately approved recovery. No automatic rollback.
+- A failed or interrupted backup now stops the rollout even when a concurrent backup finishes later. Shutdown stops queue admissions immediately. Production cookie examples use secure cookies; the source build keeps its separate HTTP setting.
+- Back up PostgreSQL and the original `.env` separately. Drain active work first. Additive migrations preserve existing jobs, schedules and backups. Local installs must push the database schema before restarting; Docker runs migrations on startup. Check the [runbook guide](docs/runbooks.md) before enabling or recovering changes.
+
+---
+
 ## [2.5.0] - 2026-12-29
 
 ### Restart-safe fleet operations

@@ -18,5 +18,8 @@ export interface RolloutStatus {
   paused: boolean;
   cancelled: boolean;
   readyAt?: string;
+  changeId?: number;
+  stopReason?: string;
+  interrupted?: boolean;
   events: string[];
 }

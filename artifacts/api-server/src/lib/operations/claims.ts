@@ -74,6 +74,7 @@ export async function claim(id: number, c: Capacity) {
         .where(eq(jobs.id, +item.runKey))
         .for("update");
       state = job?.rollout as RolloutStatus | undefined;
+      if (state?.stopReason) return { item, stop: state.stopReason, skip: true, prep: false };
       if (job?.status !== "running" || state?.cancelled) stop = "Cancelled";
       else if (state) {
         if (state.paused || state.phase === "awaiting continue")
@@ -102,6 +103,16 @@ export async function claim(id: number, c: Capacity) {
         .where(eq(runs.id, +item.runKey))
         .for("update");
       if (run?.status !== "running") stop = "Cancelled";
+    }
+    if (item.kind === "backup" && item.runKey.startsWith("change:")) {
+      const [, changeId, phase] = item.runKey.split(":");
+      const [row] = (
+        await tx.execute<{ state: string; paused: boolean }>(
+          sql`select state,paused from fleet_changes where id=${+changeId} for share`,
+        )
+      ).rows;
+      if (!row || row.state !== phase) stop = "Cancelled";
+      else if (row.paused) return wait("Paused");
     }
     if (stop) return { item, stop, prep: false };
     const blocked = await reason(tx, item.routerId, item.kind, c);
@@ -170,4 +181,59 @@ export async function owns(item: Work) {
         ),
       )
   )[0];
+}
+
+// Last boundary before entering either transport. Claiming a ticket does not
+// yet mean that device I/O has started. Serialize admission with Pause so a
+// claimed but unstarted device can give its slot back without failing. Once
+// admitted, the transport (including retries) owns the attempt: pause never
+// turns into a loss of authorization or a replay of sent commands.
+export async function admitDeviceIo(w: Work) {
+  if (w.kind !== "job" && !w.runKey.startsWith("change:")) return owns(w);
+  return db.transaction(async (tx) => {
+    await mutex(tx);
+    const [ticket] = await tx
+      .select({ id: q.id })
+      .from(q)
+      .where(
+        and(
+          eq(q.id, w.id),
+          eq(q.state, "active"),
+          eq(q.worker, owner),
+          sql`heartbeat>now()-interval '60 seconds'`,
+        ),
+      )
+      .for("update");
+    if (!ticket) return false;
+    let hold = false;
+    if (w.kind === "job") {
+      const [job] = await tx
+        .select({ state: jobs.rollout, status: jobs.status })
+        .from(jobs)
+        .where(eq(jobs.id, +w.runKey))
+        .for("share");
+      const state = job?.state as RolloutStatus | undefined;
+      hold = !job || job.status !== "running" || !!(state?.paused || state?.cancelled || state?.stopReason);
+    } else {
+      const [, id, phase] = w.runKey.split(":");
+      const [c] = (
+        await tx.execute<{ paused: boolean; state: string }>(
+          sql`select state,paused from fleet_changes where id=${+id} for share`,
+        )
+      ).rows;
+      hold = !c || c.state !== phase || c.paused;
+    }
+    if (!hold) return true;
+    await tx
+      .update(q)
+      .set({
+        state: "blocked",
+        note: "Paused before dispatch",
+        worker: null,
+        heartbeat: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(q.id, w.id));
+    return false;
+  });
 }

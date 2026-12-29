@@ -92,6 +92,12 @@ let shuttingDown = false;
 function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
+  // SSE connections may outlive the drain deadline. Stop admissions now.
+  stopWorker();
+  stopScheduler();
+  stopMonitor();
+  stopMaintenanceLoop();
+
   log.info({ signal }, "received, draining (max 15s)");
 
   const forceTimer = setTimeout(() => {
@@ -103,10 +109,6 @@ function shutdown(signal: string) {
   // Stop accepting new connections but let existing requests complete.
   server.close((err) => {
     if (err) log.warn({ err }, "server.close error");
-    stopWorker();
-    stopScheduler();
-    stopMonitor();
-    stopMaintenanceLoop();
     dbPool.end()
       .catch((e) => log.warn({ err: e }, "pool.end error"))
       .finally(() => {

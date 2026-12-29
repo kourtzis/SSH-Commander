@@ -15,7 +15,7 @@ import { canDispatch } from "../governance/reviews.js";
 import { interactiveSessions } from "../interactive-session.js";
 import { stuckPrompts } from "../stuck-prompts.js";
 import { owner, waiting, log, fingerprint, wake, type Work } from "./queue.js";
-import { capacity, claim, owns } from "./claims.js";
+import { capacity, claim, owns, admitDeviceIo } from "./claims.js";
 import { settle, recover } from "./settle.js";
 const pending = new Set<number>();
 let busy = false,
@@ -30,8 +30,13 @@ async function execute(w: Work, prep: boolean) {
   if (w.tokenId && (!w.actorId || !(await tokenValid(w.tokenId, w.actorId))))
     return fail("API token no longer valid");
   if (w.kind === "backup") {
+    if (
+      w.runKey.startsWith("change:") &&
+      !(await (await import("../orchestration/engine.js")).allowCapture(w))
+    )
+      return fail("Capture no longer permitted");
     if (w.actorId && (await grantList(await actor(w.actorId)))) return fail("Backup permission changed");
-    if (!(await owns(w))) return;
+    if (!(await admitDeviceIo(w))) return;
     const out = await (
       await import("../backups.js")
     ).runBackupForRouter(router, w.actorId ? "manual" : "scheduled", w.actorId);
@@ -39,6 +44,7 @@ async function execute(w: Work, prep: boolean) {
       w.id,
       out.ok ? "done" : "failed",
       out.ok ? (out.unchanged ? "Unchanged" : "Saved") : "Backup failed",
+      w.runKey.startsWith("change:") ? out.backupId : undefined,
     );
   }
   const id = Number(w.runKey);
@@ -77,7 +83,7 @@ async function execute(w: Work, prep: boolean) {
     if (devices.length !== members.length || devices.some((d) => fingerprint(d) !== expected.get(d.id)))
       return fail("Batch targets changed");
   }
-  if (!(await owns(w))) return;
+  if (!(await admitDeviceIo(w))) return;
   if (prep) {
     const out = await (await import("../backups.js")).runBackupForRouter(router, "manual", job.createdBy);
     return settle(w.id, out.ok ? "prepared" : "failed", out.ok ? "Backup ready" : "Pre-change backup failed");
@@ -106,7 +112,10 @@ async function execute(w: Work, prep: boolean) {
       const [row] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, task.id));
       if (!row || !["running", "waiting_input"].includes(row.status)) break;
       if (!(await owns(w))) return;
-      if (job.launchKey?.startsWith("schedule:") && row.status === "waiting_input") {
+      if (
+        (job.launchKey?.startsWith("schedule:") || job.launchKey?.startsWith("change:")) &&
+        row.status === "waiting_input"
+      ) {
         waitingSince ||= Date.now();
         if (Date.now() - waitingSince >= 30 * 60_000)
           await interactiveSessions.expireScheduledPrompt(id, task.id);
@@ -155,8 +164,21 @@ export async function pump() {
         cursor = row.id;
         const selected = await claim(row.id, c);
         if (!selected) continue;
+        if (stopped) {
+          // No I/O has started for a claim that raced shutdown.
+          if (!selected.stop)
+            await db
+              .update(q)
+              .set({ state: "queued", worker: null })
+              .where(and(eq(q.id, row.id), eq(q.worker, owner), eq(q.state, "active")));
+          break;
+        }
         if (selected.stop)
-          await settle(row.id, selected.stop === "Cancelled" ? "cancelled" : "failed", selected.stop);
+          await settle(
+            row.id,
+            selected.skip ? "skipped" : selected.stop === "Cancelled" ? "cancelled" : "failed",
+            selected.stop,
+          );
         else void drive(selected.item, selected.prep);
       }
     }

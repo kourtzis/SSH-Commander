@@ -13,11 +13,13 @@ const running = (id: number) => and(eq(jobs.id, id), eq(jobs.status, "running"))
 async function transition(id: number, change: (s: RolloutStatus, owner: number) => void) {
   return db.transaction(async (tx) => {
     const [row] = await tx
-      .select({ state: jobs.rollout, owner: jobs.createdBy })
+      .select({ state: jobs.rollout, owner: jobs.createdBy, key: jobs.launchKey })
       .from(jobs)
       .where(running(id))
       .for("update");
     if (!row?.state) throw new PolicyError("Rollout not running.");
+    if (row.key?.startsWith("change:"))
+      throw new PolicyError("Use the linked change record to control this run.");
     const state = row.state as RolloutStatus;
     const before = JSON.stringify(state);
     change(state, row.owner);

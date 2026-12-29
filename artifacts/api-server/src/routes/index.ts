@@ -1,3 +1,4 @@
+import orchestration from "./orchestration.js";
 import operationsRouter from "./operations.js";
 // Central route aggregator — mounts all API route modules under /api
 import { Router, type IRouter } from "express";
@@ -26,6 +27,7 @@ import tokensRouter from "./tokens.js";
 
 const router: IRouter = Router();
 
+router.use(orchestration);
 router.use(governanceRouter);
 router.use(healthRouter);     // GET /api/health
 router.use(authRouter);       // POST /api/auth/login, /logout, /totp/*, GET /api/auth/me

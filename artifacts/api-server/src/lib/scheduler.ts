@@ -22,6 +22,9 @@ export async function tick() {
   try {
     const now = new Date();
     await expireReviews();
+    await (await import("./orchestration/engine.js"))
+      .advanceDue()
+      .catch(() => log.warn("Change reconciliation deferred"));
     const due = await db
       .select()
       .from(schedulesTable)

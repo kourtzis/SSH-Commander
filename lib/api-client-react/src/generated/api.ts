@@ -41,9 +41,14 @@ import type {
   BatchJob,
   BatchJobWithTasks,
   BlueprintDraft,
+  BookIndex,
+  BookVersion,
   ChangeDecision,
   ChangeInspection,
+  ChangeInstruction,
+  ChangePreviewInput,
   ChangeReceipt,
+  ChangeRecord,
   ConfigBackup,
   CreateGroupRequest,
   CreateJobRequest,
@@ -60,6 +65,7 @@ import type {
   DriftResult,
   DryRunEntry,
   ErrorResponse,
+  ExportFleetChange200,
   ExportJobParams,
   FingerprintAllRouters200,
   FingerprintResult,
@@ -88,6 +94,7 @@ import type {
   ListBackupsParams,
   ListFleetInboxParams,
   ListFleetIssuesParams,
+  ListRunbooksParams,
   ListSavedViewsParams,
   ListSnippetsParams,
   LoginRequest,
@@ -102,6 +109,7 @@ import type {
   OutputSearchPage,
   PolicyFinding,
   PolicyRequest,
+  Proposal,
   RemoveGroupMemberRequest,
   RetryConfirmation,
   RetryPreview,
@@ -112,6 +120,8 @@ import type {
   RouterGroup,
   RouterGroupWithMembers,
   RouterUptime,
+  RunbookReceipt,
+  SaveRunbookInput,
   SavedView,
   SavedViewRequest,
   Schedule,
@@ -120,8 +130,11 @@ import type {
   SmartFilter,
   SmartGroupDraft,
   Snippet,
+  SubmitRunbookInput,
   TargetPreview,
   TemplateInput,
+  TopologyEdit,
+  TopologyInventory,
   TotpCodeInput,
   TotpConfirmResult,
   TotpDisableInput,
@@ -146,6 +159,722 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getListRunbooksUrl = (params?: ListRunbooksParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/orchestration?${stringifiedParams}`
+    : `/api/orchestration`;
+};
+
+export const listRunbooks = async (
+  params?: ListRunbooksParams,
+  options?: RequestInit,
+): Promise<BookIndex> => {
+  return customFetch<BookIndex>(getListRunbooksUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListRunbooksQueryKey = (params?: ListRunbooksParams) => {
+  return [`/api/orchestration`, ...(params ? [params] : [])] as const;
+};
+
+export const getListRunbooksQueryOptions = <
+  TData = Awaited<ReturnType<typeof listRunbooks>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListRunbooksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listRunbooks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListRunbooksQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listRunbooks>>> = ({
+    signal,
+  }) => listRunbooks(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listRunbooks>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListRunbooksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listRunbooks>>
+>;
+export type ListRunbooksQueryError = ErrorType<void>;
+
+export function useListRunbooks<
+  TData = Awaited<ReturnType<typeof listRunbooks>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListRunbooksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listRunbooks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListRunbooksQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getSaveRunbookUrl = () => {
+  return `/api/orchestration/books`;
+};
+
+export const saveRunbook = async (
+  saveRunbookInput: SaveRunbookInput,
+  options?: RequestInit,
+): Promise<BookVersion> => {
+  return customFetch<BookVersion>(getSaveRunbookUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(saveRunbookInput),
+  });
+};
+
+export const getSaveRunbookMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveRunbook>>,
+    TError,
+    { data: BodyType<SaveRunbookInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveRunbook>>,
+  TError,
+  { data: BodyType<SaveRunbookInput> },
+  TContext
+> => {
+  const mutationKey = ["saveRunbook"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveRunbook>>,
+    { data: BodyType<SaveRunbookInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveRunbook(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveRunbookMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveRunbook>>
+>;
+export type SaveRunbookMutationBody = BodyType<SaveRunbookInput>;
+export type SaveRunbookMutationError = ErrorType<void>;
+
+export const useSaveRunbook = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveRunbook>>,
+    TError,
+    { data: BodyType<SaveRunbookInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveRunbook>>,
+  TError,
+  { data: BodyType<SaveRunbookInput> },
+  TContext
+> => {
+  return useMutation(getSaveRunbookMutationOptions(options));
+};
+
+export const getPreviewRunbookUrl = () => {
+  return `/api/orchestration/preview`;
+};
+
+export const previewRunbook = async (
+  changePreviewInput: ChangePreviewInput,
+  options?: RequestInit,
+): Promise<Proposal> => {
+  return customFetch<Proposal>(getPreviewRunbookUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(changePreviewInput),
+  });
+};
+
+export const getPreviewRunbookMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewRunbook>>,
+    TError,
+    { data: BodyType<ChangePreviewInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewRunbook>>,
+  TError,
+  { data: BodyType<ChangePreviewInput> },
+  TContext
+> => {
+  const mutationKey = ["previewRunbook"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewRunbook>>,
+    { data: BodyType<ChangePreviewInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewRunbook(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewRunbookMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewRunbook>>
+>;
+export type PreviewRunbookMutationBody = BodyType<ChangePreviewInput>;
+export type PreviewRunbookMutationError = ErrorType<void>;
+
+export const usePreviewRunbook = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewRunbook>>,
+    TError,
+    { data: BodyType<ChangePreviewInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewRunbook>>,
+  TError,
+  { data: BodyType<ChangePreviewInput> },
+  TContext
+> => {
+  return useMutation(getPreviewRunbookMutationOptions(options));
+};
+
+export const getSubmitRunbookUrl = () => {
+  return `/api/orchestration/submit`;
+};
+
+export const submitRunbook = async (
+  submitRunbookInput: SubmitRunbookInput,
+  options?: RequestInit,
+): Promise<RunbookReceipt> => {
+  return customFetch<RunbookReceipt>(getSubmitRunbookUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(submitRunbookInput),
+  });
+};
+
+export const getSubmitRunbookMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof submitRunbook>>,
+    TError,
+    { data: BodyType<SubmitRunbookInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof submitRunbook>>,
+  TError,
+  { data: BodyType<SubmitRunbookInput> },
+  TContext
+> => {
+  const mutationKey = ["submitRunbook"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof submitRunbook>>,
+    { data: BodyType<SubmitRunbookInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return submitRunbook(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SubmitRunbookMutationResult = NonNullable<
+  Awaited<ReturnType<typeof submitRunbook>>
+>;
+export type SubmitRunbookMutationBody = BodyType<SubmitRunbookInput>;
+export type SubmitRunbookMutationError = ErrorType<void>;
+
+export const useSubmitRunbook = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof submitRunbook>>,
+    TError,
+    { data: BodyType<SubmitRunbookInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof submitRunbook>>,
+  TError,
+  { data: BodyType<SubmitRunbookInput> },
+  TContext
+> => {
+  return useMutation(getSubmitRunbookMutationOptions(options));
+};
+
+export const getReadFleetChangeUrl = (id: number) => {
+  return `/api/orchestration/changes/${id}`;
+};
+
+export const readFleetChange = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ChangeRecord> => {
+  return customFetch<ChangeRecord>(getReadFleetChangeUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getReadFleetChangeQueryKey = (id: number) => {
+  return [`/api/orchestration/changes/${id}`] as const;
+};
+
+export const getReadFleetChangeQueryOptions = <
+  TData = Awaited<ReturnType<typeof readFleetChange>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof readFleetChange>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getReadFleetChangeQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof readFleetChange>>> = ({
+    signal,
+  }) => readFleetChange(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof readFleetChange>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ReadFleetChangeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof readFleetChange>>
+>;
+export type ReadFleetChangeQueryError = ErrorType<void>;
+
+export function useReadFleetChange<
+  TData = Awaited<ReturnType<typeof readFleetChange>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof readFleetChange>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getReadFleetChangeQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getControlFleetChangeUrl = (id: number) => {
+  return `/api/orchestration/changes/${id}`;
+};
+
+export const controlFleetChange = async (
+  id: number,
+  changeInstruction: ChangeInstruction,
+  options?: RequestInit,
+): Promise<RunbookReceipt> => {
+  return customFetch<RunbookReceipt>(getControlFleetChangeUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(changeInstruction),
+  });
+};
+
+export const getControlFleetChangeMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof controlFleetChange>>,
+    TError,
+    { id: number; data: BodyType<ChangeInstruction> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof controlFleetChange>>,
+  TError,
+  { id: number; data: BodyType<ChangeInstruction> },
+  TContext
+> => {
+  const mutationKey = ["controlFleetChange"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof controlFleetChange>>,
+    { id: number; data: BodyType<ChangeInstruction> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return controlFleetChange(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ControlFleetChangeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof controlFleetChange>>
+>;
+export type ControlFleetChangeMutationBody = BodyType<ChangeInstruction>;
+export type ControlFleetChangeMutationError = ErrorType<void>;
+
+export const useControlFleetChange = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof controlFleetChange>>,
+    TError,
+    { id: number; data: BodyType<ChangeInstruction> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof controlFleetChange>>,
+  TError,
+  { id: number; data: BodyType<ChangeInstruction> },
+  TContext
+> => {
+  return useMutation(getControlFleetChangeMutationOptions(options));
+};
+
+export const getExportFleetChangeUrl = (id: number) => {
+  return `/api/orchestration/changes/${id}/report`;
+};
+
+export const exportFleetChange = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ExportFleetChange200> => {
+  return customFetch<ExportFleetChange200>(getExportFleetChangeUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getExportFleetChangeQueryKey = (id: number) => {
+  return [`/api/orchestration/changes/${id}/report`] as const;
+};
+
+export const getExportFleetChangeQueryOptions = <
+  TData = Awaited<ReturnType<typeof exportFleetChange>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof exportFleetChange>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getExportFleetChangeQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof exportFleetChange>>
+  > = ({ signal }) => exportFleetChange(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof exportFleetChange>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ExportFleetChangeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof exportFleetChange>>
+>;
+export type ExportFleetChangeQueryError = ErrorType<void>;
+
+export function useExportFleetChange<
+  TData = Awaited<ReturnType<typeof exportFleetChange>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof exportFleetChange>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getExportFleetChangeQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getGetTopologyUrl = () => {
+  return `/api/orchestration/topology`;
+};
+
+export const getTopology = async (
+  options?: RequestInit,
+): Promise<TopologyInventory> => {
+  return customFetch<TopologyInventory>(getGetTopologyUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTopologyQueryKey = () => {
+  return [`/api/orchestration/topology`] as const;
+};
+
+export const getGetTopologyQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTopology>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getTopology>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetTopologyQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getTopology>>> = ({
+    signal,
+  }) => getTopology({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTopology>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTopologyQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTopology>>
+>;
+export type GetTopologyQueryError = ErrorType<void>;
+
+export function useGetTopology<
+  TData = Awaited<ReturnType<typeof getTopology>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getTopology>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTopologyQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getEditTopologyUrl = () => {
+  return `/api/orchestration/topology`;
+};
+
+export const editTopology = async (
+  topologyEdit: TopologyEdit,
+  options?: RequestInit,
+): Promise<RunbookReceipt> => {
+  return customFetch<RunbookReceipt>(getEditTopologyUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(topologyEdit),
+  });
+};
+
+export const getEditTopologyMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof editTopology>>,
+    TError,
+    { data: BodyType<TopologyEdit> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof editTopology>>,
+  TError,
+  { data: BodyType<TopologyEdit> },
+  TContext
+> => {
+  const mutationKey = ["editTopology"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof editTopology>>,
+    { data: BodyType<TopologyEdit> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return editTopology(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type EditTopologyMutationResult = NonNullable<
+  Awaited<ReturnType<typeof editTopology>>
+>;
+export type EditTopologyMutationBody = BodyType<TopologyEdit>;
+export type EditTopologyMutationError = ErrorType<void>;
+
+export const useEditTopology = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof editTopology>>,
+    TError,
+    { data: BodyType<TopologyEdit> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof editTopology>>,
+  TError,
+  { data: BodyType<TopologyEdit> },
+  TContext
+> => {
+  return useMutation(getEditTopologyMutationOptions(options));
+};
 
 /**
  * @summary Administrator queue, diagnostics and output archive

@@ -58,7 +58,15 @@ export function RolloutProgress({ job, refresh }: { job: BatchJobWithTasks; refr
         {count("waiting_input")} waiting for input · {count("failed", "needs_attention")} failed ·{" "}
         {count("pending", "skipped")} unstarted
       </p>
-      {job.status === "running" && !s.cancelled && (
+      {s.changeId && (
+        <p>
+          <Link className="underline" href={`/changes/${s.changeId}`}>
+            View progress and controls for change #{s.changeId}
+          </Link>
+        </p>
+      )}
+      {s.stopReason && <p role="status">{s.stopReason}</p>}
+      {job.status === "running" && !s.changeId && !s.stopReason && !s.cancelled && (
         <div className="flex flex-wrap gap-2">
           {s.phase === "awaiting continue" && !s.paused && (
             <Button disabled={busy} onClick={() => act("continue")}>

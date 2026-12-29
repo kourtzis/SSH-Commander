@@ -5,6 +5,349 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+export type BookBindingSource =
+  (typeof BookBindingSource)[keyof typeof BookBindingSource];
+
+export const BookBindingSource = {
+  input: "input",
+  name: "name",
+  address: "address",
+  site: "site",
+  model: "model",
+  id: "id",
+} as const;
+
+export interface BookBinding {
+  name: string;
+  source: BookBindingSource;
+}
+
+export type BookDraftStepsItem =
+  (typeof BookDraftStepsItem)[keyof typeof BookDraftStepsItem];
+
+export const BookDraftStepsItem = {
+  health: "health",
+  backup: "backup",
+  review: "review",
+  change: "change",
+  validate: "validate",
+  notify: "notify",
+  stop: "stop",
+} as const;
+
+export type BookDraftFailure =
+  (typeof BookDraftFailure)[keyof typeof BookDraftFailure];
+
+export const BookDraftFailure = {
+  hold: "hold",
+  stop: "stop",
+  notify: "notify",
+} as const;
+
+export interface BookDraft {
+  title: string;
+  templateId: number;
+  revision: number;
+  bindings: BookBinding[];
+  steps: BookDraftStepsItem[];
+  failure: BookDraftFailure;
+  age: number;
+  checkPolicy: boolean;
+  verifyBackup: boolean;
+}
+
+export type JobVariableKind =
+  (typeof JobVariableKind)[keyof typeof JobVariableKind];
+
+export const JobVariableKind = {
+  text: "text",
+  number: "number",
+  boolean: "boolean",
+  ip: "ip",
+} as const;
+
+export interface JobVariable {
+  /** @pattern ^[A-Za-z][A-Za-z0-9_]{0,39}$ */
+  name: string;
+  kind: JobVariableKind;
+}
+
+export type RolloutSettingsStrategy =
+  (typeof RolloutSettingsStrategy)[keyof typeof RolloutSettingsStrategy];
+
+export const RolloutSettingsStrategy = {
+  parallel: "parallel",
+  sequential: "sequential",
+  staged: "staged",
+} as const;
+
+export type RolloutSettingsNotify =
+  (typeof RolloutSettingsNotify)[keyof typeof RolloutSettingsNotify];
+
+export const RolloutSettingsNotify = {
+  all: "all",
+  failures: "failures",
+  none: "none",
+} as const;
+
+export interface MaintenanceWindow {
+  /** @maxLength 80 */
+  zone: string;
+  /**
+   * @minItems 1
+   * @maxItems 7
+   */
+  days: number[];
+  /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
+  start: string;
+  /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
+  end: string;
+}
+
+export interface RolloutSettings {
+  strategy: RolloutSettingsStrategy;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  canary: number;
+  /**
+   * @minimum 1
+   * @maximum 250
+   */
+  batchSize: number;
+  /**
+   * @minimum 0
+   * @maximum 86400
+   */
+  delaySeconds: number;
+  /**
+   * @minimum 1
+   * @maximum 5000
+   */
+  stopAt: number;
+  requireContinue: boolean;
+  preBackup: boolean;
+  /** @maxLength 250 */
+  validateContains: string;
+  notify: RolloutSettingsNotify;
+  window?: MaintenanceWindow;
+}
+
+export interface JobBlueprint {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /**
+   * @minLength 1
+   * @maxLength 32000
+   */
+  scriptCode: string;
+  /** @maxItems 30 */
+  inputs: JobVariable[];
+  /** @maxItems 5000 */
+  targetRouterIds: number[];
+  /** @maxItems 100 */
+  targetGroupIds: number[];
+  autoConfirm: boolean;
+  /**
+   * @minimum 1
+   * @maximum 3600
+   */
+  timeoutSeconds: number;
+  /**
+   * @minimum 0
+   * @maximum 10
+   */
+  retryCount: number;
+  /**
+   * @minimum 0
+   * @maximum 300
+   */
+  retryBackoffSeconds: number;
+  settings: RolloutSettings;
+}
+
+export interface BookVersion {
+  configuration?: JobBlueprint;
+  id: number;
+  version: number;
+  series: string;
+  definition: BookDraft;
+  createdAt: string;
+}
+
+export interface ChangeSummary {
+  id: number;
+  title: string;
+  version: number;
+  owner: number;
+  bookId: number;
+  sourceId?: number;
+  jobId?: number;
+  reviewId?: number;
+  state: string;
+  paused: boolean;
+  due: string;
+  createdAt: string;
+  ids: number[];
+}
+
+export interface BookIndex {
+  books: BookVersion[];
+  changes: ChangeSummary[];
+  more: boolean;
+}
+
+export interface ProposedDevice {
+  id: number;
+  name: string;
+  address: string;
+  site: string;
+  before: string;
+  after: string;
+  backup?: number;
+  health: string;
+  policy: string;
+  batch: number;
+}
+
+export interface Proposal {
+  devices: ProposedDevice[];
+  steps: string[];
+  warnings: string[];
+  missing: string[];
+  fingerprint: string;
+  settings: RolloutSettings;
+  windowOpen: boolean;
+  templateName: string;
+  revision: number;
+  bookId: number;
+}
+
+export type ChangePreviewInputValues = { [key: string]: string };
+
+export interface ChangePreviewInput {
+  bookId: number;
+  sourceId?: number;
+  values: ChangePreviewInputValues;
+}
+
+export type SubmitRunbookInputValues = { [key: string]: string };
+
+export interface SubmitRunbookInput {
+  bookId: number;
+  sourceId?: number;
+  values: SubmitRunbookInputValues;
+  fingerprint: string;
+  due?: string;
+  requestKey: string;
+}
+
+export interface SaveRunbookInput {
+  baseId?: number;
+  definition: BookDraft;
+}
+
+export interface ChangeEvent {
+  at: string;
+  label: string;
+  actor?: number;
+  note?: string;
+}
+
+export interface ChangeEvidence {
+  id: number;
+  health: string;
+  backup?: number;
+  status: string;
+  policy: string;
+  batch: number;
+}
+
+export interface EvidenceSet {
+  at: string;
+  name: string;
+  devices: ChangeEvidence[];
+}
+
+export interface ChangeRecord {
+  summary: ChangeSummary;
+  plan: Proposal;
+  history: ChangeEvent[];
+  snapshots: EvidenceSet[];
+  devices: ChangeEvidence[];
+  events: string[];
+  phase?: string;
+  batch?: number;
+  review?: string;
+  reviewer?: number;
+  expires?: string;
+  decided?: string;
+  released?: string;
+}
+
+export type ChangeInstructionAction =
+  (typeof ChangeInstructionAction)[keyof typeof ChangeInstructionAction];
+
+export const ChangeInstructionAction = {
+  pause: "pause",
+  resume: "resume",
+  continue: "continue",
+  cancel: "cancel",
+  retry: "retry",
+  note: "note",
+  snapshot: "snapshot",
+} as const;
+
+export interface ChangeInstruction {
+  action: ChangeInstructionAction;
+  batch?: number;
+  text?: string;
+}
+
+export interface RunbookReceipt {
+  id: number;
+}
+
+export interface DocumentedLink {
+  a: number;
+  b: number;
+  label: string;
+}
+
+export interface MapDevice {
+  id: number;
+  name: string;
+  address: string;
+  site: string;
+  health: string;
+  affected: boolean;
+}
+
+export interface TopologyInventory {
+  devices: MapDevice[];
+  links: DocumentedLink[];
+}
+
+export type TopologyEditAction =
+  (typeof TopologyEditAction)[keyof typeof TopologyEditAction];
+
+export const TopologyEditAction = {
+  site: "site",
+  link: "link",
+  unlink: "unlink",
+} as const;
+
+export interface TopologyEdit {
+  action: TopologyEditAction;
+  a: number;
+  b?: number;
+  label?: string;
+}
+
 export type OperationsActionAction =
   (typeof OperationsActionAction)[keyof typeof OperationsActionAction];
 
@@ -136,6 +479,8 @@ export interface ChangeReview {
 }
 
 export interface ReviewTarget {
+  before?: string;
+  policy?: string;
   id: number;
   name: string;
   address: string;
@@ -615,120 +960,6 @@ export interface TargetPreview {
   windowOpen?: boolean;
 }
 
-export type JobVariableKind =
-  (typeof JobVariableKind)[keyof typeof JobVariableKind];
-
-export const JobVariableKind = {
-  text: "text",
-  number: "number",
-  boolean: "boolean",
-  ip: "ip",
-} as const;
-
-export interface JobVariable {
-  /** @pattern ^[A-Za-z][A-Za-z0-9_]{0,39}$ */
-  name: string;
-  kind: JobVariableKind;
-}
-
-export interface MaintenanceWindow {
-  /** @maxLength 80 */
-  zone: string;
-  /**
-   * @minItems 1
-   * @maxItems 7
-   */
-  days: number[];
-  /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
-  start: string;
-  /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
-  end: string;
-}
-
-export type RolloutSettingsStrategy =
-  (typeof RolloutSettingsStrategy)[keyof typeof RolloutSettingsStrategy];
-
-export const RolloutSettingsStrategy = {
-  parallel: "parallel",
-  sequential: "sequential",
-  staged: "staged",
-} as const;
-
-export type RolloutSettingsNotify =
-  (typeof RolloutSettingsNotify)[keyof typeof RolloutSettingsNotify];
-
-export const RolloutSettingsNotify = {
-  all: "all",
-  failures: "failures",
-  none: "none",
-} as const;
-
-export interface RolloutSettings {
-  strategy: RolloutSettingsStrategy;
-  /**
-   * @minimum 1
-   * @maximum 100
-   */
-  canary: number;
-  /**
-   * @minimum 1
-   * @maximum 250
-   */
-  batchSize: number;
-  /**
-   * @minimum 0
-   * @maximum 86400
-   */
-  delaySeconds: number;
-  /**
-   * @minimum 1
-   * @maximum 5000
-   */
-  stopAt: number;
-  requireContinue: boolean;
-  preBackup: boolean;
-  /** @maxLength 250 */
-  validateContains: string;
-  notify: RolloutSettingsNotify;
-  window?: MaintenanceWindow;
-}
-
-export interface JobBlueprint {
-  /**
-   * @minLength 1
-   * @maxLength 120
-   */
-  name: string;
-  /**
-   * @minLength 1
-   * @maxLength 32000
-   */
-  scriptCode: string;
-  /** @maxItems 30 */
-  inputs: JobVariable[];
-  /** @maxItems 5000 */
-  targetRouterIds: number[];
-  /** @maxItems 100 */
-  targetGroupIds: number[];
-  autoConfirm: boolean;
-  /**
-   * @minimum 1
-   * @maximum 3600
-   */
-  timeoutSeconds: number;
-  /**
-   * @minimum 0
-   * @maximum 10
-   */
-  retryCount: number;
-  /**
-   * @minimum 0
-   * @maximum 300
-   */
-  retryBackoffSeconds: number;
-  settings: RolloutSettings;
-}
-
 export interface BlueprintDraft {
   /** @minimum 1 */
   id?: number;
@@ -779,6 +1010,9 @@ export interface RolloutStatus {
   paused: boolean;
   cancelled: boolean;
   readyAt?: string;
+  changeId?: number;
+  stopReason?: string;
+  interrupted?: boolean;
   events: string[];
 }
 
@@ -1770,6 +2004,12 @@ export interface OutputSearchPage {
   items: OutputSearchHit[];
   total: number;
 }
+
+export type ListRunbooksParams = {
+  page?: number;
+};
+
+export type ExportFleetChange200 = { [key: string]: unknown };
 
 export type InspectOperationsParams = {
   state?: string;

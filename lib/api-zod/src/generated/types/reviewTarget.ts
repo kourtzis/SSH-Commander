@@ -7,6 +7,8 @@
  */
 
 export interface ReviewTarget {
+  before?: string;
+  policy?: string;
   id: number;
   name: string;
   address: string;
