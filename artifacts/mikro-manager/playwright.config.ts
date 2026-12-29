@@ -10,7 +10,7 @@ const screens = [
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "navigation.spec.ts",
+  testMatch: ["navigation.spec.ts", "runbooks.spec.ts"],
   outputDir: "./.cache/navigation-results",
   use: { baseURL, serviceWorkers: "block", trace: "retain-on-failure" },
   webServer: {

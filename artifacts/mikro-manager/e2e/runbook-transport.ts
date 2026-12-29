@@ -1,0 +1,281 @@
+import type {
+  BookVersion,
+  ChangeDecision,
+  ChangeInspection,
+  ChangePreviewInput,
+  ChangeRecord,
+  ChangeReview,
+  DeviceHealth,
+  DeviceOverview,
+  JobBlueprintRecord,
+  Proposal,
+  SaveRunbookInput,
+  TopologyInventory,
+  User,
+} from "@workspace/api-client-react";
+
+// The longest allowed site name, with no natural line break.
+export const longSite = "West".padEnd(64, "W");
+const inventory: TopologyInventory = {
+  devices: [
+    { id: 1, name: "North", address: "192.0.2.1", site: longSite, health: "reachable", affected: false },
+    { id: 2, name: "South", address: "192.0.2.2", site: longSite, health: "stale", affected: false },
+    { id: 3, name: "West", address: "192.0.2.3", site: "Yard", health: "unknown", affected: false },
+  ],
+  links: [{ a: 1, b: 2, label: "Trunk A" }],
+};
+const createdAt = new Date().toISOString();
+const expires = new Date(Date.parse(createdAt) + 86_400_000).toISOString();
+const accounts = {
+  requester: { id: 1, username: "requester", role: "operator", createdAt },
+  reviewer: { id: 2, username: "reviewer", role: "admin", createdAt },
+} satisfies Record<string, User>;
+export type Actor = keyof typeof accounts;
+
+const template: JobBlueprintRecord = {
+  id: 12,
+  revision: 3,
+  definition: {
+    name: "Branch identity",
+    scriptCode: "/system identity set name={{node}}",
+    inputs: [{ name: "node", kind: "text" }],
+    targetRouterIds: [1],
+    targetGroupIds: [],
+    autoConfirm: true,
+    timeoutSeconds: 60,
+    retryCount: 0,
+    retryBackoffSeconds: 0,
+    settings: {
+      strategy: "staged",
+      canary: 1,
+      batchSize: 1,
+      delaySeconds: 0,
+      stopAt: 1,
+      requireContinue: true,
+      preBackup: false,
+      validateContains: "",
+      notify: "none",
+    },
+  },
+};
+const original: BookVersion = {
+  id: 8,
+  version: 1,
+  series: "identity",
+  createdAt,
+  configuration: template.definition,
+  definition: {
+    title: "Branch names",
+    templateId: template.id,
+    revision: template.revision,
+    bindings: [{ name: "node", source: "input" }],
+    steps: ["health", "review", "change", "validate"],
+    age: 60,
+    failure: "hold",
+    verifyBackup: false,
+    checkPolicy: false,
+  },
+};
+
+function proposal(book: BookVersion, { values, sourceId }: ChangePreviewInput): Proposal {
+  const device = inventory.devices[0];
+  return {
+    bookId: book.id,
+    steps: book.definition.steps,
+    settings: template.definition.settings,
+    templateName: template.definition.name,
+    revision: template.revision,
+    devices: [
+      {
+        ...device,
+        batch: 1,
+        before: `name=${sourceId ? "north-new" : "north-old"}`,
+        after: `name=${values.node}`,
+        backup: sourceId ? 29 : 27,
+        policy: "passed",
+      },
+    ],
+    fingerprint: `plan-${book.id}-${values.node}`,
+    overlaps: [],
+    overlapMore: false,
+    overlapToken: `now-${book.id}-${values.node}`,
+    plannedEnd: new Date(Date.parse(createdAt) + 3_600_000).toISOString(),
+    missing: [],
+    warnings: [],
+    windowOpen: true,
+  };
+}
+
+function record(book: BookVersion, input: ChangePreviewInput): ChangeRecord {
+  const id = input.sourceId ? 5 : 4;
+  return {
+    summary: {
+      id,
+      owner: accounts.requester.id,
+      bookId: book.id,
+      version: book.version,
+      title: book.definition.title,
+      ids: [1],
+      sourceId: input.sourceId,
+      jobId: id + 2,
+      reviewId: id + 3,
+      state: "review",
+      paused: false,
+      due: createdAt,
+      createdAt,
+    },
+    plan: proposal(book, input),
+    devices: [{ id: 1, batch: 1, status: "pending", health: "reachable", policy: "passed" }],
+    review: "pending",
+    expires,
+    history: [{ at: createdAt, actor: accounts.requester.id, label: "Requested independent review" }],
+    snapshots: [],
+    events: [],
+  };
+}
+
+function complete(change: ChangeRecord) {
+  change.review = "released";
+  change.reviewer = accounts.reviewer.id;
+  change.decided = createdAt;
+  change.released = createdAt;
+  change.summary.state = "completed";
+  change.devices[0].status = "success";
+  change.history.push({ at: createdAt, label: "Verification passed" });
+}
+
+// One in-memory transport per test, shared only by that test's two actors.
+// Advance the review on explicit decisions, never on a read or a preview.
+export function createTransport(completed = false) {
+  const books = [original];
+  const changes: ChangeRecord[] = [];
+  const writes: { actor: Actor; path: string; body: unknown }[] = [];
+  if (completed) {
+    const previous = record(original, { bookId: original.id, values: { node: "north-new" } });
+    complete(previous);
+    changes.push(previous);
+  }
+
+  function respond(actor: Actor, method: string, path: string, body?: unknown) {
+    const mine = actor === "requester";
+    const change = changes[0];
+    const summary = change?.summary;
+    if (method === "GET") {
+      switch (path) {
+        case "/api/auth/me":
+          return accounts[actor];
+        case "/api/tasks/parked":
+          return [];
+        case "/api/fleet/inbox":
+          return { items: [], total: 0, unread: 0 };
+        case "/api/routers/1/overview":
+          return {
+            id: 1,
+            name: "North",
+            ipAddress: "192.0.2.1",
+            sshPort: 22,
+            createdAt,
+            vendor: null,
+            model: null,
+            description: null,
+            osVersion: null,
+            lastFingerprintAt: null,
+            reachable: true,
+            lastCheckAt: createdAt,
+            driftedCount: null,
+            activity: [],
+          } satisfies DeviceOverview;
+        case "/api/fleet/devices/1":
+          return {
+            settings: { enabled: false, intervalMinutes: 15 },
+            supported: false,
+            stale: false,
+            status: "unknown",
+            outages: [],
+            history: [],
+            uptime: [],
+          } satisfies DeviceHealth;
+        case "/api/job-templates":
+          return [template];
+        case "/api/orchestration/topology":
+          return inventory;
+        case "/api/orchestration":
+          return { books, changes: changes.map((c) => c.summary), more: false };
+        case "/api/governance":
+          return {
+            settings: { jobs: false, upgrades: false, hours: 24 },
+            findings: [],
+            policies: [],
+            reviews: changes.map(
+              (c): ChangeReview => ({
+                id: c.summary.reviewId!,
+                state: c.review!,
+                kind: "job",
+                by: accounts.requester.username,
+                jobId: c.summary.jobId,
+                count: 1,
+                createdAt,
+                expiresAt: expires,
+                mine,
+                canReview: !mine,
+                reviewer: c.reviewer,
+                decidedAt: c.decided,
+                releasedAt: c.released,
+              }),
+            ),
+          };
+        case `/api/governance/reviews/${summary?.reviewId}`:
+          return {
+            name: summary.title,
+            risk: `Change #${summary.id} · ${summary.title} v${summary.version} · template #12 revision 3.`,
+            settings: { rollout: change.plan.settings },
+            targets: change.plan.devices.map(({ id, name, address, before, after }) => ({
+              id,
+              name,
+              address,
+              before,
+              change: `/system identity set ${after}`,
+            })),
+          } satisfies ChangeInspection;
+      }
+      const found = changes.find((c) => path === `/api/orchestration/changes/${c.summary.id}`);
+      if (found) return found;
+    }
+    if (method === "POST") {
+      writes.push({ actor, path, body });
+      if (mine && path === "/api/orchestration/books") {
+        const saved = {
+          ...original,
+          id: 9,
+          series: "new",
+          definition: (body as SaveRunbookInput).definition,
+        };
+        books.unshift(saved);
+        return saved;
+      }
+      const input = body as ChangePreviewInput;
+      const book = books.find((b) => b.id === input.bookId);
+      if (mine && book && path === "/api/orchestration/preview") return proposal(book, input);
+      if (mine && book && path === "/api/orchestration/submit") {
+        const next = record(book, input);
+        changes.unshift(next);
+        return { id: next.summary.id };
+      }
+      if (change && path === "/api/governance/decision") {
+        const { id, action } = body as ChangeDecision;
+        if (id === summary.reviewId && !mine && action === "approve" && change.review === "pending") {
+          change.review = "approved";
+          change.reviewer = accounts.reviewer.id;
+          change.decided = createdAt;
+          return { id };
+        }
+        if (id === summary.reviewId && mine && action === "release" && change.review === "approved") {
+          complete(change);
+          return { id, jobId: summary.jobId };
+        }
+      }
+    }
+    throw new Error(`Unexpected simulated request: ${actor} ${method} ${path}`);
+  }
+  return { respond, writes };
+}

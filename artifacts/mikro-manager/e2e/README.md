@@ -1,4 +1,4 @@
-# Navigation browser checks
+# Navigation and runbook browser checks
 
 From the repository root with Node 22 and pnpm 10:
 
@@ -14,4 +14,19 @@ Each engine runs at phone (390×844), tablet (768×1024) and desktop (1440×900)
 
 To check just the touch-sized WebKit project, append `--project=webkit-phone` to the test command. The corresponding Firefox project is `firefox-phone`; Chromium keeps the original `phone`, `tablet` and `desktop` names.
 
-The tests use isolated admin and operator API fixtures, not real sessions. They exercise the navigation UI, not backend authorization or SSH connections. GitHub Actions runs the checks on relevant pull requests or through **Navigation browser checks → Run workflow**.
+The tests use isolated admin and operator API fixtures, not real sessions. They exercise the signed-in UI, not backend authorization or SSH connections. GitHub Actions runs both suites on relevant pull requests or through **Navigation browser checks → Run workflow**.
+
+## Runbooks and topology
+
+To run just the desktop and phone checks on all three engines:
+
+```sh
+pnpm --filter @workspace/mikro-manager test:navigation runbooks.spec.ts --workers=2 \
+  --project=desktop --project=phone \
+  --project=firefox-desktop --project=firefox-phone \
+  --project=webkit-desktop --project=webkit-phone
+```
+
+The browser uses the real editor, proposal, change record and approval inbox. Each test starts with fresh in-memory data. A separate reviewer page can approve, but only the requester can confirm release. Recovery must create a new pending request linked to the completed source. The map and list checks follow a proposal into topology, filter a 64-character site, and navigate to a device by keyboard. Only the map itself should scroll horizontally.
+
+All API requests are intercepted before navigation. The simulated release completes immediately; no application server, database, accounts, device credentials or live routers are needed. To run only the original navigation checks, append `navigation.spec.ts` to `test:navigation`.

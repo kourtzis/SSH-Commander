@@ -9,7 +9,7 @@ import {
 } from "@workspace/api-client-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { muted, panel, problem, ProposalView } from "./shared";
+import { focusStep, muted, panel, problem, ProposalView } from "./shared";
 export function Launch({
   book,
   template,
@@ -77,7 +77,7 @@ export function Launch({
     <div className="space-y-4">
       <section className={panel}>
         <div className="flex flex-wrap justify-between gap-2">
-          <h2 className="font-semibold text-lg">
+          <h2 className="font-semibold text-lg" tabIndex={-1} ref={focusStep}>
             {b.title} · v{book.version}
           </h2>
           <Button variant="outline" onClick={close}>
@@ -156,7 +156,7 @@ export function Launch({
       </section>
       {plan && (
         <>
-          <ProposalView plan={plan} />
+          <ProposalView plan={plan} focus />
           <section className={panel}>
             {blocked && (
               <p role="status">

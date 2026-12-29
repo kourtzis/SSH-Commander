@@ -67,7 +67,7 @@ export function Editor({
       <div className="grid gap-4 md:grid-cols-2">
         <label>
           Runbook name
-          <Input maxLength={90} value={b.title} onChange={(e) => patch({ title: e.target.value })} />
+          <Input autoFocus maxLength={90} value={b.title} onChange={(e) => patch({ title: e.target.value })} />
         </label>
         <label>
           Configuration template

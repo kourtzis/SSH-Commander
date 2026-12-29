@@ -30,14 +30,15 @@ function MapView({ devices, links }: { devices: MapDevice[]; links: DocumentedLi
   }
   return (
     <div
+      role="region"
       aria-label="Site map. Scroll horizontally to see all devices."
       tabIndex={0}
-      className="overflow-auto rounded-lg border bg-muted/25 max-h-[65vh] outline-offset-2"
+      className="overflow-auto rounded-lg border bg-muted/25 max-h-[65vh] outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div className="relative min-w-[796px]" style={{ height: y }}>
         {sites.map((s) => (
           <h2
-            className="absolute inset-x-0 border-t px-4 py-2 font-semibold"
+            className="absolute left-0 w-max min-w-full whitespace-nowrap border-t px-4 py-2 font-semibold"
             key={s.name}
             style={{ top: s.top }}
           >
@@ -211,12 +212,12 @@ export default function Topology() {
         </p>
       </header>
       <section className={panel}>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <label>
             Search inventory
             <Input value={q} onChange={(e) => search(e.target.value)} placeholder="Device, address or site" />
           </label>
-          <label>
+          <label className="min-w-0">
             Site
             <select className={selectClass} value={site} onChange={(e) => select(e.target.value)}>
               <option value="">All sites</option>
@@ -263,12 +264,12 @@ export default function Topology() {
             {map && <p>Showing the list. Narrow the selection to 150 devices for the map.</p>}
             {[...new Set(visible.map(place))].map((s) => (
               <section key={s}>
-                <h2 className="font-semibold mb-2">{s}</h2>
+                <h2 className="font-semibold mb-2 wrap-anywhere">{s}</h2>
                 {visible
                   .filter((d) => place(d) === s)
                   .map((d) => (
                     <Link
-                      className="flex flex-wrap gap-2 justify-between border-t py-3 hover:text-primary"
+                      className="flex flex-wrap gap-2 justify-between border-t py-3 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
                       href={`/routers/${d.id}`}
                       key={d.id}
                     >

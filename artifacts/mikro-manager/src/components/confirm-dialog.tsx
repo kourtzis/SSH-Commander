@@ -36,9 +36,11 @@ export function useConfirm() {
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<ConfirmState>({ open: false, title: "" });
   const resolveRef = useRef<((val: boolean) => void) | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   const confirm = useCallback((options: ConfirmOptions): Promise<boolean> => {
     return new Promise((resolve) => {
+      returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       resolveRef.current = resolve;
       setState({ ...options, open: true });
     });
@@ -54,7 +56,15 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     <ConfirmContext.Provider value={{ confirm }}>
       {children}
       <AlertDialog open={state.open} onOpenChange={(open) => { if (!open) handleClose(false); }}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            // Programmatic confirmations have no Radix Trigger to restore.
+            if (returnFocus.current?.isConnected) {
+              event.preventDefault();
+              returnFocus.current.focus();
+            }
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{state.title}</AlertDialogTitle>
             {state.description && (

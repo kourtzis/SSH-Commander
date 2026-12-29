@@ -5,6 +5,10 @@ import { DiffViewer } from "@/components/fleet/diff-viewer";
 export const panel = "min-w-0 space-y-4 rounded-xl border bg-card/70 p-4 sm:p-5";
 export const muted = "text-sm text-muted-foreground";
 export const textLink = "font-medium underline underline-offset-4 hover:text-primary";
+// A stable ref moves focus when a step replaces its trigger, not on polling renders.
+export function focusStep(element: HTMLElement | null) {
+  element?.focus();
+}
 export const finished = [
   "completed",
   "failed",
@@ -37,10 +41,15 @@ export function Status({ state }: { state: string }) {
     </span>
   );
 }
-export function ProposalView({ plan }: { plan: Proposal }) {
+export function ProposalView({ plan, focus = false }: { plan: Proposal; focus?: boolean }) {
   const s = plan.settings;
   return (
-    <section className={panel} aria-label="Change proposal">
+    <section
+      className={panel}
+      aria-label="Change proposal"
+      tabIndex={focus ? -1 : undefined}
+      ref={focus ? focusStep : undefined}
+    >
       <div>
         <h2 className="font-semibold">
           {plan.templateName} · revision {plan.revision}
@@ -88,7 +97,7 @@ export function ProposalView({ plan }: { plan: Proposal }) {
             <Link href={`/routers/${r.id}`} className={textLink}>
               {r.name}
             </Link>
-            <span className={muted}>
+            <span className={muted + " min-w-0 wrap-anywhere"}>
               {r.address} · {r.site || "Unassigned"} · Batch {r.batch} · {r.health} · Policy: {r.policy}
             </span>
           </div>

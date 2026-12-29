@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
 import { useConfirm } from "@/components/confirm-dialog";
-import { panel, muted, textLink, Status, ProposalView, finished, problem } from "./shared";
+import { panel, muted, textLink, Status, ProposalView, finished, problem, focusStep } from "./shared";
 import { selectClass } from "../jobs/rollout-settings";
 const describe = (r?: ChangeEvidence) =>
   r
@@ -140,7 +140,7 @@ export function RecordView({ id }: { id: number }) {
       </Link>
       <section className={panel}>
         <div className="flex flex-wrap justify-between gap-2">
-          <h2 className="font-semibold text-xl">
+          <h2 className="font-semibold text-xl" tabIndex={-1} ref={focusStep}>
             #{id} · {c.title} v{c.version}
           </h2>
           <Status state={c.paused ? "paused" : c.state} />

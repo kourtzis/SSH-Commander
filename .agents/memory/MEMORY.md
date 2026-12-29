@@ -9,3 +9,4 @@
 - [TanStack v5 + orval hooks](tanstack-orval-frontend.md) — keepPreviousData→placeholderData; passing options to orval hooks needs the generated queryKey explicitly.
 - [stale lib dist / TS6305](stale-lib-dist.md) — TS6305 cascade = rebuild the lib with `tsc -b --force`; some libs have no build script so `--if-present` no-ops.
 - [security-scan remediation](security-scan-remediation.md) — transitive CVEs need root pnpm.overrides (pkg@major selectors); peer-resolved dupes need an override too; scoped nosemgrep for FPs.
+- [Browser keyboard checks](browser-keyboard-checks.md) — a hosted Space keypress can have an empty keydown; confirm native checkbox behavior in the browser suite.

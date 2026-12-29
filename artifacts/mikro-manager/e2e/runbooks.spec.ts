@@ -1,0 +1,296 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { createTransport, longSite, type Actor } from "./runbook-transport";
+
+async function signIn(page: Page, api: ReturnType<typeof createTransport>, actor: Actor) {
+  // Install before navigation. Only Vite assets and the local app can reach
+  // the network. Unknown API requests fail the test instead of falling through.
+  const baseURL = test.info().project.use.baseURL;
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const { origin, pathname } = new URL(request.url());
+    if (origin !== baseURL) return route.abort();
+    if (!pathname.startsWith("/api/")) {
+      return request.method() === "GET" ? route.continue() : route.abort();
+    }
+    let json;
+    try {
+      json = api.respond(actor, request.method(), pathname, request.postDataJSON());
+    } catch (error) {
+      await route.abort();
+      throw error;
+    }
+    await route.fulfill({ json });
+  });
+}
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const proposal = (page: Page) => page.getByRole("region", { name: "Change proposal" });
+
+async function tab(page: Page, target: Locator, backwards = false) {
+  await page.keyboard.press(backwards ? "Shift+Tab" : "Tab");
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+}
+
+// The layout clips horizontal overflow on main, so checking body alone can
+// miss a control extending off-screen. The map has its own scroll container.
+async function fitsPage(page: Page) {
+  await expect
+    .poll(() =>
+      page
+        .locator("main")
+        .evaluate((main) =>
+          Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - innerWidth),
+        ),
+    )
+    .toBeLessThanOrEqual(1);
+}
+
+test("save, preview, independently approve and explicitly release a runbook", async ({ page, context }) => {
+  const api = createTransport();
+  await signIn(page, api, "requester");
+  await page.goto("/changes");
+  await button(page, "New runbook").press("Enter");
+  const name = page.getByRole("textbox", { name: "Runbook name" });
+  const save = button(page, "Validate and save version");
+  await expect(name).toBeFocused();
+  await expect(save).toBeDisabled();
+  await name.fill("Edge identity");
+  const template = page.getByRole("combobox", { name: "Configuration template" });
+  await tab(page, template);
+  await template.selectOption({ label: "Branch identity · r3" });
+  for (const label of [/Independent review/, /Run staged proposal/, /Validate job results/]) {
+    const gate = page.getByRole("checkbox", { name: label });
+    await expect(gate).toBeChecked();
+    await expect(gate).toBeDisabled();
+  }
+  const notify = page.getByRole("checkbox", { name: /Notify in Alerts/ });
+  await notify.press("Space");
+  await expect(notify).not.toBeChecked();
+  await expect(notify).toBeFocused();
+  await fitsPage(page);
+  await save.press("Enter");
+  await expect(page.getByRole("heading", { name: "Edge identity · v1" })).toBeFocused();
+  await tab(page, button(page, "Back to library"));
+  expect(api.writes).toEqual([
+    {
+      actor: "requester",
+      path: "/api/orchestration/books",
+      body: {
+        definition: expect.objectContaining({
+          title: "Edge identity",
+          templateId: 12,
+          revision: 3,
+          steps: ["health", "backup", "review", "change", "validate", "stop"],
+          bindings: [{ name: "node", source: "input" }],
+        }),
+      },
+    },
+  ]);
+
+  const node = page.getByRole("textbox", { name: "node · text" });
+  const submit = button(page, "Submit for review");
+  await node.fill("draft-name");
+  await tab(page, page.getByLabel("Start time (local, blank for now)"));
+  // Native date/time segments have different numbers of Tab stops across engines.
+  await button(page, "Preview change").press("Enter");
+  await expect(proposal(page)).toBeFocused();
+  await expect(proposal(page)).toContainText("+ name=draft-name");
+  await node.fill("north-new");
+  await expect(proposal(page)).toHaveCount(0);
+  await expect(submit).toHaveCount(0);
+  await button(page, "Preview change").press("Enter");
+  await expect(proposal(page)).toBeFocused();
+  await expect(proposal(page)).toContainText("- name=north-old");
+  await expect(proposal(page)).toContainText("+ name=north-new");
+  await expect(proposal(page)).toContainText("Independent approval and requester release required");
+  await expect(page.getByRole("region", { name: "Maintenance overlap check" })).toContainText(
+    "No overlaps found",
+  );
+  await fitsPage(page);
+  expect(api.writes.slice(1).map((w) => w.path)).toEqual([
+    "/api/orchestration/preview",
+    "/api/orchestration/preview",
+  ]);
+  await submit.press("Enter");
+  await expect(page).toHaveURL("/changes/4");
+  await expect(page.getByRole("heading", { name: "#4 · Edge identity v1" })).toBeFocused();
+  await expect(page.getByText(/An independent reviewer must/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Plan recovery" })).toHaveCount(0);
+  expect(api.writes[3]).toEqual({
+    actor: "requester",
+    path: "/api/orchestration/submit",
+    body: {
+      bookId: 9,
+      values: { node: "north-new" },
+      fingerprint: "plan-9-north-new",
+      overlapToken: "now-9-north-new",
+      requestKey: expect.stringMatching(/^[a-f0-9]{32}$/),
+    },
+  });
+
+  const approval = page.getByRole("link", { name: "Approval #7 · pending" });
+  await tab(page, approval);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/governance?tab=approvals&review=7");
+  await expect(page.getByText("Proposed configuration")).toBeVisible();
+  await expect(button(page, "Approve")).toHaveCount(0);
+  const release = button(page, "Release approved change");
+  await expect(release).toHaveCount(0);
+
+  // Separate page with its own /auth/me response and React Query cache.
+  const reviewer = await context.newPage();
+  await signIn(reviewer, api, "reviewer");
+  await reviewer.goto(page.url());
+  await expect(reviewer.getByText(/Change #4 · Edge identity v1/)).toBeVisible();
+  await expect(reviewer.getByText("name=north-old", { exact: true })).toBeVisible();
+  await expect(reviewer.getByText("/system identity set name=north-new")).toBeVisible();
+  const approve = button(reviewer, "Approve");
+  await expect(approve).toBeDisabled();
+  await reviewer.getByRole("textbox", { name: "Decision reason" }).fill("Checked target");
+  await tab(reviewer, approve);
+  await reviewer.keyboard.press("Enter");
+  await expect(reviewer.getByText(/^approved · Expires/i)).toBeVisible();
+  await expect(button(reviewer, "Release approved change")).toHaveCount(0);
+  await reviewer.close();
+
+  await page.reload();
+  await expect(release).toBeEnabled();
+  await release.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Release this exact change?" });
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(release).toBeFocused();
+  expect(api.writes.slice(4)).toEqual([
+    {
+      actor: "reviewer",
+      path: "/api/governance/decision",
+      body: { id: 7, action: "approve", reason: "Checked target" },
+    },
+  ]);
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await tab(page, dialog.getByRole("button", { name: "Start approved change" }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^released\s*$/i)).toBeVisible();
+  await expect(release).toHaveCount(0);
+  expect(api.writes.slice(5)).toEqual([
+    {
+      actor: "requester",
+      path: "/api/governance/decision",
+      body: { id: 7, action: "release", reason: "" },
+    },
+  ]);
+  await page.goto("/changes/4");
+  await expect(page.getByRole("link", { name: "Approval #7 · released" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Plan recovery" })).toBeVisible();
+});
+
+test("recovery preserves evidence and creates a linked record needing a new approval", async ({ page }) => {
+  const api = createTransport(true);
+  await signIn(page, api, "requester");
+  await page.goto("/changes/4");
+  await expect(page.getByText("Verification passed", { exact: false })).toBeVisible();
+  await expect(page.getByText("success", { exact: true })).toBeVisible();
+  await page.getByText("Reviewed path and differences").press("Enter");
+  await expect(proposal(page)).toContainText("- name=north-old");
+  await expect(proposal(page)).toContainText("+ name=north-new");
+  await page.getByRole("link", { name: "Plan recovery" }).press("Enter");
+  await expect(page).toHaveURL("/changes?recover=4");
+  await expect(page.getByText(/A new approval is required/)).toBeVisible();
+  await button(page, "Plan recovery").press("Enter");
+  await expect(page.getByText(/never restores automatically/)).toBeVisible();
+  await page.getByRole("textbox", { name: "node · text" }).fill("north-old");
+  await button(page, "Preview recovery").press("Enter");
+  await expect(proposal(page)).toBeFocused();
+  await expect(proposal(page)).toContainText("- name=north-new");
+  await expect(proposal(page)).toContainText("+ name=north-old");
+  const recovery = { bookId: 8, sourceId: 4, values: { node: "north-old" } };
+  expect(api.writes).toEqual([{ actor: "requester", path: "/api/orchestration/preview", body: recovery }]);
+  await button(page, "Request recovery").press("Enter");
+  await expect(page).toHaveURL("/changes/5");
+  await expect(page.getByRole("heading", { name: "#5 · Branch names v1" })).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Approval #8 · pending" })).toBeVisible();
+  await expect(page.getByText(/An independent reviewer must/)).toBeVisible();
+  await fitsPage(page);
+  const source = page.getByRole("link", { name: /Recovery of #4/ });
+  await expect(source).toHaveAttribute("href", "/changes/4");
+  await source.press("Enter");
+  await expect(page.getByRole("link", { name: "Approval #7 · released" })).toBeVisible();
+  expect(api.writes.slice(1)).toEqual([
+    {
+      actor: "requester",
+      path: "/api/orchestration/submit",
+      body: {
+        ...recovery,
+        fingerprint: "plan-8-north-old",
+        overlapToken: "now-8-north-old",
+        requestKey: expect.any(String),
+      },
+    },
+  ]);
+});
+
+for (const view of ["Map", "List"]) {
+  test(`topology ${view}: long sites, proposal filtering and keyboard navigation`, async ({ page }) => {
+    const api = createTransport(true);
+    await signIn(page, api, "requester");
+    await page.goto("/changes/4");
+    await page.getByText("Reviewed path and differences").press("Enter");
+    await page.getByRole("link", { name: "Locate these devices" }).press("Enter");
+    await expect(page).toHaveURL("/topology?devices=1");
+    const main = page.getByRole("main");
+    const affected = main.getByRole("checkbox", { name: /Affected only · this proposal/ });
+    await expect(affected).toBeChecked();
+    await expect(main.getByRole("status")).toHaveText("1 devices · 0 documented connections");
+    await expect(main.getByText(/Trunk A/)).toHaveCount(0);
+    await affected.press("Space");
+    await expect(affected).toBeFocused();
+    await expect(main.getByRole("status")).toHaveText("3 devices · 1 documented connections");
+    await expect(main.getByText(/Trunk A/)).toBeVisible();
+    const site = main.getByRole("combobox", { name: "Site", exact: true });
+    await site.selectOption({ label: longSite });
+    await expect(main.getByRole("status")).toHaveText("2 devices · 1 documented connections");
+    await expect(main.getByRole("heading", { name: "Yard" })).toHaveCount(0);
+    const map = button(page, "Map");
+    const list = button(page, "List");
+    await map.press("Enter");
+    await expect(map).toBeFocused();
+    await tab(page, list);
+    if (view === "List") await page.keyboard.press("Space");
+    await expect(button(page, view)).toHaveAttribute("aria-pressed", "true");
+    await tab(page, affected);
+    const region = main.getByRole("region", { name: /^Site map/ });
+    if (view === "Map") await tab(page, region);
+    else await expect(region).toHaveCount(0);
+
+    const heading = main.getByRole("heading", { name: longSite, exact: true });
+    const north = main.getByRole("link", { name: /North.*192\.0\.2\.1.*Affected/ });
+    const south = main.getByRole("link", { name: /South.*192\.0\.2\.2/ });
+    await expect(heading).toBeVisible();
+    await fitsPage(page);
+    expect(await site.evaluate((s) => s.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    expect(
+      await heading.evaluate(
+        (h) => h.scrollWidth <= h.clientWidth + 1 && h.scrollHeight <= h.clientHeight + 1,
+      ),
+    ).toBe(true);
+    await expect
+      .poll(async () => {
+        const [label, device] = await Promise.all([heading.boundingBox(), north.boundingBox()]);
+        return label && device && label.y + label.height <= device.y + 1;
+      })
+      .toBe(true);
+    await tab(page, north);
+    await tab(page, south);
+    await expect(south).toHaveAttribute("href", "/routers/2");
+    await tab(page, north, true);
+    await expect(north).toHaveAttribute("href", "/routers/1");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/routers/1");
+    await expect(main.getByRole("heading", { name: "North", exact: true })).toBeVisible();
+    expect(api.writes).toEqual([]);
+  });
+}
