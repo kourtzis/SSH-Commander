@@ -1,10 +1,10 @@
 ---
 name: Docker build pitfalls (pnpm monorepo)
-description: pnpm version pinning and the non-root chown trap in the SSH Commander Dockerfile
+description: pnpm version pinning, non-root image permissions and runtime conflicts in Windows startup simulations
 ---
 
 The Dockerfile builds `kourtzis/ssh-commander` from a pnpm monorepo on
-`node:20-slim`. Two non-obvious traps, both fixed:
+`node:20-slim`. Watch for these build and test issues:
 
 **1. Pin pnpm; never `corepack prepare pnpm@latest`.**
 `@latest` resolves to pnpm 11.x, which requires Node >=22.13 (it imports the
@@ -23,3 +23,12 @@ files node-owned at creation via `COPY --chown=node:node` and a node-run
 set `ENV COREPACK_HOME=/opt/corepack` + `chmod -R a+rX` in the base stage so the
 node user can run pnpm at build AND runtime (the entrypoint runs
 `pnpm exec drizzle-kit push` / `pnpm run seed` as node).
+
+**3. Isolate simulated Windows CLI dependencies in Linux tests.**
+**Why:** Nix-packaged PowerShell can prepend a different OpenSSL runtime to
+`LD_LIBRARY_PATH`. A Node subprocess can then fail before its first line,
+making a healthy simulated engine look unavailable even though each runtime
+works on its own.
+**How to apply:** Keep the fixture process independent of PowerShell's private
+libraries. Confirm the fixture received an invocation before treating a timeout
+as Docker trouble. Don't change the real Docker client environment for this.

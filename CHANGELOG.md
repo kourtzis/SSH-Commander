@@ -14,6 +14,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.2.0] - 2026-12-29
 
+### Windows Docker Desktop startup
+
+- Install, Update and Check show elapsed time by stage, for example `[Database health +10s] Still waiting...`. Bounded waits distinguish an unavailable engine or Compose plugin, database recovery, a port conflict, app startup and an image version mismatch.
+- `Check` is read-only. If app health times out, leave migrations running and retry `Check`. Diagnostics omit private settings, raw command output and HTTP bodies. See the [Windows troubleshooting guide](docs/windows.md#if-a-stage-fails).
+
 ### My next actions
 
 - Dashboard and My fleet replace the open-approval count with personal reviews, approved requests to check for release, and the owner's held or paused changes. Policy findings and fleet health remain separate.

@@ -1,6 +1,6 @@
 # Docker Desktop on Windows
 
-Use Docker Desktop in **Linux containers** mode, Docker Compose v2 with `--wait`, Git and Windows PowerShell 5.1 or PowerShell 7. Start Docker Desktop and wait for its engine to be ready. Keep the checkout and `.env` in a private, non-synced directory. Review the script before running it. These commands use the repository source build, not a prepublished image.
+Use Docker Desktop in **Linux containers** mode, the Docker Compose v2 or newer plugin, Git and Windows PowerShell 5.1 or PowerShell 7. Start Docker Desktop before running the commands. Keep the checkout and `.env` in a private, non-synced directory. Review the scripts before running them. These commands use the repository source build, not a prepublished image.
 
 ## Fresh install
 
@@ -16,6 +16,44 @@ cd ssh-commander
 Install generates `.env` only if missing on a new machine. It refuses automatic generation when it detects existing Compose `pgdata` volumes. For a separate installation, prepare a distinct `.env` using `.env.example` and new independent random values. For a previous installation **use its original file**. Never regenerate the credential encryption key. Back up `.env` separately in a secure vault. Do not send `.env`, container logs or dumps in support requests. The local app defaults to `http://localhost:3000`, not a public network interface. PostgreSQL needs no host port. An existing `.env` controls the port, not `-Port`. Keep `SOURCE_COOKIE_SECURE=false` only for local HTTP; use HTTPS and secure cookies when exposed.
 
 First login uses `admin` and the initial password you configured. Otherwise startup generates a password and prints the private file location in the container's seed log. Follow the first-login instructions in the README before recreating that container. There is no universal default password.
+
+## What is startup waiting for?
+
+In v3.2.0, `Install`, `Update` and `Check` name each stage and show elapsed seconds **since that stage started**. A new `+0s` line means the previous stage finished. Slow stages report progress about every 10 seconds. For example, this database took more than 10 seconds to become healthy:
+
+```text
+[Docker Desktop +0s] Check
+[Docker Compose +0s] Check
+[Configuration +0s] Check
+[Database health +0s] Check
+[Database health +10s] Still waiting...
+[App port +0s] Check
+[App health +0s] Check
+[Image version +0s] Check
+SSH Commander 3.2.0 ready at http://localhost:3000 (database healthy, HTTP healthy, image version verified).
+```
+
+**To check again without changing anything**, run `.\scripts\windows.ps1 Check` from the original checkout. It reads the configuration, service state, published port, local `/api/healthz` response and running image label. It never builds, starts or stops services, writes `.env`, makes a backup or repairs data. Failure returns a nonzero exit code. The script does not print private settings, Docker output, HTTP bodies or container logs.
+
+### If a stage fails
+
+Use the last stage and message to choose the next step. Limits apply to the **whole stage**, including a Docker command that stops responding. A timeout ends the local wait, not the running containers. Before another Install or Update, check Docker Desktop for work still in progress. Never remove the volume or regenerate keys to fix a delay.
+
+| Stage | Limit | What to check |
+| --- | --- | --- |
+| Docker Desktop | 60 s | Start Desktop, select Linux containers and confirm the intended Docker context. A missing CLI or Windows engine is reported separately. |
+| Docker Compose | 15 s | Enable or update the Compose plugin. A working Docker engine alone is not enough. |
+| Configuration | 30 s | Use the original checkout, project name and `.env`. If the database container is missing, confirm the project and original volume before doing anything else. |
+| Port availability / App port | 15 s each | Free the configured port if busy. If the published port differs, compare the app mapping in Desktop with `APP_PORT` and check for a shell override. Do not widen the binding. |
+| Image build | 30 min | Check disk space and network access to the package and image registries. A failed build does not replace the running app. |
+| Database start | 5 min | The first PostgreSQL image download can take time. Check network access and Docker Desktop resources. |
+| Database health | 90 s | **Starting** can mean initialization or recovery; let it finish. **Unhealthy** means Docker's PostgreSQL check is failing; check disk space and container status. A stopped database is reported separately. |
+| Maintenance checks / Pre-update backup | 60 s / 30 min | Let active work finish. Check database access and space for a verified dump before retrying. Do not rely on a partial dump. |
+| App start | 2 min | Check the app and database containers and any port conflict. The service may have started even if the Docker command timed out. |
+| App health | 3 min | Startup runs migrations and seeding **before** HTTP responds. Leave the app running and retry `Check`. If it keeps failing, check container status, resources and the loopback port. |
+| Image version | 15 s | A healthy app can still be the wrong version. A mismatch fails immediately. Confirm `VERSION` in this checkout and schedule `Update` after draining work. |
+
+Install and Update include extra stages not shown by Check. A standalone `Backup` or `Restore` does not impose a startup deadline on copying data or switching databases. These timings describe the **local Docker Desktop installation**, not a hosted database.
 
 ## Update and backup
 
@@ -50,4 +88,6 @@ The script restores a new copy, checks for unfinished work, refuses to activate 
 
 ## Verification and publishing
 
-`node scripts/check-release.mjs` checks all version markers and changelog dates. The Docker workflow checks Windows PowerShell syntax and runs install, persisted upgrade, isolated restore and image-label checks using PowerShell on a disposable Linux Docker runner. Only an eligible push to `master` can publish the tested image. For a Windows smoke test use a disposable Windows checkout and Docker Desktop, run the commands above, restart Docker Desktop, confirm the retained account and a harmless saved setting, and test the explicit switch only against disposable data. Never use production volumes for this check.
+`node scripts/check-release.mjs` checks all version markers and changelog dates. With Node.js 24, run `node scripts/test/windows-startup.mjs (Get-Process -Id $PID).Path` in PowerShell to simulate Docker and HTTP responses in a temporary directory. The tests shorten the waits in a private copy and do not need Docker or your `.env`.
+
+The Docker workflow checks Windows PowerShell syntax, runs the simulations on Windows PowerShell 5.1 and PowerShell 7, then runs install, persisted upgrade, isolated restore and image-label checks using PowerShell on a disposable Linux Docker runner. Only an eligible push to `master` can publish the tested image. For a Windows smoke test use a disposable Windows checkout and Docker Desktop, run the commands above, restart Docker Desktop, confirm the retained account and a harmless saved setting, and test the explicit switch only against disposable data. Never use production volumes for this check.

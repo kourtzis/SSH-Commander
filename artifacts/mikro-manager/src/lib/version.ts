@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Windows Docker Desktop startup",
+        items: [
+          "Install, Update and Check show elapsed time for each stage, for example: [Database health +10s] Still waiting...",
+          "Read-only Check distinguishes Docker, database, port, HTTP and image version problems without printing private settings or logs. If app health times out, leave migrations running and retry Check.",
+        ],
+      },
+      {
         title: "My next actions",
         items: [
           "Dashboard and My fleet show requests for your review, your approvals to check for release, and your held or paused changes.",

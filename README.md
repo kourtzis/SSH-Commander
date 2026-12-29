@@ -383,6 +383,8 @@ pnpm --filter @workspace/mikro-manager run dev
 
 For a Windows source build, follow [Docker Desktop on Windows](docs/windows.md). Keep the original Compose project and volume when updating.
 
+**Windows startup checks (v3.2.0):** `Install`, `Update` and `Check` show the current stage and elapsed time, for example `[Database health +10s] Still waiting...`. Run `.\scripts\windows.ps1 Check` for a read-only check of Docker Desktop, Compose, PostgreSQL, the app port, HTTP health and the running image version. If app startup times out, leave migrations running and retry `Check`. See [stage limits and troubleshooting](docs/windows.md#if-a-stage-fails). Do not delete the volume or share `.env` or raw logs.
+
 Docker is the simplest way to run SSH Commander. There are two options: using Docker Compose (recommended) or running containers manually.
 
 ---
