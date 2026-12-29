@@ -1,9 +1,11 @@
 import { Router, type IRouter, type Request } from "express";
-import {windowOpen} from "../lib/rollout-policy.js";
-import type {RolloutStatus} from "@workspace/api-zod";
+import rateLimit from "express-rate-limit";
+import { GetScheduleCalendarQueryParams, GetScheduleCalendarResponse, type MaintenanceWindow } from "@workspace/api-zod";
+import { scheduleCalendar } from "../lib/schedule-calendar.js";
+import { childLogger } from "../lib/logger.js";
 import { logAudit } from "../lib/audit.js";
 import { db, schedulesTable, batchJobsTable } from "@workspace/db";
-import { eq, sql, and } from "drizzle-orm";
+import { eq, sql, and, gt, lt } from "drizzle-orm";
 import { requireAuth, requireAdminAuth, getCurrentUser } from "../lib/auth.js";
 import { parsePagination } from "../lib/pagination.js";
 
@@ -380,104 +382,64 @@ router.delete("/schedules/:id", async (req, res) => {
   res.json({ message: "Schedule deleted" });
 });
 
-// ─── Calendar view ───────────────────────────────────────────────────
-// Returns every projected schedule run in the requested year+month.
-// We intentionally don't reuse computeNextRun (which only returns a single
-// "next" run from `now`) — instead we walk every day in the month and check
-// whether each enabled schedule fires that day. Cap at 64 occurrences per
-// schedule per month to bound output for high-frequency interval schedules.
-router.get("/schedules/calendar", async (req, res) => {
+// Scope both sides of the join before computing any count. Do not load job
+// scripts, task results or the rest of the rollout snapshot for a calendar.
+const calendarLog = childLogger("schedule-calendar");
+const calendarLimit = rateLimit({
+  windowMs: 60_000, limit: 120,
+  keyGenerator: async req => String((await getCurrentUser(req))?.id ?? "guest"),
+  message: { error: "Wait a minute and try loading the calendar again." },
+});
+const validCalendar = GetScheduleCalendarQueryParams.strict().refine(({ year, month, day, page, zone }) => {
+  if ((page && !day) || (day && day > new Date(Date.UTC(year, month, 0)).getUTCDate())) return false;
+  if (zone === undefined) return true;
+  if (!/^[a-zA-Z][\w.+/-]*$/.test(zone)) return false;
+  try { new Intl.DateTimeFormat("en", { timeZone: zone }); return true; }
+  catch { return false; }
+});
+router.get("/schedules/calendar", calendarLimit, async (req, res) => {
   requireAuth(req);
-  const year = parseInt(String(req.query.year || ""));
-  const month = parseInt(String(req.query.month || "")); // 1-12
-  if (!year || !month || month < 1 || month > 12) {
-    res.status(400).json({ error: "year and month (1-12) are required" });
+  res.set("Cache-Control", "private, no-store");
+  const actor = await getCurrentUser(req);
+  if (!actor) { res.status(401).json({ error: "Unauthorized" }); return; }
+  // Reject repeated fields, fractions and non-decimal inputs before coercion.
+  const valid = Object.entries(req.query).every(([key,value]) =>
+    typeof value === "string" && (key === "zone" || /^\d{1,10}$/.test(value)));
+  const parsed = valid && validCalendar.safeParse(req.query);
+  if (!parsed || !parsed.success) {
+    res.status(400).json({error:"Choose a valid calendar month, time zone, day and page."});
     return;
   }
-  const monthStart = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  const monthEnd = new Date(year, month, 1, 0, 0, 0, 0); // exclusive
-
-  const actor=await getCurrentUser(req);
-  if(!actor){res.status(401).json({error:"Unauthorized"});return;}
-  const schedules = await db.select().from(schedulesTable).where(and(eq(schedulesTable.enabled, true),actor.role==='admin'?undefined:eq(schedulesTable.createdBy,actor.id)));
-  const jobs = await db.select({ id: batchJobsTable.id, name: batchJobsTable.name,rollout:batchJobsTable.rollout }).from(batchJobsTable);
-  const jobMap = new Map(jobs.map((j) => [j.id, j]));
-
-  type Entry = { scheduleId: number; scheduleName: string; jobName: string; datetime: string };
-  const entries: Entry[] = [];
-
-  for (const s of schedules) {
-    const snapshot=jobMap.get(s.jobId);
-    const w=(snapshot?.rollout as RolloutStatus | undefined)?.settings.window;
-    const name=snapshot?.name??`Job #${s.jobId}`;
-    const push = (d: Date) => {
-      if (d >= monthStart && d < monthEnd) {
-        entries.push({
-          scheduleId: s.id,
-          scheduleName: s.name,
-          jobName:w?`${name} · ${windowOpen(w,d)?"Allowed":"Outside window"} · ${w.start}–${w.end} ${w.zone}`:name,
-          datetime: d.toISOString(),
-        });
-      }
-    };
-
-    if (s.type === "once" && s.scheduledAt) {
-      push(new Date(s.scheduledAt));
-      continue;
-    }
-
-    if (s.type === "interval" && s.intervalMinutes) {
-      // Walk forward from the schedule's nextRunAt (or monthStart) in step increments.
-      let cursor = s.nextRunAt ? new Date(s.nextRunAt) : new Date(monthStart);
-      // Fast-forward up to monthStart so we don't loop millions of times for short intervals
-      // when the schedule was created long ago.
-      if (cursor < monthStart) {
-        const stepMs = s.intervalMinutes * 60 * 1000;
-        const skip = Math.floor((monthStart.getTime() - cursor.getTime()) / stepMs);
-        cursor = new Date(cursor.getTime() + skip * stepMs);
-      }
-      let n = 0;
-      while (cursor < monthEnd && n < 1024) {
-        if (cursor >= monthStart) push(cursor);
-        cursor = new Date(cursor.getTime() + s.intervalMinutes * 60 * 1000);
-        n++;
-      }
-      continue;
-    }
-
-    if ((s.type === "daily" || s.type === "weekly" || s.type === "monthly") && s.timeOfDay) {
-      const [hh, mm] = s.timeOfDay.split(":").map(Number);
-      // Walk every day in the month and decide if the schedule fires that day
-      const lastDay = new Date(year, month, 0).getDate();
-      for (let day = 1; day <= lastDay; day++) {
-        const d = new Date(year, month - 1, day, hh || 0, mm || 0, 0, 0);
-        if (s.type === "daily") { push(d); continue; }
-        if (s.type === "weekly") {
-          const days = (s.daysOfWeek as number[] | null) ?? [];
-          if (days.includes(d.getDay())) push(d);
-          continue;
+  const s = schedulesTable, j = batchJobsTable;
+  const owner = actor.role === "admin" ? undefined : and(eq(s.createdBy, actor.id), eq(j.createdBy, actor.id));
+  try {
+    const projection = scheduleCalendar(parsed.data);
+    // Use one consistent snapshot for all batches. A timeout fails the
+    // request instead of silently returning an incomplete month.
+    await db.transaction(async tx => {
+      await tx.execute(sql`set local statement_timeout = '4s'`);
+      let last = 0;
+      const deadline = Date.now() + 8000;
+      for (;;) {
+        const rows = await tx.select({
+          schedule: s, jobName:j.name,
+          window:sql<MaintenanceWindow|null>`${j.rollout}->'settings'->'window'`,
+        }).from(s).innerJoin(j,eq(j.id,s.jobId))
+          .where(and(owner,eq(s.enabled,true),gt(s.id,last),lt(s.nextRunAt,new Date(projection.end))))
+          .orderBy(s.id).limit(500);
+        for (const {schedule, jobName, window} of rows) {
+          if (Date.now() > deadline || req.destroyed && !req.complete) throw Error("Calendar read stopped");
+          projection.add({...schedule, jobName, window});
+          last = schedule.id;
         }
-        if (s.type === "monthly") {
-          if (s.monthlyMode === "dayOfMonth" && s.dayOfMonth) {
-            // Clamp to last day for short months (e.g. day 31 → Feb 28/29)
-            const target = Math.min(s.dayOfMonth, lastDay);
-            if (day === target) push(d);
-          }
-          if (s.monthlyMode === "nthWeekday" && s.nthWeek != null && s.nthWeekday != null) {
-            // Find which occurrence of this weekday it is in the month
-            if (d.getDay() === s.nthWeekday) {
-              const occurrence = Math.floor((day - 1) / 7) + 1;
-              const isLast = day + 7 > lastDay;
-              if (s.nthWeek === occurrence || (s.nthWeek === 5 && isLast)) push(d);
-            }
-          }
-        }
+        if (rows.length < 500) break;
       }
-    }
+    }, { isolationLevel:"repeatable read", accessMode:"read only" });
+    res.json(GetScheduleCalendarResponse.parse(projection.result()));
+  } catch {
+    calendarLog.warn("Schedule projection unavailable");
+    res.status(503).json({error:"Could not load the complete calendar. Try again."});
   }
-
-  entries.sort((a, b) => a.datetime.localeCompare(b.datetime));
-  res.json(entries);
 });
 
 export default router;

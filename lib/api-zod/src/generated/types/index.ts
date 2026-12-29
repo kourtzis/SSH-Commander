@@ -229,6 +229,7 @@ export * from "./savedViewRequestViewState";
 export * from "./savedViewViewState";
 export * from "./saveRunbookInput";
 export * from "./schedule";
+export * from "./scheduleCalendar";
 export * from "./scheduleCalendarEntry";
 export * from "./scheduleType";
 export * from "./searchJobOutputsParams";

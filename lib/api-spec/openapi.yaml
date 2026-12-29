@@ -1398,25 +1398,31 @@ paths:
     get:
       operationId: getScheduleCalendar
       tags: [schedules]
-      summary: Get all scheduled runs in a given month
+      summary: Count upcoming schedule runs by local date and browse one day
+      description: Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run.
       parameters:
         - name: year
           in: query
           required: true
-          schema: { type: integer }
+          schema: { type: integer, minimum: 1900, maximum: 9999 }
         - name: month
           in: query
           required: true
           schema: { type: integer, minimum: 1, maximum: 12 }
+        - { name: zone, in: query, schema: { type: string, minLength: 1, maxLength: 100 } }
+        - { name: day, in: query, schema: { type: integer, minimum: 1, maximum: 31 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
       responses:
         "200":
-          description: List of upcoming runs
+          description: Authorized monthly totals and at most 30 runs for one date, ordered by instant then schedule ID
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ScheduleCalendarEntry"
+              schema: { $ref: "#/components/schemas/ScheduleCalendar" }
+        "400": { description: "Invalid year, month, display zone, day or page" }
+        "401": { description: Authentication required }
+        "403": { description: Permission denied }
+        "429": { description: Rate limit reached }
+        "503": { description: The projection could not be completed }
 
   /credentials:
     get:
@@ -3879,13 +3885,31 @@ components:
           items: { type: string }
       required: [routerId, routerName, routerIp, resolvedScript, missingTags]
 
+    ScheduleCalendar:
+      type: object
+      required: [year, month, zone, schedulerZone, counts, total, dayTotal, page, pages, pageSize, entries]
+      properties:
+        year: { type: integer }
+        month: { type: integer }
+        zone: { type: string }
+        schedulerZone: { type: string }
+        counts: { type: array, minItems: 28, maxItems: 31, items: { type: integer, minimum: 0 } }
+        total: { type: integer, minimum: 0 }
+        day: { type: integer }
+        dayTotal: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        pages: { type: integer, minimum: 1 }
+        pageSize: { type: integer }
+        entries: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/ScheduleCalendarEntry" } }
     ScheduleCalendarEntry:
       type: object
       properties:
         scheduleId: { type: integer }
         scheduleName: { type: string }
         jobName: { type: string }
-        datetime: { type: string, format: date-time }
+        datetime: { type: string, description: ISO 8601 instant in UTC }
+        window: { $ref: "#/components/schemas/MaintenanceWindow" }
+        windowOpen: { type: boolean }
       required: [scheduleId, scheduleName, jobName, datetime]
 
     # ─── Config Backups (2.0.0) ─────────────────────────────────────────

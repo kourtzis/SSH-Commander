@@ -5,10 +5,14 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+import type { MaintenanceWindow } from "./maintenanceWindow";
 
 export interface ScheduleCalendarEntry {
   scheduleId: number;
   scheduleName: string;
   jobName: string;
-  datetime: Date;
+  /** ISO 8601 instant in UTC */
+  datetime: string;
+  window?: MaintenanceWindow;
+  windowOpen?: boolean;
 }

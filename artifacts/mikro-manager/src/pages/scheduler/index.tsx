@@ -1,6 +1,6 @@
 import {windowLabel} from "../jobs/rollout-settings";
 import { useState, useMemo } from "react";
-import { useListSchedules, useListJobs } from "@workspace/api-client-react";
+import { useListSchedules, useListJobs, getListJobsQueryKey, getListSchedulesQueryKey } from "@workspace/api-client-react";
 import { useSchedulesMutations } from "@/hooks/use-mutations";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Link } from "wouter";
@@ -71,8 +71,13 @@ function typeIcon(type: string) {
 }
 
 export default function SchedulerList() {
-  const { data: schedules = [], isLoading } = useListSchedules();
-  const { data: jobs = [] } = useListJobs();
+  const [view, setView] = useState<SchedulerView>(readInitialView);
+  const { data: schedules = [], isLoading } = useListSchedules({
+    query: { queryKey: getListSchedulesQueryKey(), enabled: view === "list" },
+  });
+  const { data: jobs = [] } = useListJobs({
+    query: { queryKey: getListJobsQueryKey(), enabled: view === "list" },
+  });
   const { updateSchedule, deleteSchedule } = useSchedulesMutations();
   const { toast } = useToast();
   const confirmDialog = useConfirm();
@@ -81,7 +86,6 @@ export default function SchedulerList() {
   const [filterType, setFilterType] = useState("");
   const [filterEnabled, setFilterEnabled] = useState("");
   const [sort, setSort] = useState<ActiveSort>({ key: "name", dir: "asc" });
-  const [view, setView] = useState<SchedulerView>(readInitialView);
 
   const switchView = (next: SchedulerView) => {
     setView(next);
@@ -127,7 +131,7 @@ export default function SchedulerList() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Scheduler</h1>
           <p className="text-muted-foreground mt-1">
@@ -136,7 +140,7 @@ export default function SchedulerList() {
               : "Manage scheduled and recurring jobs."}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* List ↔ Calendar toggle. Single button that flips to the other
               view; the icon and label always describe the destination, not
               the current state, so the user can predict what clicking it

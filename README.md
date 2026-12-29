@@ -167,10 +167,19 @@ Automate recurring network tasks with flexible scheduling:
 - **Daily** — run at a specific time each day
 - **Weekly** — run on selected days of the week at a specific time
 - **Monthly** — run on a specific day of the month, or on the Nth weekday (e.g., 2nd Tuesday) at a specific time
-- **Calendar view** — toggle the Scheduler page between a list and a month-grid calendar that expands every recurrence (one-time / interval / daily / weekly / monthly) into individual run cells. Click any date to see every run that day with its job and schedule name. The selected view is remembered between sessions.
+- **Calendar view** — see [upcoming runs](#browse-upcoming-scheduled-jobs) by local date, including frequent intervals through the final day of the month. The Scheduler remembers your List or Calendar choice.
 - The scheduler engine checks for due jobs every 30 seconds
 - One-time schedules execute the template job directly; recurring schedules clone it as new batch jobs
 - Enable/disable schedules on the fly, track run counts, and view last/next execution times
+
+#### Browse upcoming scheduled jobs
+
+Open **Scheduler → Calendar**. Use the month arrows or **Today**, then select a date to browse the planned times, schedule names and jobs. Use the arrow keys to move between dates, Home or End to reach the first or last day, and Enter or Space to select. The first, previous, next and last page controls show up to 30 starts at a time. Large counts are abbreviated on the grid; select the day for the exact total. **List** takes you back to managing schedules.
+
+- The calendar counts **upcoming** starts, not run history. It refreshes every minute, so counts and pages can change while you browse. A five-minute interval covering a full 31-day month without a clock change has 8,928 starts. Paused schedules and schedules with no next run are excluded. Owners see their own schedules and jobs; administrators can see all.
+- Dates and times use your browser’s time zone. Daily, weekly and monthly rules use the scheduler’s clock, shown separately when different. Intervals follow the saved next run. UTC offsets distinguish repeated hours. Month-end dates clamp to the last day of a shorter month; a missing fifth weekday does not run.
+- **Inside window** and **Outside window** use each maintenance window’s own time zone. Both count as planned starts. Dispatch still checks access, windows and other conditions. This is separate from the [runbook change calendar](docs/runbooks.md#find-a-planned-start).
+- If the full projection fails, the calendar reports that counts are unavailable. Choose **Retry** rather than assuming the month is empty.
 
 ### Per-Job Timeout & Automatic Retry
 Make long-running batch jobs reliable on flaky links:
@@ -754,7 +763,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.3.0:** Use the source checkout’s `Preflight` command before `Update`, and `Check` afterward. Keep all Windows helper scripts together when updating. Update any device deletion clients to use the [required impact preview](#review-device-deletion).
+**3.3.0:** Use the source checkout’s `Preflight` command before `Update`, and `Check` afterward. Keep all Windows helper scripts together when updating. Update any device deletion clients to use the [required impact preview](#review-device-deletion). Update the API and web app together, then refresh open tabs. Scheduler calendar clients now receive a summary object instead of a flat array; no schedule migration is needed.
 
 **3.2.1:** Update the Windows helper and its startup script together. Confirm the local Docker Desktop context before running `Update`. No schema or data migration is required for this fix.
 
@@ -917,7 +926,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `POST` | `/api/jobs/:id/respond` | Send input to waiting devices |
 | `GET` | `/api/jobs/:id/export?format=csv\|txt\|zip` | Export job results |
 | `GET/POST` | `/api/schedules` | Job schedule management |
-| `GET` | `/api/schedules/calendar?year=&month=` | Expanded run cells for calendar view |
+| `GET` | `/api/schedules/calendar?year=2030&month=3&zone=Europe%2FAthens&day=31&page=1` | `counts` starts at day 1; `total` covers the month. Omit `day` and `page` for counts only. Supply `day` for `dayTotal`, `page`, `pages`, `pageSize` and up to 30 `entries` ordered by UTC instant and schedule ID. Page numbers start at 1 and clamp to the last page. The IANA display `zone` defaults to the scheduler zone. |
 | `GET/POST/PUT/DELETE` | `/api/saved-views` | Saved filter / sort / view state per user |
 
 ---

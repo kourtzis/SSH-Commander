@@ -136,6 +136,7 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 ## Versioning
 
 - Current version: `3.3.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.3.0: Recurring Scheduler projections use authorized schedules and template jobs, not the runbook change calendar. Count upcoming starts in the viewer’s zone, keep recurrence on the scheduler clock and evaluate windows in their own zones. Only use `CALENDAR_TEST_DB` with a disposable socket-only `calendar_test` database.
 - v3.3.0: Single and bulk device removal require an administrator's matching preview. Keep the confirmation atomic with audit and synchronized with device reservations. Only existing FK cascades remove related rows. Use `REMOVAL_TEST_DB` only for an isolated socket-only `removal_test` database.
 - v3.3.0: Windows Preflight is a read-only snapshot, not authorization to update. Missing evidence must never yield READY. Keep exact version verification in Check and all maintenance safeguards in Update.
 - v3.2.1: Verify the local Docker target before any engine calls or changes. Never switch contexts automatically, assume a familiar context name is local or reveal private target metadata.

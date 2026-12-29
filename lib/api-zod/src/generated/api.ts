@@ -3509,24 +3509,115 @@ export const DeleteScheduleResponse = zod.object({
 });
 
 /**
- * @summary Get all scheduled runs in a given month
+ * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run.
+ * @summary Count upcoming schedule runs by local date and browse one day
  */
+export const getScheduleCalendarQueryYearMin = 1900;
+export const getScheduleCalendarQueryYearMax = 9999;
+
 export const getScheduleCalendarQueryMonthMax = 12;
 
+export const getScheduleCalendarQueryZoneMax = 100;
+
+export const getScheduleCalendarQueryDayMax = 31;
+
+export const getScheduleCalendarQueryPageMax = 2147483647;
+
 export const GetScheduleCalendarQueryParams = zod.object({
-  year: zod.coerce.number(),
+  year: zod.coerce
+    .number()
+    .min(getScheduleCalendarQueryYearMin)
+    .max(getScheduleCalendarQueryYearMax),
   month: zod.coerce.number().min(1).max(getScheduleCalendarQueryMonthMax),
+  zone: zod.coerce
+    .string()
+    .min(1)
+    .max(getScheduleCalendarQueryZoneMax)
+    .optional(),
+  day: zod.coerce
+    .number()
+    .min(1)
+    .max(getScheduleCalendarQueryDayMax)
+    .optional(),
+  page: zod.coerce
+    .number()
+    .min(1)
+    .max(getScheduleCalendarQueryPageMax)
+    .optional(),
 });
 
-export const GetScheduleCalendarResponseItem = zod.object({
-  scheduleId: zod.number(),
-  scheduleName: zod.string(),
-  jobName: zod.string(),
-  datetime: zod.date(),
-});
-export const GetScheduleCalendarResponse = zod.array(
-  GetScheduleCalendarResponseItem,
+export const getScheduleCalendarResponseCountsItemMin = 0;
+
+export const getScheduleCalendarResponseCountsMin = 28;
+export const getScheduleCalendarResponseCountsMax = 31;
+
+export const getScheduleCalendarResponseTotalMin = 0;
+
+export const getScheduleCalendarResponseDayTotalMin = 0;
+
+export const getScheduleCalendarResponseEntriesItemWindowZoneMax = 80;
+
+export const getScheduleCalendarResponseEntriesItemWindowDaysItemMin = 0;
+export const getScheduleCalendarResponseEntriesItemWindowDaysItemMax = 6;
+
+export const getScheduleCalendarResponseEntriesItemWindowDaysMax = 7;
+
+export const getScheduleCalendarResponseEntriesItemWindowStartRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+export const getScheduleCalendarResponseEntriesItemWindowEndRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
 );
+export const getScheduleCalendarResponseEntriesMax = 30;
+
+export const GetScheduleCalendarResponse = zod.object({
+  year: zod.number(),
+  month: zod.number(),
+  zone: zod.string(),
+  schedulerZone: zod.string(),
+  counts: zod
+    .array(zod.number().min(getScheduleCalendarResponseCountsItemMin))
+    .min(getScheduleCalendarResponseCountsMin)
+    .max(getScheduleCalendarResponseCountsMax),
+  total: zod.number().min(getScheduleCalendarResponseTotalMin),
+  day: zod.number().optional(),
+  dayTotal: zod.number().min(getScheduleCalendarResponseDayTotalMin),
+  page: zod.number().min(1),
+  pages: zod.number().min(1),
+  pageSize: zod.number(),
+  entries: zod
+    .array(
+      zod.object({
+        scheduleId: zod.number(),
+        scheduleName: zod.string(),
+        jobName: zod.string(),
+        datetime: zod.string().describe("ISO 8601 instant in UTC"),
+        window: zod
+          .object({
+            zone: zod
+              .string()
+              .max(getScheduleCalendarResponseEntriesItemWindowZoneMax),
+            days: zod
+              .array(
+                zod
+                  .number()
+                  .min(getScheduleCalendarResponseEntriesItemWindowDaysItemMin)
+                  .max(getScheduleCalendarResponseEntriesItemWindowDaysItemMax),
+              )
+              .min(1)
+              .max(getScheduleCalendarResponseEntriesItemWindowDaysMax),
+            start: zod
+              .string()
+              .regex(getScheduleCalendarResponseEntriesItemWindowStartRegExp),
+            end: zod
+              .string()
+              .regex(getScheduleCalendarResponseEntriesItemWindowEndRegExp),
+          })
+          .optional(),
+        windowOpen: zod.boolean().optional(),
+      }),
+    )
+    .max(getScheduleCalendarResponseEntriesMax),
+});
 
 /**
  * @summary List all credential profiles

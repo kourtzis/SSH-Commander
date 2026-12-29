@@ -134,7 +134,7 @@ import type {
   SavedView,
   SavedViewRequest,
   Schedule,
-  ScheduleCalendarEntry,
+  ScheduleCalendar,
   SearchJobOutputsParams,
   SmartFilter,
   SmartGroupDraft,
@@ -6847,7 +6847,8 @@ export const useDeleteSchedule = <
 };
 
 /**
- * @summary Get all scheduled runs in a given month
+ * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run.
+ * @summary Count upcoming schedule runs by local date and browse one day
  */
 export const getGetScheduleCalendarUrl = (
   params: GetScheduleCalendarParams,
@@ -6870,14 +6871,11 @@ export const getGetScheduleCalendarUrl = (
 export const getScheduleCalendar = async (
   params: GetScheduleCalendarParams,
   options?: RequestInit,
-): Promise<ScheduleCalendarEntry[]> => {
-  return customFetch<ScheduleCalendarEntry[]>(
-    getGetScheduleCalendarUrl(params),
-    {
-      ...options,
-      method: "GET",
-    },
-  );
+): Promise<ScheduleCalendar> => {
+  return customFetch<ScheduleCalendar>(getGetScheduleCalendarUrl(params), {
+    ...options,
+    method: "GET",
+  });
 };
 
 export const getGetScheduleCalendarQueryKey = (
@@ -6888,7 +6886,7 @@ export const getGetScheduleCalendarQueryKey = (
 
 export const getGetScheduleCalendarQueryOptions = <
   TData = Awaited<ReturnType<typeof getScheduleCalendar>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params: GetScheduleCalendarParams,
   options?: {
@@ -6920,15 +6918,15 @@ export const getGetScheduleCalendarQueryOptions = <
 export type GetScheduleCalendarQueryResult = NonNullable<
   Awaited<ReturnType<typeof getScheduleCalendar>>
 >;
-export type GetScheduleCalendarQueryError = ErrorType<unknown>;
+export type GetScheduleCalendarQueryError = ErrorType<void>;
 
 /**
- * @summary Get all scheduled runs in a given month
+ * @summary Count upcoming schedule runs by local date and browse one day
  */
 
 export function useGetScheduleCalendar<
   TData = Awaited<ReturnType<typeof getScheduleCalendar>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params: GetScheduleCalendarParams,
   options?: {

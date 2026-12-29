@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Recurring Scheduler calendar",
+        items: [
+          "See all upcoming runs through the end of the month, even for five-minute schedules. Select a date to browse 30 starts at a time.",
+          "Dates follow your local time zone. Check the time offset and each maintenance window before planning work. An unavailable calendar now offers Retry.",
+          "Calendar API clients now receive monthly counts and an optional page of starts instead of a single array.",
+        ],
+      },
+      {
         title: "Review device deletion",
         items: [
           "Administrators can preview up to 50 devices before deleting. See what will be removed, what stays in history and which saved job or schedule targets need attention.",

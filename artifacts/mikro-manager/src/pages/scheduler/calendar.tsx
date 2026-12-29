@@ -1,154 +1,341 @@
-// ─── Schedule Calendar View ─────────────────────────────────────────
-// Month-grid view of all enabled schedules. Each cell shows an indicator
-// for the runs falling on that day; clicking a day reveals the full list
-// of runs (schedule name → job name + time).
-//
-// This file used to be a stand-alone page mounted at /scheduler/calendar
-// with its own sidebar entry. It has been refactored into an embedded
-// view rendered inside the Scheduler page (toggled via a List/Calendar
-// button) so the scheduler module presents a single navigation item
-// rather than two near-duplicate ones.
-
-import { useMemo, useState } from "react";
-import { useGetScheduleCalendar } from "@workspace/api-client-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { useRef, useState, type KeyboardEvent } from "react";
+import {
+  getGetScheduleCalendarQueryKey,
+  useGetScheduleCalendar,
+  type ScheduleCalendar,
+} from "@workspace/api-client-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  RefreshCw,
+} from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { useAuth } from "@/contexts/auth-context";
+import { windowLabel } from "../jobs/rollout-settings";
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const monthName = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 0 });
+const runs = (n: number) => `${n.toLocaleString()} ${n === 1 ? "run" : "runs"}`;
+function today() {
+  const d = new Date();
+  return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), page: 1 };
+}
 
 export default function ScheduleCalendarView() {
-  const today = new Date();
-  const [year, setYear] = useState(today.getFullYear());
-  const [month, setMonth] = useState(today.getMonth() + 1); // 1-12
-  const [selectedDay, setSelectedDay] = useState<number | null>(null);
-
-  const { data: entries = [], isLoading } = useGetScheduleCalendar({ year, month });
-
-  // Group entries by day-of-month for fast lookup in the grid.
-  const byDay = useMemo(() => {
-    const m = new Map<number, typeof entries>();
-    for (const e of entries) {
-      const d = new Date(e.datetime);
-      // Use local timezone day so the grid matches the user's clock
-      if (d.getFullYear() === year && d.getMonth() === month - 1) {
-        const day = d.getDate();
-        const arr = m.get(day) ?? [];
-        arr.push(e);
-        m.set(day, arr);
-      }
-    }
-    return m;
-  }, [entries, year, month]);
-
-  const monthStart = new Date(year, month - 1, 1);
-  const startOffset = monthStart.getDay(); // 0=Sun
-  const daysInMonth = new Date(year, month, 0).getDate();
-
-  const cells: Array<{ day: number | null }> = [];
-  for (let i = 0; i < startOffset; i++) cells.push({ day: null });
-  for (let d = 1; d <= daysInMonth; d++) cells.push({ day: d });
-  while (cells.length % 7 !== 0) cells.push({ day: null });
-
-  const prevMonth = () => {
-    setSelectedDay(null);
-    if (month === 1) { setYear(year - 1); setMonth(12); } else setMonth(month - 1);
-  };
-  const nextMonth = () => {
-    setSelectedDay(null);
-    if (month === 12) { setYear(year + 1); setMonth(1); } else setMonth(month + 1);
-  };
-
-  const selectedEntries = selectedDay != null ? (byDay.get(selectedDay) ?? []) : [];
-  const isToday = (d: number) =>
-    today.getFullYear() === year && today.getMonth() === month - 1 && today.getDate() === d;
-
+  const { user } = useAuth();
+  const [selection, select] = useState(today);
+  const { year, month, day, page } = selection;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const params = { year, month, zone, day, page };
+  const scope = `${user?.id}:${user?.role}:${user?.accessRevision}`;
+  const query = useGetScheduleCalendar(params, {
+    query: {
+      queryKey: [...getGetScheduleCalendarQueryKey(params), scope],
+      // Preserve focus on the pager, but never carry results between dates or accounts.
+      placeholderData: (previous, prior) =>
+        previous &&
+        prior?.queryKey.at(-1) === scope &&
+        previous.year === year &&
+        previous.month === month &&
+        previous.zone === zone &&
+        previous.day === day
+          ? previous
+          : undefined,
+      retry: false,
+      staleTime: 0,
+      gcTime: 0,
+      refetchOnMount: "always",
+      refetchInterval: 60_000,
+    },
+  });
+  const data = query.isError ? undefined : query.data;
+  const now = today();
+  // Use UTC only to lay out the Gregorian grid. The API owns the actual
+  // time-zone boundaries, per-day totals and chronological page.
+  const first = new Date(Date.UTC(year, month - 1, 1));
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const name = monthName.format(first);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  function shiftMonth(delta: number) {
+    const d = new Date(Date.UTC(year, month - 1 + delta, 1));
+    select({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: 1, page: 1 });
+  }
+  function onKey(event: KeyboardEvent, date: number) {
+    const target: Record<string, number> = {
+      ArrowLeft: date - 1,
+      ArrowRight: date + 1,
+      ArrowUp: date - 7,
+      ArrowDown: date + 7,
+      Home: 1,
+      End: days,
+    };
+    if (event.altKey || event.metaKey || event.ctrlKey || !Object.hasOwn(target, event.key)) return;
+    event.preventDefault();
+    buttons.current[Math.min(days, Math.max(1, target[event.key]))]?.focus();
+  }
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex items-center justify-between mb-4">
-            <Button variant="ghost" size="icon" onClick={prevMonth} aria-label="Previous month">
-              <ChevronLeft className="w-4 h-4" />
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <Card className="min-w-0 p-3 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold sm:text-xl" data-testid="calendar-month-title">
+            {name} {year}
+          </h2>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" onClick={() => select(today())}>
+              Today
             </Button>
-            <h2 className="text-xl font-semibold" data-testid="calendar-month-title">
-              {MONTH_NAMES[month - 1]} {year}
-            </h2>
-            <Button variant="ghost" size="icon" onClick={nextMonth} aria-label="Next month">
-              <ChevronRight className="w-4 h-4" />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Previous month"
+              onClick={() => shiftMonth(-1)}
+              disabled={year === 1900 && month === 1}
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Next month"
+              onClick={() => shiftMonth(1)}
+              disabled={year === 9999 && month === 12}
+            >
+              <ChevronRight className="size-4" />
             </Button>
           </div>
-
-          <div className="grid grid-cols-7 text-xs uppercase text-muted-foreground border-b border-white/5 pb-2 mb-2">
-            {WEEKDAYS.map((d) => <div key={d} className="text-center">{d}</div>)}
-          </div>
-
-          <div className="grid grid-cols-7 gap-1">
-            {cells.map((c, i) => {
-              if (c.day == null) return <div key={i} className="aspect-square" />;
-              const runs = byDay.get(c.day) ?? [];
-              const isSelected = selectedDay === c.day;
-              return (
-                <button
-                  key={i}
-                  onClick={() => setSelectedDay(c.day)}
-                  className={`aspect-square rounded-lg border text-sm flex flex-col items-center justify-start p-1 transition-colors ${
-                    isSelected
-                      ? "border-primary bg-primary/10"
-                      : isToday(c.day)
-                      ? "border-primary/50"
-                      : "border-white/5 hover:border-white/20"
-                  }`}
-                  data-testid={`calendar-day-${c.day}`}
-                >
-                  <span className={`text-xs ${isToday(c.day) ? "font-bold text-primary" : ""}`}>{c.day}</span>
-                  {runs.length > 0 && (
-                    <span className="mt-1 text-[10px] px-1.5 rounded-full bg-primary/20 text-primary">
-                      {runs.length}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {selectedDay != null && (
-        <Card>
-          <CardContent className="p-6">
-            <h3 className="font-semibold mb-3">
-              Runs on {MONTH_NAMES[month - 1]} {selectedDay}, {year}
-            </h3>
-            {selectedEntries.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No scheduled runs on this day.</p>
+        </div>
+        <div className="mt-1 mb-4 flex items-center justify-between gap-2 text-sm">
+          <div role="status" className="text-muted-foreground">
+            {data ? (
+              data.total ? (
+                <>
+                  <strong className="font-semibold text-foreground">{runs(data.total)}</strong> upcoming in{" "}
+                  {name}
+                </>
+              ) : (
+                `No upcoming runs in ${name}.`
+              )
+            ) : query.isError ? (
+              "Counts unavailable"
             ) : (
-              <div className="space-y-2">
-                {selectedEntries.map((e, i) => (
-                  <div key={i} className="flex items-center justify-between bg-white/[0.02] border border-white/5 rounded-lg p-3">
-                    <div className="min-w-0">
-                      <p className="font-medium truncate">{e.scheduleName}</p>
-                      <p className="text-xs text-muted-foreground break-words">→ {e.jobName}</p>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground shrink-0 ml-3">
-                      <Clock className="w-3 h-3" />
-                      <span className="font-mono">
-                        {new Date(e.datetime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              "Loading upcoming runs…"
             )}
-          </CardContent>
-        </Card>
-      )}
-
-      {isLoading && <p className="text-xs text-muted-foreground">Loading schedule data…</p>}
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Refresh calendar"
+            onClick={() => query.refetch()}
+            disabled={query.isFetching}
+          >
+            <RefreshCw className={`size-4 ${query.isFetching ? "motion-safe:animate-spin" : ""}`} />
+          </Button>
+        </div>
+        <div className="mb-2 grid grid-cols-7 text-center text-xs font-medium text-muted-foreground">
+          {weekdays.map((w) => (
+            <span key={w}>{w}</span>
+          ))}
+        </div>
+        <div
+          role="group"
+          aria-label={`Choose a date in ${name} ${year}`}
+          className="grid grid-cols-7 gap-0.5 sm:gap-1.5"
+        >
+          {Array.from({ length: days }, (_, i) => {
+            const date = i + 1;
+            const current = year === now.year && month === now.month && date === now.day;
+            const active = day === date;
+            const count = data?.counts[i];
+            const label = `${name} ${date}, ${year}${count === undefined ? "" : `, ${runs(count)}`}`;
+            return (
+              <button
+                type="button"
+                key={date}
+                data-testid={`calendar-day-${date}`}
+                ref={(node) => {
+                  buttons.current[date] = node;
+                }}
+                style={i === 0 ? { gridColumnStart: first.getUTCDay() + 1 } : undefined}
+                title={label}
+                aria-label={label}
+                aria-pressed={active}
+                aria-current={current ? "date" : undefined}
+                aria-controls="scheduled-day"
+                onKeyDown={(e) => onKey(e, date)}
+                onClick={() => select({ ...selection, day: date, page: 1 })}
+                className={`flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-md border tabular-nums focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-16 ${
+                  active
+                    ? "border-primary bg-primary/15"
+                    : `hover:bg-accent ${current ? "border-primary" : "border-border"}`
+                }`}
+              >
+                <span className={`text-sm ${active || current ? "font-bold" : ""}`}>{date}</span>
+                <span
+                  aria-hidden
+                  className={`min-h-4 rounded px-0.5 text-[10px] font-semibold leading-4 sm:px-1.5 sm:text-xs ${count ? "bg-primary/15 text-foreground" : ""}`}
+                >
+                  {count === undefined ? "–" : count ? (count >= 1000 ? compact.format(count) : count) : ""}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-4 space-y-1 border-t pt-3 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+          <p>
+            Dates and times: <strong className="font-medium text-foreground">{zone}</strong>
+            {data && data.schedulerZone !== zone && <> · Scheduler clock: {data.schedulerZone}</>}
+          </p>
+          <p>
+            Counts include planned starts outside maintenance windows. Actual runs depend on checks at
+            dispatch.
+          </p>
+        </div>
+      </Card>
+      <Card id="scheduled-day" className="min-w-0 p-4 sm:p-5">
+        <div className="flex items-center gap-2">
+          <CalendarDays aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <h3 className="text-lg font-semibold">
+            {name} {day}, {year}
+          </h3>
+        </div>
+        {query.isError ? (
+          <div className="mt-4 space-y-3" role="alert">
+            <p className="text-sm">Could not load the complete calendar. Try again.</p>
+            <Button variant="outline" onClick={() => query.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : data ? (
+          <DayRuns
+            data={data}
+            loading={query.isPlaceholderData}
+            go={(page) => select({ ...selection, page })}
+          />
+        ) : (
+          <p className="py-4 text-sm text-muted-foreground" role="status">
+            Loading day…
+          </p>
+        )}
+      </Card>
     </div>
+  );
+}
+
+function DayRuns({
+  data,
+  loading,
+  go,
+}: {
+  data: ScheduleCalendar;
+  loading: boolean;
+  go: (n: number) => void;
+}) {
+  const { entries, page, pages, pageSize, dayTotal, zone } = data;
+  const clock = new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "shortOffset",
+  });
+  if (!dayTotal)
+    return (
+      <p className="mt-4 text-sm text-muted-foreground" role="status">
+        No upcoming runs on this day.
+      </p>
+    );
+  const offset = (page - 1) * pageSize;
+  return (
+    <>
+      <p role="status" className="mt-1 text-sm tabular-nums text-muted-foreground">
+        {loading
+          ? "Loading page…"
+          : `${(offset + 1).toLocaleString()}–${(offset + entries.length).toLocaleString()} of ${runs(dayTotal)}`}
+      </p>
+      {pages > 1 && (
+        <nav aria-label="Scheduled runs" className="mt-3 flex flex-wrap items-center justify-between gap-1">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="First page"
+            disabled={page <= 1}
+            onClick={() => go(1)}
+          >
+            <ChevronsLeft className="size-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Previous page"
+            disabled={page <= 1}
+            onClick={() => go(page - 1)}
+          >
+            <ChevronLeft className="size-4" />
+          </Button>
+          <span className="mx-auto text-sm tabular-nums">
+            {page.toLocaleString()} / {pages.toLocaleString()}
+          </span>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Next page"
+            disabled={page >= pages}
+            onClick={() => go(page + 1)}
+          >
+            <ChevronRight className="size-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Last page"
+            disabled={page >= pages}
+            onClick={() => go(pages)}
+          >
+            <ChevronsRight className="size-4" />
+          </Button>
+        </nav>
+      )}
+      {!loading && (
+        <ol
+          key={page}
+          aria-label="Projected runs"
+          tabIndex={0}
+          className="mt-4 max-h-[28rem] divide-y overflow-y-auto border-t focus-visible:outline-ring"
+        >
+          {entries.map((entry) => {
+            const [time, offset] = clock.format(new Date(entry.datetime)).split(" ");
+            return (
+              <li key={`${entry.scheduleId}:${entry.datetime}`} className="flex gap-3 py-3 pr-1 sm:gap-5">
+                <time dateTime={entry.datetime} className="shrink-0 text-sm font-medium tabular-nums">
+                  {time}
+                  <span className="block text-xs font-normal text-muted-foreground">{offset}</span>
+                </time>
+                <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                  <p className="text-sm font-medium">{entry.scheduleName}</p>
+                  <p className="text-xs text-muted-foreground">{entry.jobName}</p>
+                  {entry.window && (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      <strong
+                        className={
+                          entry.windowOpen ? "text-foreground" : "text-amber-400 [.light_&]:text-amber-800"
+                        }
+                      >
+                        {entry.windowOpen ? "Inside window" : "Outside window"}
+                      </strong>{" "}
+                      · {windowLabel(entry.window)}
+                    </p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </>
   );
 }

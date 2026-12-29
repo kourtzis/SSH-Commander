@@ -14,6 +14,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.3.0] - 2026-12-29
 
+### Recurring Scheduler calendar
+
+- [Scheduler → Calendar](README.md#browse-upcoming-scheduled-jobs) now counts all upcoming runs, including starts beyond the old 1,024-run interval limit. Select a local date to browse chronological pages of 30. Failed reads offer Retry instead of showing an empty calendar.
+- Month boundaries follow the viewer’s time zone. Wall-clock schedules follow dispatch rules, including months without a fifth weekday. Time offsets and maintenance-window status are visible without changing dispatch.
+- `GET /api/schedules/calendar` now returns authorized monthly counts and optional day details, not an array of every start. Update clients together. Administrators see all schedules; operators see only schedules and jobs they own.
+
 ### Device deletion impact
 
 - Administrators can [review device deletion](README.md#review-device-deletion) for up to 50 devices. The preview distinguishes removed monitoring, group and topology data from retained history and saved targets that may stop resolving.

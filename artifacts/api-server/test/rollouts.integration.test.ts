@@ -160,12 +160,12 @@ it.skipIf(!process.env.ROLLOUT_TEST_DB)(
         scheduledAt: scheduledAt.toISOString(),
         intervalMinutes: 30,
       });
-      const calendar = `/schedules/calendar?year=${scheduledAt.getFullYear()}&month=${scheduledAt.getMonth() + 1}`;
+      const calendar = `/schedules/calendar?year=${scheduledAt.getFullYear()}&month=${scheduledAt.getMonth() + 1}&day=${scheduledAt.getDate()}`;
       expect(
-        (await api(calendar)).some((s: { scheduleId: number }) => s.scheduleId === schedule.scheduleId),
+        (await api(calendar)).entries.some((s: { scheduleId: number }) => s.scheduleId === schedule.scheduleId),
       ).toBe(true);
       actor = other.id;
-      expect(await api(calendar)).toEqual([]);
+      expect(await api(calendar)).toMatchObject({ entries: [], total: 0, dayTotal: 0 });
       actor = owner.id;
       const getSchedule = async () =>
         (await db.select().from(schedules).where(eq(schedules.id, schedule.scheduleId)))[0];

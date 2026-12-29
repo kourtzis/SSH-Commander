@@ -1585,7 +1585,34 @@ export interface ScheduleCalendarEntry {
   scheduleId: number;
   scheduleName: string;
   jobName: string;
+  /** ISO 8601 instant in UTC */
   datetime: string;
+  window?: MaintenanceWindow;
+  windowOpen?: boolean;
+}
+
+export interface ScheduleCalendar {
+  year: number;
+  month: number;
+  zone: string;
+  schedulerZone: string;
+  /**
+   * @minItems 28
+   * @maxItems 31
+   */
+  counts: number[];
+  /** @minimum 0 */
+  total: number;
+  day?: number;
+  /** @minimum 0 */
+  dayTotal: number;
+  /** @minimum 1 */
+  page: number;
+  /** @minimum 1 */
+  pages: number;
+  pageSize: number;
+  /** @maxItems 30 */
+  entries: ScheduleCalendarEntry[];
 }
 
 export type ConfigBackupMetaKind =
@@ -2313,12 +2340,31 @@ export type ListSnippetsParams = {
 };
 
 export type GetScheduleCalendarParams = {
+  /**
+   * @minimum 1900
+   * @maximum 9999
+   */
   year: number;
   /**
    * @minimum 1
    * @maximum 12
    */
   month: number;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  zone?: string;
+  /**
+   * @minimum 1
+   * @maximum 31
+   */
+  day?: number;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  page?: number;
 };
 
 export type ListSavedViewsParams = {

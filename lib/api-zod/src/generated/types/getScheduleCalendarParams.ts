@@ -7,10 +7,29 @@
  */
 
 export type GetScheduleCalendarParams = {
+  /**
+   * @minimum 1900
+   * @maximum 9999
+   */
   year: number;
   /**
    * @minimum 1
    * @maximum 12
    */
   month: number;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  zone?: string;
+  /**
+   * @minimum 1
+   * @maximum 31
+   */
+  day?: number;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  page?: number;
 };
