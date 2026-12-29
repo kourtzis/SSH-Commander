@@ -1,5 +1,5 @@
 #requires -Version 5.1
-# Shared by Install, Update and the read-only Check. Only fixed messages and
+# Shared by Install, Update and the read-only checks. Only fixed messages and
 # validated public metadata go to the console, never Docker/HTTP output.
 $stage = $null
 $verifiedHost = $null
@@ -97,7 +97,7 @@ function Invoke-DockerProcess([string[]]$Arguments) {
  $contextRead = $Arguments[0] -eq 'context'
  $capture = $Arguments[0] -in @('context','info','inspect','volume') -or
   ($Arguments[0] -eq 'compose' -and ($Arguments[1] -eq 'version' -or
-   $Arguments[3] -in @('ps','port') -or $Arguments -contains '-Atc'))
+   $Arguments[3] -in @('ps','port') -or $Arguments -contains '-Atc' -or $Arguments -contains 'df'))
  $launch = $Arguments -contains 'up' -and $Arguments[-1] -eq 'app'
  try {
   [void]$p.Start()
@@ -162,7 +162,7 @@ function Confirm-LocalTarget {
  if ($env:DOCKER_TLS_VERIFY -or $env:DOCKER_TLS -or $env:DOCKER_CERT_PATH -or $env:COMPOSE_ENV_FILES) {
   Stop-Stage $stage.Advice
  }
- if ($Action -in @('Install','Update') -and ($env:BUILDKIT_HOST -or $env:BUILDX_BUILDER)) {
+ if ($Action -in @('Install','Update','Preflight') -and ($env:BUILDKIT_HOST -or $env:BUILDX_BUILDER)) {
   Stop-Stage 'Builder override detected. Use the local Docker Desktop builder without shell overrides before retrying.'
  }
  # Compose can load its own overrides after the Docker CLI resolves its context.
@@ -205,7 +205,7 @@ function Wait-Engine {
 
 function Wait-Database {
  Start-Stage 'Database health' 90 'PostgreSQL is not ready. Check the db container status in Docker Desktop, then run Check again.'
- $dbId = if ($Action -eq 'Check') { $existing } else { Compose ps -a -q db }
+ $dbId = if ($Action -in @('Check','Preflight')) { $existing } else { Compose ps -a -q db }
  if (!$dbId) { Stop-Stage 'No database container. Check the original checkout and Compose project name.' }
  do {
   $state = DockerRun inspect --type container --format '{{.State.Status}}:{{if .State.Health}}{{.State.Health.Status}}{{end}}' $dbId
@@ -261,6 +261,9 @@ function WaitHealthy {
  Start-Stage 'Image version' 15 'Could not verify the running image. Check the app container, then retry Check.'
  if ((Compose ps -q app) -ne $running) { Stop-Stage 'App changed during the health check. Run Check again.' }
  $label = DockerRun inspect --type container --format '{{.Config.Labels.version}}' $running
+ # Preflight runs after a source pull, before replacement. Never relax the
+ # equality check for Check, Update, Install or an activated Restore.
+ if ($Action -eq 'Preflight') { return @{Id=$running; Label=$label} }
  if ($label -cne $version) {
   Stop-Stage "Version mismatch. Expected $version. Confirm the checkout, then run Update during maintenance."
  }

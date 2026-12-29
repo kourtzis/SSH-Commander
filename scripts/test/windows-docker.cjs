@@ -128,12 +128,25 @@ function respond() {
   }
   if (cmd === "volume") return scenario === "old-volume" ? "private-do-not-emit" : "";
   if (cmd === "inspect") {
+    if (scenario.startsWith("pre-")) {
+      const format = argv.at(-2);
+      if (format.includes("project.working_dir")) {
+        if (scenario === "pre-wrong-project" && argv.at(-1) === "db-id") return "do-not-emit";
+        return process.cwd();
+      }
+      if (format.includes("project.config_files")) return require("node:path").join(process.cwd(), "docker-compose.yml");
+      if (format.includes(".Mounts")) return scenario === "pre-wrong-volume" ? "bind" : "volume";
+      if (format.includes(".Config.Labels.version")) {
+        if (scenario === "pre-next") return "2.0.0";
+        if (scenario === "pre-unlabeled") return "do-not-emit";
+      }
+    }
     if (argv.at(-1) === "db-id") {
       const n = calls.filter(a => a[0] === "inspect" && a.at(-1) === "db-id").length;
       if (scenario === "delayed" && n < 2) return n ? "running:unhealthy" : "running:starting";
       if (scenario === "db-unhealthy") return "running:unhealthy";
       if (scenario === "db-slow") return "running:starting";
-      if (scenario === "db-stopped") return "exited:unhealthy";
+      if (scenario === "db-stopped" || scenario === "pre-db-stopped") return "exited:unhealthy";
       return "running:healthy";
     }
     if (argv.at(-1) !== "app-id" || !argv.includes("{{.Config.Labels.version}}")) fail();
@@ -161,7 +174,7 @@ function respond() {
         if (!calls.some(a => a[3] === "up" && a.at(-1) === argv.at(-1))) return "";
       }
       if (argv.at(-1) === "db") return "db-id";
-      return scenario === "no-app" || scenario === "port-race" ? "" : "app-id";
+      return ["no-app", "port-race", "pre-app-stopped"].includes(scenario) ? "" : "app-id";
     case "port":
       return "127.0.0.1:" + (scenario === "port-changed" ? "1" : fs.readFileSync("port", "utf8"));
     case "build":
@@ -174,6 +187,24 @@ function respond() {
       }
       return "";
     case "exec":
+      if (scenario.startsWith("pre-")) {
+        if (argv.includes("df")) {
+          if (scenario === "pre-unknown-space") return canary;
+          const free = scenario === "pre-low-docker" ? 128 : 1048576;
+          return `Filesystem 1024-blocks Used Available Capacity Mounted on\noverlay 2097152 1048576 ${free} 50% /`;
+        }
+        if (!argv.includes("psql")) fail();
+        if (argv.at(-1) === "select pg_database_size(current_database())") {
+          return scenario === "pre-unknown-size" ? canary : "67108864";
+        }
+        if (argv.at(-1).startsWith("select exists(")) {
+          if (scenario === "pre-timeout") return hang();
+          if (scenario === "pre-unknown-work") fail();
+          if (scenario === "pre-malformed-work") return "f|f|f";
+          return scenario === "pre-busy" ? "t|t|t|t" : "f|f|f|f";
+        }
+        fail();
+      }
       if (argv.includes("psql")) {
         const sql = argv.at(-1);
         if (sql === "select to_regclass('public.batch_jobs')") return "batch_jobs";

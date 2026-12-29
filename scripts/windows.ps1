@@ -2,7 +2,7 @@
 # Run from the original checkout. Never change the Compose project name on update.
 [CmdletBinding()]
 param(
- [Parameter(Mandatory,Position=0)][ValidateSet('Install','Update','Backup','Restore','Check')][string]$Action,
+ [Parameter(Mandatory,Position=0)][ValidateSet('Install','Update','Backup','Restore','Check','Preflight')][string]$Action,
  [string]$File, [switch]$Activate, [string]$ConfirmRestore,
  [ValidateRange(1024,65535)][int]$Port = 3000
 )
@@ -85,6 +85,11 @@ if($env:APP_PORT){$portNumber=Get-AppPort $env:APP_PORT}
 Compose config -q
 $existing=Compose ps -a -q db
 if(!$existing -and $Action -ne 'Install'){Stop-Stage 'No existing database container in this Compose project. Check the original checkout and project name.'}
+if($Action -eq 'Preflight'){
+ . (Join-Path $PSScriptRoot 'windows-preflight.ps1')
+ $result=Invoke-UpdatePreflight
+ exit $result
+}
 if($Action -eq 'Check'){
  Wait-Database
  WaitHealthy
@@ -193,6 +198,11 @@ WaitHealthy
  $message=$_.Exception.Data['OperatorMessage']
  if (!$message) { $message=$stage.Advice }
  $elapsed=[math]::Floor($stage.Clock.Elapsed.TotalSeconds)
+ if ($Action -eq 'Preflight') {
+  Write-Host "[$($stage.Name) +${elapsed}s] $message"
+  Write-Host '[BLOCKED] Do not start Update. Remaining checks are UNKNOWN. Resolve the issue and rerun Preflight.'
+  exit 1
+ }
  throw "[$($stage.Name) +${elapsed}s] $message"
 } finally {
  Pop-Location

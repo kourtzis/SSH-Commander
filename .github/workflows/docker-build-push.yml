@@ -16,7 +16,7 @@ jobs:
       - name: Check Windows PowerShell 5 syntax
         shell: powershell
         run: |
-          foreach ($file in 'scripts/windows.ps1','scripts/windows-startup.ps1') {
+          foreach ($file in 'scripts/windows.ps1','scripts/windows-startup.ps1','scripts/windows-preflight.ps1') {
             $tokens=$null; $errors=$null
             [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors)
             if($errors.Count){throw ($errors -join "`n")}
@@ -50,6 +50,8 @@ jobs:
           docker compose exec -T db psql -U mikromanager -d mikromanager -v ON_ERROR_STOP=1 -c "insert into app_settings(key,value) values ('ci_sentinel','{}')"
           ./scripts/windows.ps1 Update
           if((Get-FileHash .env).Hash -ne $identity){throw 'Environment changed'}
+          ./scripts/windows.ps1 Preflight
+          if($LASTEXITCODE -ne 0){throw 'Expected the isolated project to be ready'}
           $count=docker compose exec -T db psql -U mikromanager -d mikromanager -Atc "select count(*) from app_settings where key='ci_sentinel'"
           if($count -ne '1'){throw 'Upgrade lost data'}
           $backup=Get-ChildItem private-backups/*.dump | Select-Object -First 1

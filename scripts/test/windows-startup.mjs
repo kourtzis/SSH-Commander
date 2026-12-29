@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { targetCases, targetSetup } from "./windows-target-cases.mjs";
+import { preflightCases, preparePreflight, assertPreflight } from "./windows-preflight.mjs";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const shell = process.argv[2] || "pwsh";
@@ -16,6 +17,7 @@ const repo = fileURLToPath(new URL("../../", import.meta.url));
 const version = readFileSync(join(repo, "VERSION"), "utf8").trim();
 const helper = readFileSync(join(repo, "scripts/windows-startup.ps1"), "utf8");
 const main = readFileSync(join(repo, "scripts/windows.ps1"), "utf8");
+const preflight = readFileSync(join(repo, "scripts/windows-preflight.ps1"), "utf8");
 const readOnly = [
   "context show", "context inspect --format {{.Name}}|{{.Endpoints.docker.Host}}",
   "info --format {{.OSType}}", "compose version --short",
@@ -59,6 +61,7 @@ const cases = [
   ["mismatch", "Check", /Version mismatch/],
   ["version-hangs", "Check", /Could not verify/, "Image version"],
   ...targetCases,
+  ...preflightCases,
 ];
 
 const enabled = ["runbooks", "schedules", "backups", "retention", "monitoring"];
@@ -146,7 +149,7 @@ function assertSwitch(scenario, path, calls, requests, text) {
   }
 }
 
-for (const [scenario, action, failure, deadline] of cases) {
+for (const [scenario, action, failure, deadline, expectedCode] of cases) {
   test(`${action}: ${scenario}`, { timeout: 40000 }, async t => {
     const dir = mkdtempSync(join(tmpdir(), "ssh startup "));
     const path = name => join(dir, name);
@@ -186,8 +189,11 @@ for (const [scenario, action, failure, deadline] of cases) {
     writeFileSync(path("VERSION"), version);
     writeFileSync(path("scenario"), scenario);
     writeFileSync(path("port"), String(port));
-    const envText = `APP_PORT=${scenario === "invalid-port" ? "do-not-emit" : port}\nDB_PASSWORD=do-not-emit\n` + (target.dotenv ?? "");
-    if (action !== "Install") writeFileSync(path(".env"), envText);
+    const pre = action === "Preflight";
+    const dumpTime = pre ? preparePreflight(path, scenario, preflight, target) : null;
+    const envText = `APP_PORT=${scenario === "invalid-port" ? "do-not-emit" : port}\nDB_PASSWORD=do-not-emit\n` + (target.dotenv ?? "") +
+      (pre && scenario !== "pre-no-key" ? "CREDENTIAL_ENCRYPTION_KEY=do-not-emit\nSESSION_SECRET=do-not-emit\n" : "");
+    if (action !== "Install" && scenario !== "pre-no-env") writeFileSync(path(".env"), envText);
 
     // Only change executable selection and the clock budget in this private
     // copy. Exercise the real process, argument, pipe and HTTP implementations.
@@ -232,7 +238,7 @@ for (const [scenario, action, failure, deadline] of cases) {
     assert(!/do-not-emit|postgresql:|SESSION_SECRET|DB_PASSWORD/.test(output), "private output escaped");
     const text = output.replace(/\x1b\[[\d;]*m/g, "").split(/\+\s+CategoryInfo/)[0].replace(/[\s|]+/g, " ");
     assert.equal(signal, null, text);
-    assert.equal(code, failure ? 1 : 0, text);
+    assert.equal(code, expectedCode ?? (failure ? 1 : 0), text);
     assert.match(text, /\[Docker target \+0s\]/);
     if (!target.failure) assert.match(text, /\[Docker Desktop \+0s\]/);
     if (deadline) {
@@ -243,6 +249,8 @@ for (const [scenario, action, failure, deadline] of cases) {
     if (failure) {
       assert.match(text, failure);
       assert.doesNotMatch(text, /ready at/);
+    } else if (pre) {
+      assert.match(text, /Database health .*App health .*Image version /);
     } else if (action === "Restore") {
       assert.match(text, /Verified restore in isolated database/);
     } else if (action === "Backup") {
@@ -255,7 +263,7 @@ for (const [scenario, action, failure, deadline] of cases) {
     if (target.failure) {
       assert.equal(requests.length, 0);
       assert.doesNotMatch(text, /\[Docker Desktop /);
-      assert(!existsSync(path("launched")) && !existsSync(path("private-backups")));
+      assert(!existsSync(path("launched")) && (pre || !existsSync(path("private-backups"))));
       if (action === "Install") assert(!existsSync(path(".env")));
       if (action === "Restore") assert.equal(readFileSync(path("test copy.dump"), "utf8"), "original");
       if (target.noCli) assert.equal(calls.length, 0);
@@ -264,11 +272,13 @@ for (const [scenario, action, failure, deadline] of cases) {
       assert.deepEqual(calls.slice(0, 2).map(a => a.join(" ")), readOnly.slice(0, 2));
     }
     if (switching) assertSwitch(scenario, path, calls, requests, text);
+    if (pre) assertPreflight({ path, scenario, calls, readOnly, output: text, code, dumpTime });
     if (action === "Check") {
       for (const cmd of calls) assert(readOnly.includes(cmd.join(" ")), "unexpected Check operation");
       assert(!existsSync(path("private-backups")));
     }
-    if (action !== "Install") assert(readFileSync(path(".env"), "utf8") === envText, "environment changed");
+    if (scenario === "pre-no-env") assert(!existsSync(path(".env")));
+    else if (action !== "Install") assert(readFileSync(path(".env"), "utf8") === envText, "environment changed");
     if (scenario === "install") assert(readFileSync(path(".env"), "utf8").includes("APP_BIND=127.0.0.1"));
     if (scenario === "old-volume") assert(!existsSync(path(".env")));
     if (scenario === "upgrade") {

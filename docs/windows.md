@@ -4,7 +4,7 @@ Use Docker Desktop in **Linux containers** mode, the Docker Compose v2 or newer 
 
 ## Choose the local Docker target
 
-`Install`, `Update`, `Backup`, `Restore` and `Check` are for **this PC**. Starting with v3.2.1, the helper first checks Docker's effective context and endpoint without connecting to the engine. It stops if the selection is remote, unknown, inconsistent or produces a Docker configuration warning. It does not create `.env`, build an image, copy data or switch contexts on a blocked run. After verification, each Docker command uses the same local endpoint even if the saved context changes in another terminal.
+`Install`, `Update`, `Backup`, `Restore`, `Check` and `Preflight` are for **this PC**. The helper first checks Docker's effective context and endpoint without connecting to the engine. It stops if the selection is remote, unknown, inconsistent or produces a Docker configuration warning. It does not create `.env`, build an image, copy data or switch contexts on a blocked run. After verification, each Docker command uses the same local endpoint even if the saved context changes in another terminal.
 
 If the **Docker target** stage stops:
 
@@ -12,7 +12,7 @@ If the **Docker target** stage stops:
 2. In Docker Desktop, confirm you intend to use **Linux containers on this PC**. Review `docker context ls` privately. It can show endpoint details; do not paste its output into a support request. If needed, explicitly select the local entry yourself, for example `docker context use desktop-linux` **only if that is your local Desktop context**. This changes the saved selection for other shells, too.
 3. Retry `.\scripts\windows.ps1 Check` on an existing installation or `Install` for a fresh checkout. If Docker reports a client configuration warning, resolve it first. Do not bypass the check by renaming a context.
 
-The helper accepts the standard local Docker Engine and Docker Desktop Linux named pipes on Windows. Linux checks support the standard local Docker sockets and the user's Docker Desktop socket. Context names alone do not establish locality. TCP (including localhost and forwarded ports), SSH, network pipes and nonstandard sockets are not accepted. A single host or context override must match the verified local selection. TLS or alternate Compose environment-file overrides make the target uncertain. Install and Update also refuse explicit builder overrides.
+The helper accepts the standard local Docker Engine and Docker Desktop Linux named pipes on Windows. Linux checks support the standard local Docker sockets and the user's Docker Desktop socket. Context names alone do not establish locality. TCP (including localhost and forwarded ports), SSH, network pipes and nonstandard sockets are not accepted. A single host or context override must match the verified local selection. TLS or alternate Compose environment-file overrides make the target uncertain. Install, Update and Preflight also refuse explicit builder overrides.
 
 ## Fresh install
 
@@ -43,7 +43,7 @@ First login uses `admin` and the initial password you configured. Otherwise star
 [App port +0s] Check
 [App health +0s] Check
 [Image version +0s] Check
-SSH Commander 3.2.1 ready at http://localhost:3000 (database healthy, HTTP healthy, image version verified).
+SSH Commander 3.3.0 ready at http://localhost:3000 (database healthy, HTTP healthy, image version verified).
 ```
 
 **To check again without changing anything**, run `.\scripts\windows.ps1 Check` from the original checkout. It reads the configuration, service state, published port, local `/api/healthz` response and running image label. It never builds, starts or stops services, writes `.env`, makes a backup or repairs data. Failure returns a nonzero exit code. The script does not print private settings, Docker output, HTTP bodies or container logs.
@@ -69,15 +69,49 @@ Use the last stage and message to choose the next step. Limits apply to the **wh
 
 Install and Update include extra stages not shown by Check. A standalone `Backup` or `Restore` does not impose a startup deadline on copying data or switching databases. These timings describe the **local Docker Desktop installation**, not a hosted database.
 
+## Check update readiness
+
+From the original GitHub checkout, run this **read-only** check before committing to downtime. It does not pull code, change configuration, build images, start or stop services, copy files, create a dump, write to PostgreSQL or launch Update.
+
+```powershell
+.\scripts\windows.ps1 Preflight
+$LASTEXITCODE
+```
+
+Read the checklist and the final result. For automation, run the script with `powershell.exe -NoProfile -File .\scripts\windows.ps1 Preflight` or `pwsh -NoProfile -File .\scripts\windows.ps1 Preflight` and use the process exit code.
+
+| Result | Exit | Next step |
+| --- | --- | --- |
+| **READY** | 0 | No blockers observed. Read warnings, confirm backup and key custody, and check for imminent scheduled work. Start Update separately when ready. |
+| **BLOCKED** | 1 | A prerequisite failed, work is active, or estimated space is insufficient. Resolve the blocker and retry. Early failures leave later checks unknown. |
+| **UNKNOWN** | 2 | Required evidence could not be confirmed. Do not assume it is safe. Investigate the indicated check and retry. |
+
+A blocker takes priority over missing evidence. `[WARN]` is advisory: a different running version is expected after pulling a release, and a recent file does not establish that it can be restored. `Check` remains strict about the version **after** Update.
+
+**What the checks can tell you:**
+
+- **Project and services:** Preflight uses the [same target and health checks](#if-a-stage-fails) as Check. It allows 15 seconds for source prerequisites: required files and setting names, the original Compose working folder and file reported by both containers, and a volume at PostgreSQL's data directory. Missing or mismatched project evidence stops the check. This does not prove key correctness or volume contents.
+- **Backup evidence (10 seconds):** Looks for a nonempty, non-linked `.dump` in `private-backups` whose last modification time is within the past 24 hours. Old, future-dated, empty or missing files are not evidence. File age alone proves neither origin nor integrity. Run `Backup` separately if necessary and periodically [verify a restore](#restore-safely).
+- **Backup space (15 seconds):** Estimates one dump as 125% of the current PostgreSQL database size plus 64 MiB, rounded up. Compares this estimate separately with free space on the local destination drive and the database container's temporary filesystem. This is not a reservation, a write-access test or a guarantee: storage may be shared, compression varies and the image build needs additional space. Unmeasurable storage is unknown.
+- **Active operations (15 seconds):** Checks running batches and upgrades, active queue work including terminals, and changes in checking, backup, execution or verification. Missing tables on older releases or unreadable status are unknown, not zero. Results are a snapshot; queued or scheduled work can start later. Update retains its own checks.
+
 ## Update and backup
 
 Older source installations without `APP_BIND` retain their existing LAN binding; set `APP_BIND=127.0.0.1` to restrict access to this PC. The source build continues to override old `COOKIE_SECURE` values for HTTP. Set `SOURCE_COOKIE_SECURE=true` only when using HTTPS. Production Compose uses `COOKIE_SECURE=true` for HTTPS. If using Production Compose on a trusted plain-HTTP installation, set `COOKIE_SECURE=false` before starting or login will loop.
 
 Keep the **original folder, Compose project name, `.env` and volume**. Don't set conflicting environment variables in your shell. Drain active work and close terminals before updating. Avoid an imminent scheduled run. Do not run `docker compose down -v`. If you renamed the checkout, recover the original project name before continuing. If your containers were removed but the volume is present, first reattach the original project with its original settings.
 
+Run one step at a time. Stop on any error. Back up and pull the source first:
+
 ```powershell
 .\scripts\windows.ps1 Backup
 git pull --ff-only
+.\scripts\windows.ps1 Preflight
+```
+
+Review the [readiness result](#check-update-readiness) before proceeding. Only after **READY**, and during the intended maintenance window:
+
+```powershell
 .\scripts\windows.ps1 Update
 .\scripts\windows.ps1 Check
 ```

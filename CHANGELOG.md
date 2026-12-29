@@ -12,6 +12,15 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.3.0] - 2026-12-29
+
+### Windows update readiness
+
+- Run the read-only [Preflight check](docs/windows.md#check-update-readiness) from the original source checkout before Update. It checks the local Docker target, project, service health, recent dump evidence, estimated host and container space, and active work.
+- Preflight reports ready, blocked or unknown with an exit code and next steps. An expected version difference is a warning before an upgrade; Check still requires the exact version afterward. A recent file is not proof of a usable backup.
+
+---
+
 ## [3.2.1] - 2026-12-29
 
 ### Guard Windows maintenance against a remote Docker target

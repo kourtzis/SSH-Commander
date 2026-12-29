@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.2.1";
+export const APP_VERSION = "3.3.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.3.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Windows update readiness",
+        items: [
+          "Run Preflight before Update to check your local installation, service health, backup evidence, estimated free space needs and active operations without changing anything.",
+          "Preflight distinguishes blockers from unknown evidence. A different running version is expected before an upgrade. Use Check afterward to verify the installed version.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.2.1",
     date: "2026-12-29",

@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.2.1** · [Release notes](CHANGELOG.md)
+**Version 3.3.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -383,7 +383,7 @@ pnpm --filter @workspace/mikro-manager run dev
 
 **Already running SSH Commander on Windows?** [Update your existing installation](#update-docker-desktop-on-windows) instead of repeating the setup steps below. For a new Windows source build, follow [Docker Desktop on Windows](docs/windows.md).
 
-**Check the Docker target first.** All five Windows helper commands now stop before they contact the engine or change files if the target is remote, ambiguous or unrecognized. [Choose the local Desktop context](docs/windows.md#choose-the-local-docker-target) yourself; the helper never switches contexts for you.
+**Check the Docker target first.** All Windows helper commands stop before contacting the engine or changing files if the target is remote, ambiguous or unrecognized. [Choose the local Desktop context](docs/windows.md#choose-the-local-docker-target) yourself; the helper never switches contexts for you.
 
 **Windows startup checks (v3.2.0):** `Install`, `Update` and `Check` show the current stage and elapsed time, for example `[Database health +10s] Still waiting...`. Run `.\scripts\windows.ps1 Check` for a read-only check of Docker Desktop, Compose, PostgreSQL, the app port, HTTP health and the running image version. If app startup times out, leave migrations running and retry `Check`. See [stage limits and troubleshooting](docs/windows.md#if-a-stage-fails). Do not delete the volume or share `.env` or raw logs.
 
@@ -693,14 +693,28 @@ Run **only one** of the following update methods. Run commands one at a time and
 
 #### 3A. Update a GitHub source build
 
+After backing up, get the new source and check readiness **before starting the build**:
+
 ```powershell
 git pull --ff-only
 Get-Content VERSION
+.\scripts\windows.ps1 Preflight
+$LASTEXITCODE
+```
+
+Confirm `VERSION` is the release you intend to install. [Preflight](docs/windows.md#check-update-readiness) checks the original local project, service health, recent dump evidence, estimated backup space on the PC and in Docker, and active work. It does not create a backup, start containers, change the database or run Update. A different running version is expected after pulling new source.
+
+- **READY (0):** Review any warnings. Confirm your backup, matching keys and maintenance window before proceeding. A recent dump timestamp does **not** verify its contents.
+- **BLOCKED (1) or UNKNOWN (2):** Stop. Resolve the reported blocker or missing evidence and rerun Preflight.
+
+Only after reviewing a ready result, run each command separately:
+
+```powershell
 .\scripts\windows.ps1 Update
 .\scripts\windows.ps1 Check
 ```
 
-Confirm `VERSION` is the release you intend to install. `Update` builds the image first, checks for active work, takes another database backup and starts the new app. `Check` verifies PostgreSQL, the app port, HTTP health and the running image version without changing anything. If HTTP startup times out, leave migrations running and retry **Check**, not Install. See [startup limits and troubleshooting](docs/windows.md#if-a-stage-fails).
+`Update` builds the image first, checks for active work, takes another database backup and starts the new app. `Check` verifies PostgreSQL, the app port, HTTP health and the exact running image version without changing anything. If HTTP startup times out, leave migrations running and retry **Check**, not Install. See [startup limits and troubleshooting](docs/windows.md#if-a-stage-fails).
 
 #### 3B. Update a Docker Hub image
 
@@ -721,6 +735,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 > **If the app looks empty, stop.** A different Compose project can attach a new, empty volume while the original data still exists. Check the project, `db` volume mount and matching `.env` before making changes. Do not reinstall, activate a restore, delete volumes in Docker Desktop or run `docker compose down -v`.
 
 ### Release-specific upgrade notes
+
+**3.3.0:** Use the source checkout’s `Preflight` command before `Update`, and `Check` afterward. Keep all Windows helper scripts together when updating.
 
 **3.2.1:** Update the Windows helper and its startup script together. Confirm the local Docker Desktop context before running `Update`. No schema or data migration is required for this fix.
 
