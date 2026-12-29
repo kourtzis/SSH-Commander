@@ -11,6 +11,7 @@ import { motion } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 import { APP_VERSION } from "@/lib/version";
 import { ChangelogDialog } from "@/components/changelog-dialog";
+import { MakerCredit } from "@/components/maker-credit";
 
 export default function Login() {
   const [username, setUsername] = useState("");
@@ -75,7 +76,7 @@ export default function Login() {
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.4 }}
-        className="z-10 w-full max-w-md px-4"
+        className="z-10 w-full max-w-md px-4 py-6"
       >
         <Card className="glass-panel border-white/10 p-2 rounded-3xl shadow-2xl shadow-primary/10">
           {step === "credentials" ? (
@@ -172,6 +173,7 @@ export default function Login() {
             </>
           )}
         </Card>
+        <MakerCredit />
       </motion.div>
     </div>
   );

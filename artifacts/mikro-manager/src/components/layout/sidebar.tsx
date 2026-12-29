@@ -10,6 +10,7 @@ import { LogOut, Menu, Moon, Sun } from "lucide-react";
 import { APP_VERSION } from "@/lib/version";
 import { ChangelogDialog } from "@/components/changelog-dialog";
 import { useTheme } from "@/contexts/theme-context";
+import { MakerCredit } from "@/components/maker-credit";
 
 export function AppSidebar() {
   const [location] = useLocation();
@@ -73,6 +74,7 @@ export function AppSidebar() {
         <button onClick={() => logout()} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-red-400 hover:bg-red-500/10 [.light_&]:text-red-700 md:min-h-9">
           <LogOut className="size-[18px]" /> Sign Out
         </button>
+        <MakerCredit compact />
       </div>
     </div>
   );
