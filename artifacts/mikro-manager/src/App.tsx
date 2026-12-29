@@ -11,6 +11,7 @@ import { ThemeProvider } from "@/contexts/theme-context";
 import { Loader2 } from "lucide-react";
 
 const Login = React.lazy(() => import("@/pages/login"));
+const Attention = React.lazy(() => import("@/components/fleet/health-lists").then(m=>({default:m.AttentionList})));
 const Dashboard = React.lazy(() => import("@/pages/dashboard"));
 const Routers = React.lazy(() => import("@/pages/routers"));
 const Groups = React.lazy(() => import("@/pages/groups"));
@@ -94,6 +95,7 @@ const ProtectedAdminTerminals = () => <ProtectedRoute component={AdminTerminals}
 const ProtectedBackups = () => <ProtectedRoute component={Backups} />;
 const ProtectedDrift = () => <ProtectedRoute component={Drift} />;
 const ProtectedUpgrades = () => <ProtectedRoute component={Upgrades} />;
+const ProtectedAttention = () => <ProtectedRoute component={Attention} />;
 const ProtectedAlerts = () => <ProtectedRoute component={AlertsCenter} />;
 const ProtectedAudit = () => <ProtectedRoute component={AuditLog} />;
 const ProtectedSecurity = () => <ProtectedRoute component={Security} />;
@@ -121,6 +123,7 @@ function Router() {
         <Route path="/backups" component={ProtectedBackups} />
         <Route path="/drift" component={ProtectedDrift} />
         <Route path="/upgrades" component={ProtectedUpgrades} />
+        <Route path="/attention/:kind" component={ProtectedAttention} />
         <Route path="/alerts" component={ProtectedAlerts} />
         <Route path="/audit" component={ProtectedAudit} />
         <Route path="/security" component={ProtectedSecurity} />

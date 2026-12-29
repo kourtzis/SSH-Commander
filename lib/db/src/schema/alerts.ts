@@ -43,6 +43,7 @@ export const alertEventsTable = pgTable("alert_events", {
   id: serial("id").primaryKey(),
   ruleId: integer("rule_id"),
   ruleName: text("rule_name").notNull(),
+  entityKey: text("entity_key"), // Stable source for inbox ownership and links.
   eventType: text("event_type").notNull(),
   subject: text("subject").notNull(),
   message: text("message").notNull(),

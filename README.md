@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 2.2.0** · [Release notes](CHANGELOG.md)
+**Version 2.3.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -9,6 +9,12 @@ While built with Mikrotik RouterOS devices in mind, it works with any SSH-enable
 ---
 
 ## Key Features
+
+### Fleet health and notifications
+
+- **Dashboard → Needs Attention** counts waiting device tasks, unreachable devices at the last recorded check, failed or partially successful jobs, changed device/baseline pairs, missing or older-than-24-hour successful backups, and unfinished upgrade tasks. Each count opens a paged list linked to source records. Customize stores your widget and range choices per account. Trends use UTC calendar days including today; missing dates have no percentage. Availability is successful checks divided by total checks. Job success counts completely successful runs among completed and failed jobs. Firmware coverage means a recorded OS version, not current patch status. Upcoming maintenance lists the next scheduled runs in the selected forward period.
+- **Alerts → Inbox** combines current issues and 30 days of alert history. Delivery duplicates are grouped by type, source and UTC day; job failures share the job identity. Read and acknowledgement states are personal. Acknowledging never answers an SSH prompt or suppresses delivery. Operators see only their own job events; legacy job alerts without an owner link remain admin-only. Current data refreshes every 30 seconds.
+- **Devices → device name → Device health** shows daily checks and up to 30 outage periods. The duration starts at the first observed failed check and ends at recovery or the last check. Completed outages are retained for 90 days. Admins can opt individual identified RouterOS devices into read-only monitoring every 5, 15, 30 or 60 minutes using existing SSH settings. No discovery or changes are performed. The collector claims up to 12 devices per pass with three concurrent reads, bounded output and timeouts, and backs off on failures up to six hours. The page offers the latest 24 samples from 30 days of history. Stale readings include samples older than two intervals or followed by a failed attempt. Sensor availability and interface counters depend on the device and permissions. Interface readings cover up to 64 interfaces. Tunnel status reflects the running flag, not end-to-end reachability. Missing values, incomplete pool ranges and incomplete expiry data are not treated as healthy.
 
 ### Smart Groups and staged rollouts
 
@@ -580,6 +586,8 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
+**2.3.0:** Back up PostgreSQL first. Docker startup applies additive monitoring, notification and preference tables and alert source keys. Local installations should run `pnpm --filter @workspace/db run push` before restarting. Monitoring is off by default; outage history begins with observed checks after upgrade.
+
 **2.2.0:** Back up PostgreSQL and finish active runs before upgrading. Docker startup applies additive changes for Smart Groups, templates, rollout snapshots and skipped tasks. For a local installation run `pnpm --filter @workspace/db run push` before restarting. Existing schedules are not converted.
 
 **2.1.0:** Back up the database first. Docker startup adds the last reachability check, connection outcome and retry tracking fields automatically. For a local installation, run `pnpm --filter @workspace/db run push` before starting the new API server. The next scheduled reachability check populates the new fields. Existing tasks keep their original history.
@@ -662,6 +670,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+Fleet health: `GET /api/fleet/summary`, `GET /api/fleet/issues?kind=failures&days=7`, `PUT /api/fleet/preferences`, `GET /api/fleet/inbox`, `PUT /api/fleet/receipts` and `GET/PUT /api/fleet/devices/:id` (administrator-only changes). Lists return at most 25 items per page; pass `offset` to advance.
 
 Automation: `POST /api/smart-groups/preview`, `POST /api/smart-groups`, `GET/POST /api/job-templates`, `DELETE /api/job-templates/:id`, `POST /api/job-templates/:id/preview`, `POST /api/job-templates/:id/start` and `POST /api/jobs/:id/rollout`. Launch requires the preview fingerprint, input values, revision and a unique request ID. Controls require the displayed batch number.
 

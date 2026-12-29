@@ -1,3 +1,5 @@
+import { Inbox } from "@/components/fleet/health-lists";
+import {useSearch} from "wouter";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { 
@@ -182,7 +184,7 @@ function AlertChannelsTab() {
         </div>
       )}
       <Card className="glass-panel overflow-hidden">
-        <CardContent className="p-0">
+        <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs uppercase text-muted-foreground border-b border-white/5 bg-black/20">
               <tr>
@@ -446,7 +448,7 @@ function AlertRulesTab() {
         </div>
       )}
       <Card className="glass-panel overflow-hidden">
-        <CardContent className="p-0">
+        <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs uppercase text-muted-foreground border-b border-white/5 bg-black/20">
               <tr>
@@ -624,7 +626,7 @@ function AlertHistoryTab() {
   return (
     <div className="space-y-4">
       <Card className="glass-panel overflow-hidden">
-        <CardContent className="p-0">
+        <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs uppercase text-muted-foreground border-b border-white/5 bg-black/20">
               <tr>
@@ -689,6 +691,7 @@ function AlertHistoryTab() {
 }
 
 export default function AlertsPage() {
+  const tab=new URLSearchParams(useSearch()).get("tab");
   return (
     <div className="space-y-6">
       <div>
@@ -700,12 +703,14 @@ export default function AlertsPage() {
           Automate notifications for offline devices, failed jobs, configuration drift, and scheduled backup outcomes.
         </p>
       </div>
-      <Tabs defaultValue="rules" className="w-full">
-        <TabsList className="bg-black/20">
+      <Tabs key={tab} defaultValue={tab==="history"?"history":"inbox"} className="w-full">
+        <TabsList className="bg-black/20 flex flex-wrap h-auto justify-start">
+          <TabsTrigger value="inbox">Inbox</TabsTrigger>
           <TabsTrigger value="rules">Alert Rules</TabsTrigger>
           <TabsTrigger value="channels">Channels</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
+        <TabsContent value="inbox" className="mt-6"><Inbox /></TabsContent>
         <TabsContent value="rules" className="mt-6"><AlertRulesTab /></TabsContent>
         <TabsContent value="channels" className="mt-6"><AlertChannelsTab /></TabsContent>
         <TabsContent value="history" className="mt-6"><AlertHistoryTab /></TabsContent>

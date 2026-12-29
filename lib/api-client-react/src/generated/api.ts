@@ -48,6 +48,7 @@ import type {
   CreateUserRequest,
   CredentialProfile,
   CredentialProfileRequest,
+  DeviceHealth,
   DeviceOverview,
   DiffBackupsParams,
   DriftCheckResponse,
@@ -57,6 +58,9 @@ import type {
   ExportJobParams,
   FingerprintAllRouters200,
   FingerprintResult,
+  FleetPage,
+  FleetPreferences,
+  FleetSummary,
   GetGroupsCounts200,
   GetRouterUptimeParams,
   GetRoutersUptime200,
@@ -67,16 +71,20 @@ import type {
   HealthStatus,
   ImportRoutersRequest,
   ImportRoutersResponse,
+  InboxAction,
   JobBlueprintRecord,
   LaunchTemplate,
   ListAlertEventsParams,
   ListApiTokensParams,
   ListAuditLogParams,
   ListBackupsParams,
+  ListFleetInboxParams,
+  ListFleetIssuesParams,
   ListSavedViewsParams,
   ListSnippetsParams,
   LoginRequest,
   MessageResponse,
+  MonitorSettings,
   NotificationChannel,
   OutputGroup,
   OutputSearchPage,
@@ -123,6 +131,569 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getGetFleetSummaryUrl = () => {
+  return `/api/fleet/summary`;
+};
+
+export const getFleetSummary = async (
+  options?: RequestInit,
+): Promise<FleetSummary> => {
+  return customFetch<FleetSummary>(getGetFleetSummaryUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetFleetSummaryQueryKey = () => {
+  return [`/api/fleet/summary`] as const;
+};
+
+export const getGetFleetSummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getFleetSummary>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getFleetSummary>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetFleetSummaryQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getFleetSummary>>> = ({
+    signal,
+  }) => getFleetSummary({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getFleetSummary>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetFleetSummaryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getFleetSummary>>
+>;
+export type GetFleetSummaryQueryError = ErrorType<void>;
+
+export function useGetFleetSummary<
+  TData = Awaited<ReturnType<typeof getFleetSummary>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getFleetSummary>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetFleetSummaryQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getSetFleetPreferencesUrl = () => {
+  return `/api/fleet/preferences`;
+};
+
+export const setFleetPreferences = async (
+  fleetPreferences: FleetPreferences,
+  options?: RequestInit,
+): Promise<FleetPreferences> => {
+  return customFetch<FleetPreferences>(getSetFleetPreferencesUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(fleetPreferences),
+  });
+};
+
+export const getSetFleetPreferencesMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setFleetPreferences>>,
+    TError,
+    { data: BodyType<FleetPreferences> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setFleetPreferences>>,
+  TError,
+  { data: BodyType<FleetPreferences> },
+  TContext
+> => {
+  const mutationKey = ["setFleetPreferences"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setFleetPreferences>>,
+    { data: BodyType<FleetPreferences> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return setFleetPreferences(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetFleetPreferencesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setFleetPreferences>>
+>;
+export type SetFleetPreferencesMutationBody = BodyType<FleetPreferences>;
+export type SetFleetPreferencesMutationError = ErrorType<void>;
+
+export const useSetFleetPreferences = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setFleetPreferences>>,
+    TError,
+    { data: BodyType<FleetPreferences> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setFleetPreferences>>,
+  TError,
+  { data: BodyType<FleetPreferences> },
+  TContext
+> => {
+  return useMutation(getSetFleetPreferencesMutationOptions(options));
+};
+
+export const getListFleetIssuesUrl = (params: ListFleetIssuesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/fleet/issues?${stringifiedParams}`
+    : `/api/fleet/issues`;
+};
+
+export const listFleetIssues = async (
+  params: ListFleetIssuesParams,
+  options?: RequestInit,
+): Promise<FleetPage> => {
+  return customFetch<FleetPage>(getListFleetIssuesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListFleetIssuesQueryKey = (params?: ListFleetIssuesParams) => {
+  return [`/api/fleet/issues`, ...(params ? [params] : [])] as const;
+};
+
+export const getListFleetIssuesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listFleetIssues>>,
+  TError = ErrorType<void>,
+>(
+  params: ListFleetIssuesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listFleetIssues>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListFleetIssuesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listFleetIssues>>> = ({
+    signal,
+  }) => listFleetIssues(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listFleetIssues>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListFleetIssuesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listFleetIssues>>
+>;
+export type ListFleetIssuesQueryError = ErrorType<void>;
+
+export function useListFleetIssues<
+  TData = Awaited<ReturnType<typeof listFleetIssues>>,
+  TError = ErrorType<void>,
+>(
+  params: ListFleetIssuesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listFleetIssues>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListFleetIssuesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getListFleetInboxUrl = (params?: ListFleetInboxParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/fleet/inbox?${stringifiedParams}`
+    : `/api/fleet/inbox`;
+};
+
+export const listFleetInbox = async (
+  params?: ListFleetInboxParams,
+  options?: RequestInit,
+): Promise<FleetPage> => {
+  return customFetch<FleetPage>(getListFleetInboxUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListFleetInboxQueryKey = (params?: ListFleetInboxParams) => {
+  return [`/api/fleet/inbox`, ...(params ? [params] : [])] as const;
+};
+
+export const getListFleetInboxQueryOptions = <
+  TData = Awaited<ReturnType<typeof listFleetInbox>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListFleetInboxParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listFleetInbox>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListFleetInboxQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listFleetInbox>>> = ({
+    signal,
+  }) => listFleetInbox(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listFleetInbox>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListFleetInboxQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listFleetInbox>>
+>;
+export type ListFleetInboxQueryError = ErrorType<void>;
+
+export function useListFleetInbox<
+  TData = Awaited<ReturnType<typeof listFleetInbox>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListFleetInboxParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listFleetInbox>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListFleetInboxQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getSaveInboxReceiptUrl = () => {
+  return `/api/fleet/receipts`;
+};
+
+export const saveInboxReceipt = async (
+  inboxAction: InboxAction,
+  options?: RequestInit,
+): Promise<InboxAction> => {
+  return customFetch<InboxAction>(getSaveInboxReceiptUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(inboxAction),
+  });
+};
+
+export const getSaveInboxReceiptMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveInboxReceipt>>,
+    TError,
+    { data: BodyType<InboxAction> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveInboxReceipt>>,
+  TError,
+  { data: BodyType<InboxAction> },
+  TContext
+> => {
+  const mutationKey = ["saveInboxReceipt"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveInboxReceipt>>,
+    { data: BodyType<InboxAction> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveInboxReceipt(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveInboxReceiptMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveInboxReceipt>>
+>;
+export type SaveInboxReceiptMutationBody = BodyType<InboxAction>;
+export type SaveInboxReceiptMutationError = ErrorType<void>;
+
+export const useSaveInboxReceipt = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveInboxReceipt>>,
+    TError,
+    { data: BodyType<InboxAction> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveInboxReceipt>>,
+  TError,
+  { data: BodyType<InboxAction> },
+  TContext
+> => {
+  return useMutation(getSaveInboxReceiptMutationOptions(options));
+};
+
+export const getGetDeviceHealthUrl = (id: number) => {
+  return `/api/fleet/devices/${id}`;
+};
+
+export const getDeviceHealth = async (
+  id: number,
+  options?: RequestInit,
+): Promise<DeviceHealth> => {
+  return customFetch<DeviceHealth>(getGetDeviceHealthUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDeviceHealthQueryKey = (id: number) => {
+  return [`/api/fleet/devices/${id}`] as const;
+};
+
+export const getGetDeviceHealthQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDeviceHealth>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDeviceHealth>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetDeviceHealthQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getDeviceHealth>>> = ({
+    signal,
+  }) => getDeviceHealth(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDeviceHealth>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDeviceHealthQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDeviceHealth>>
+>;
+export type GetDeviceHealthQueryError = ErrorType<void>;
+
+export function useGetDeviceHealth<
+  TData = Awaited<ReturnType<typeof getDeviceHealth>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getDeviceHealth>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDeviceHealthQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getSetDeviceMonitorUrl = (id: number) => {
+  return `/api/fleet/devices/${id}`;
+};
+
+export const setDeviceMonitor = async (
+  id: number,
+  monitorSettings: MonitorSettings,
+  options?: RequestInit,
+): Promise<MonitorSettings> => {
+  return customFetch<MonitorSettings>(getSetDeviceMonitorUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(monitorSettings),
+  });
+};
+
+export const getSetDeviceMonitorMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setDeviceMonitor>>,
+    TError,
+    { id: number; data: BodyType<MonitorSettings> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setDeviceMonitor>>,
+  TError,
+  { id: number; data: BodyType<MonitorSettings> },
+  TContext
+> => {
+  const mutationKey = ["setDeviceMonitor"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setDeviceMonitor>>,
+    { id: number; data: BodyType<MonitorSettings> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return setDeviceMonitor(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetDeviceMonitorMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setDeviceMonitor>>
+>;
+export type SetDeviceMonitorMutationBody = BodyType<MonitorSettings>;
+export type SetDeviceMonitorMutationError = ErrorType<void>;
+
+export const useSetDeviceMonitor = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setDeviceMonitor>>,
+    TError,
+    { id: number; data: BodyType<MonitorSettings> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setDeviceMonitor>>,
+  TError,
+  { id: number; data: BodyType<MonitorSettings> },
+  TContext
+> => {
+  return useMutation(getSetDeviceMonitorMutationOptions(options));
+};
 
 /**
  * @summary Health check

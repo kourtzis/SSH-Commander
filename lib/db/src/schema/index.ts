@@ -14,6 +14,7 @@ export * from "./config_backups";
 export * from "./golden_configs";
 export * from "./upgrades";
 export * from "./alerts";
+export * from "./fleet_health";
 export * from "./audit_log";
 export * from "./api_tokens";
 export * from "./app_settings";

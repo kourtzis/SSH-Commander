@@ -1,3 +1,4 @@
+import {useInbox} from "@/components/fleet/health-lists";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -58,7 +59,7 @@ function matches(path: string, href: string) {
   return path === href || (href !== "/" && path.startsWith(`${href}/`));
 }
 
-export function SidebarLink({ name, href, icon: Icon, count = 0 }: Destination & { count?: number }) {
+export function SidebarLink({ name, href, icon: Icon, count = 0, unread = 0 }: Destination & { count?: number; unread?: number }) {
   const [path] = useLocation();
   const active = matches(path, href);
   const ref = useRef<HTMLAnchorElement>(null);
@@ -71,6 +72,7 @@ export function SidebarLink({ name, href, icon: Icon, count = 0 }: Destination &
         active ? "bg-primary/10 font-semibold text-sidebar-foreground ring-1 ring-inset ring-primary/40" : "text-muted-foreground hover:text-sidebar-foreground")}>
       <Icon aria-hidden className={cn("size-[18px] shrink-0", active && "text-primary")} />
       <span className="flex-1">{name}</span>
+      {unread>0&&<span className="rounded-full bg-primary/15 px-2 text-xs font-semibold text-primary">{unread}<span className="sr-only"> unread notifications</span></span>}
       <WaitingBadge count={count} />
     </Link>
   );
@@ -118,10 +120,11 @@ function NavSection({ section, count }: { section: typeof sections[number]; coun
 }
 
 export function SidebarNav({ admin, count }: { admin: boolean; count: number }) {
+  const {data:inbox}=useInbox();
   return (
     <nav aria-label="Main" className="flex min-h-64 flex-1 flex-col px-3">
       <div className="border-b border-sidebar-border pb-2">
-        {pinned.map(item => <SidebarLink key={item.href} {...item} />)}
+        {pinned.map(item => <SidebarLink key={item.href} {...item} unread={item.href==="/alerts"?inbox?.unread:0} />)}
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain py-2">
         {visibleSections(admin).map(section => (

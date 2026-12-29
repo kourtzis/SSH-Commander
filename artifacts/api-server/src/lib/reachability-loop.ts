@@ -48,6 +48,15 @@ function probe(host: string, port: number): Promise<boolean> {
   });
 }
 
+// First failed probe opens an incident. Repeated failures keep that start
+// across process restarts; a confirmed recovery closes it exactly once.
+export async function recordOutages(results:{id:number;ok:boolean;checkedAt:Date}[]){
+      const points=JSON.stringify(results);
+      await db.execute(sql`with checks as (select id,ok,"checkedAt" as checked from jsonb_to_recordset(${points}::jsonb) as x(id int,ok bool,"checkedAt" timestamptz)),
+        resolved as (update device_outages d set ended_at=c.checked from checks c where c.ok and c.id=d.router_id and d.ended_at is null and c.checked>=d.started_at)
+        insert into device_outages(router_id,started_at) select c.id,c.checked from checks c where not c.ok and not exists(select 1 from device_outages d where d.router_id=c.id and d.ended_at is null)`);
+}
+
 async function tick(): Promise<void> {
   if (inFlight) return;
   inFlight = true;
@@ -57,7 +66,7 @@ async function tick(): Promise<void> {
       .from(routersTable);
     if (routers.length === 0) return;
 
-    const today = new Date().toISOString().slice(0, 10);
+
 
     // Bounded concurrency probe
     let cursor = 0;
@@ -77,15 +86,18 @@ async function tick(): Promise<void> {
     // Single bulk upsert for every router probed this tick. The EXCLUDED
     // values come from the VALUES list, so we add them to the existing row
     // (or use them directly when the row didn't yet exist).
-    if (results.length > 0) {
+    // Bounded writes even on large fleets. Keep the probe's UTC day and
+    // persist outage boundaries independently of the in-memory alert gate.
+    for (let i=0;i<results.length;i+=500) {
+      const slice=results.slice(i,i+500);
       await db
         .insert(deviceReachabilityTable)
         .values(
-          results.map(({ id, ok, checkedAt }) => ({
+          slice.map(({ id, ok, checkedAt }) => ({
             lastCheckedAt: checkedAt,
             lastReachable: ok,
             routerId: id,
-            day: today,
+            day: checkedAt.toISOString().slice(0,10),
             totalChecks: 1,
             successCount: ok ? 1 : 0,
           })),
@@ -99,6 +111,7 @@ async function tick(): Promise<void> {
             successCount: sql`${deviceReachabilityTable.successCount} + EXCLUDED.${sql.identifier("success_count")}`,
           },
         });
+      await recordOutages(slice);
     }
 
     // ── Up/down transition alerts ──

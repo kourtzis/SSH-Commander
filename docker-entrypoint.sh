@@ -231,6 +231,18 @@ const { Client } = require('pg');
       error text,\
       created_at timestamptz NOT NULL DEFAULT now()\
     )\",
+    // 2.3.0: additive fleet health, notification state and opt-in monitoring
+    \"ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS entity_key text\",
+    \"CREATE TABLE IF NOT EXISTS fleet_preferences(user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,days integer NOT NULL,widgets text[] NOT NULL)\",
+    \"CREATE TABLE IF NOT EXISTS inbox_marks(user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,event_key text NOT NULL,seen boolean NOT NULL,acknowledged boolean NOT NULL,changed_at timestamptz NOT NULL DEFAULT now(),CONSTRAINT inbox_marks_user_id_event_key_pk PRIMARY KEY(user_id,event_key))\",
+    \"CREATE TABLE IF NOT EXISTS health_monitors(router_id integer PRIMARY KEY REFERENCES routers(id) ON DELETE CASCADE,enabled boolean NOT NULL DEFAULT false,interval_minutes integer NOT NULL,next_at timestamptz NOT NULL DEFAULT now(),failures integer NOT NULL DEFAULT 0,version integer NOT NULL DEFAULT 1)\",
+    \"CREATE INDEX IF NOT EXISTS idx_monitor_due ON health_monitors(enabled,next_at)\",
+    \"CREATE TABLE IF NOT EXISTS health_samples(id serial PRIMARY KEY,router_id integer NOT NULL REFERENCES routers(id) ON DELETE CASCADE,at timestamptz NOT NULL DEFAULT now(),status text NOT NULL,snapshot jsonb)\",
+    \"CREATE INDEX IF NOT EXISTS idx_health_device ON health_samples(router_id,at)\",
+    \"CREATE INDEX IF NOT EXISTS idx_health_at ON health_samples(at)\",
+    \"CREATE TABLE IF NOT EXISTS device_outages(id serial PRIMARY KEY,router_id integer NOT NULL REFERENCES routers(id) ON DELETE CASCADE,started_at timestamptz NOT NULL,ended_at timestamptz)\",
+    \"CREATE INDEX IF NOT EXISTS idx_outage_device ON device_outages(router_id,ended_at)\",
+
     \"CREATE INDEX IF NOT EXISTS idx_alert_events_created_at ON alert_events (created_at)\",
     \"CREATE TABLE IF NOT EXISTS audit_log (\
       id serial PRIMARY KEY,\

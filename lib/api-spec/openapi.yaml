@@ -29,6 +29,137 @@ tags:
     description: Saved views management
 
 paths:
+  /fleet/summary:
+    get:
+      operationId: getFleetSummary
+      tags: [health]
+      responses:
+        "200":
+          description: Authorized fleet data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FleetSummary" }
+        "400": { description: Invalid selection }
+        "401": { description: Sign in required }
+        "403": { description: Permission denied }
+        "404": { description: Record unavailable }
+        "429": { description: Rate limit reached }
+  /fleet/preferences:
+    put:
+      operationId: setFleetPreferences
+      tags: [health]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FleetPreferences" }
+      responses:
+        "200":
+          description: Authorized fleet data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FleetPreferences" }
+        "400": { description: Invalid selection }
+        "401": { description: Sign in required }
+        "403": { description: Permission denied }
+        "404": { description: Record unavailable }
+        "429": { description: Rate limit reached }
+  /fleet/issues:
+    get:
+      operationId: listFleetIssues
+      tags: [health]
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [prompts, outages, failures, drift, backups, upgrades, alerts] } }
+        - { name: days, in: query, required: true, schema: { type: integer, enum: [7, 14, 30] } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000000 } }
+      responses:
+        "200":
+          description: Authorized fleet data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FleetPage" }
+        "400": { description: Invalid selection }
+        "401": { description: Sign in required }
+        "403": { description: Permission denied }
+        "404": { description: Record unavailable }
+        "429": { description: Rate limit reached }
+  /fleet/inbox:
+    get:
+      operationId: listFleetInbox
+      tags: [health]
+      parameters:
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [prompts, outages, failures, drift, backups, upgrades, alerts] } }
+        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, acknowledged, open] } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000000 } }
+      responses:
+        "200":
+          description: Authorized fleet data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FleetPage" }
+        "400": { description: Invalid selection }
+        "401": { description: Sign in required }
+        "403": { description: Permission denied }
+        "404": { description: Record unavailable }
+        "429": { description: Rate limit reached }
+  /fleet/receipts:
+    put:
+      operationId: saveInboxReceipt
+      tags: [health]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InboxAction" }
+      responses:
+        "200":
+          description: Authorized fleet data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboxAction" }
+        "400": { description: Invalid selection }
+        "401": { description: Sign in required }
+        "403": { description: Permission denied }
+        "404": { description: Record unavailable }
+        "429": { description: Rate limit reached }
+  /fleet/devices/{id}:
+    get:
+      operationId: getDeviceHealth
+      tags: [health]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      responses:
+        "200":
+          description: Authorized fleet data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceHealth" }
+        "400": { description: Invalid selection }
+        "401": { description: Sign in required }
+        "403": { description: Permission denied }
+        "404": { description: Record unavailable }
+        "429": { description: Rate limit reached }
+    put:
+      operationId: setDeviceMonitor
+      tags: [health]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MonitorSettings" }
+      responses:
+        "200":
+          description: Authorized fleet data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MonitorSettings" }
+        "400": { description: Invalid selection }
+        "401": { description: Sign in required }
+        "403": { description: Permission denied }
+        "404": { description: Record unavailable }
+        "429": { description: Rate limit reached }
   /healthz:
     get:
       operationId: healthCheck
@@ -2166,6 +2297,120 @@ paths:
                   $ref: "#/components/schemas/OutputGroup"
 components:
   schemas:
+    FleetPreferences:
+      type: object
+      required: [days, widgets]
+      properties:
+        days: { type: integer }
+        widgets: { type: array, items: { type: string } }
+    FleetRecord:
+      type: object
+      required: [key, kind, title, detail, at, href]
+      properties:
+        key: { type: string }
+        kind: { type: string }
+        title: { type: string }
+        detail: { type: string }
+        at: { type: string }
+        href: { type: string }
+        seen: { type: boolean }
+        acknowledged: { type: boolean }
+    FleetPage:
+      type: object
+      required: [items, total, unread]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/FleetRecord" } }
+        total: { type: integer }
+        unread: { type: integer }
+    InboxAction:
+      type: object
+      required: [key, action]
+      properties:
+        key: { type: string }
+        action: { type: string }
+    FleetDay:
+      type: object
+      required: [day, checks, reachable, finished, successful]
+      properties:
+        day: { type: string }
+        checks: { type: integer }
+        reachable: { type: integer }
+        finished: { type: integer }
+        successful: { type: integer }
+    FleetSummary:
+      type: object
+      required: [preferences, devices, groups, snippets, active, protectedDevices, knownFirmware, counts, trend, activity, frequent, upcoming]
+      properties:
+        preferences: { $ref: "#/components/schemas/FleetPreferences" }
+        devices: { type: integer }
+        groups: { type: integer }
+        snippets: { type: integer }
+        active: { type: integer }
+        protectedDevices: { type: integer }
+        knownFirmware: { type: integer }
+        counts: { $ref: "#/components/schemas/IssueCounts" }
+        trend: { type: array, items: { $ref: "#/components/schemas/FleetDay" } }
+        activity: { type: array, items: { $ref: "#/components/schemas/FleetRecord" } }
+        frequent: { type: array, items: { $ref: "#/components/schemas/FleetRecord" } }
+        upcoming: { type: array, items: { $ref: "#/components/schemas/FleetRecord" } }
+    IssueCounts:
+      type: object
+      required: [prompts, outages, failures, drift, backups, upgrades]
+      properties:
+        prompts: { type: integer }
+        outages: { type: integer }
+        failures: { type: integer }
+        drift: { type: integer }
+        backups: { type: integer }
+        upgrades: { type: integer }
+    MonitorSettings:
+      type: object
+      required: [enabled, intervalMinutes]
+      properties:
+        enabled: { type: boolean }
+        intervalMinutes: { type: integer }
+    HealthMetric:
+      type: object
+      required: [name, value]
+      properties:
+        name: { type: string }
+        value: { type: string }
+    InterfaceReading:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        running: { type: boolean }
+        rxErrors: { type: number }
+        txErrors: { type: number }
+    HealthSample:
+      type: object
+      required: [at, status, metrics, interfaces]
+      properties:
+        at: { type: string }
+        status: { type: string }
+        metrics: { type: array, items: { $ref: "#/components/schemas/HealthMetric" } }
+        interfaces: { type: array, items: { $ref: "#/components/schemas/InterfaceReading" } }
+    Outage:
+      type: object
+      required: [startedAt]
+      properties:
+        startedAt: { type: string }
+        endedAt: { type: string }
+    DeviceHealth:
+      type: object
+      required: [settings, supported, stale, status, outages, history, uptime]
+      properties:
+        settings: { $ref: "#/components/schemas/MonitorSettings" }
+        supported: { type: boolean }
+        stale: { type: boolean }
+        status: { type: string }
+        lastCheckAt: { type: string }
+        reachable: { type: boolean }
+        nextAt: { type: string }
+        outages: { type: array, items: { $ref: "#/components/schemas/Outage" } }
+        history: { type: array, items: { $ref: "#/components/schemas/HealthSample" } }
+        uptime: { type: array, items: { $ref: "#/components/schemas/FleetDay" } }
     HealthStatus:
       type: object
       properties:

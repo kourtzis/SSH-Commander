@@ -8,7 +8,8 @@ import { Router, type IRouter } from "express";
 import { db, notificationChannelsTable, alertRulesTable, alertEventsTable, encryptSecret, decryptSecret } from "@workspace/db";
 import { desc, eq, inArray, count } from "drizzle-orm";
 import { CreateAlertChannelBody, UpdateAlertChannelBody, CreateAlertRuleBody, UpdateAlertRuleBody } from "@workspace/api-zod";
-import { requireAuth, requireAdminAuth } from "../lib/auth.js";
+import {visibleAlert} from "../lib/fleet-insights.js";
+import { requireAuth, requireAdminAuth, getCurrentUser } from "../lib/auth.js";
 import { parsePagination } from "../lib/pagination.js";
 import { deliverToChannel } from "../lib/alerts.js";
 import { logAudit } from "../lib/audit.js";
@@ -312,10 +313,13 @@ router.delete("/alert-rules/:id", async (req, res) => {
 
 router.get("/alert-events", async (req, res) => {
   requireAuth(req);
+  const user=await getCurrentUser(req);
+  if(!user){res.status(401).json({error:"Unauthorized"});return;}
+  const visible=visibleAlert(user);
   const page = parsePagination(req) ?? { limit: 50, offset: 0 };
   const [items, [{ value: total }]] = await Promise.all([
-    db.select().from(alertEventsTable).orderBy(desc(alertEventsTable.createdAt)).limit(page.limit).offset(page.offset),
-    db.select({ value: count() }).from(alertEventsTable),
+    db.select().from(alertEventsTable).where(visible).orderBy(desc(alertEventsTable.createdAt)).limit(page.limit).offset(page.offset),
+    db.select({ value: count() }).from(alertEventsTable).where(visible),
   ]);
   res.json({ items, total });
 });

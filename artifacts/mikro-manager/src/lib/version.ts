@@ -1,4 +1,4 @@
-export const APP_VERSION = "2.2.0";
+export const APP_VERSION = "2.3.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,21 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "2.3.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Fleet health and notifications",
+        items: [
+          "Open any Needs Attention count to see the exact matching prompts, outages, failed jobs, drift, overdue backups or pending upgrades, then follow a link to the source.",
+          "Customize your dashboard with availability and job success trends, backup and firmware coverage, frequent failures, recent activity and upcoming schedules. Choose 7, 14 or 30 days.",
+          "Use Alerts → Inbox to filter, read, acknowledge or reopen notifications. Repeated deliveries are grouped. Jobs and prompts follow ownership rules and personal inbox state does not affect colleagues.",
+          "Review outage history and optional read-only RouterOS health samples on device pages. Missing, unsupported and stale readings are distinct from measured zeros.",
+        ],
+      },
+    ],
+  },
   {
     version: "2.2.0",
     date: "2026-12-29",

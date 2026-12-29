@@ -39,6 +39,7 @@ import app from "./app";
 import { startScheduler, stopScheduler } from "./lib/scheduler.js";
 import { startReachabilityLoop } from "./lib/reachability-loop.js";
 import { reapOrphanedJobs, reapOrphanedUpgrades } from "./lib/startup-reaper.js";
+import { startMonitor, stopMonitor } from "./lib/health-monitor.js";
 import { startMaintenanceLoop, stopMaintenanceLoop } from "./lib/maintenance-loop.js";
 import { ensureOutputSearchIndex } from "./lib/search-index.js";
 import { pool as dbPool } from "@workspace/db";
@@ -66,6 +67,7 @@ const server = app.listen(port, () => {
   void Promise.allSettled([reapOrphanedJobs(), reapOrphanedUpgrades()]).finally(() => {
     startScheduler();          // 30-second loop for scheduled jobs
     startReachabilityLoop();   // 5-minute loop for device uptime aggregates
+    startMonitor();
     startMaintenanceLoop();    // scheduled backups + audit/alert retention sweeps
     void ensureOutputSearchIndex(); // best-effort pg_trgm index for job output search
   });
@@ -100,6 +102,7 @@ function shutdown(signal: string) {
   server.close((err) => {
     if (err) log.warn({ err }, "server.close error");
     stopScheduler();
+    stopMonitor();
     stopMaintenanceLoop();
     dbPool.end()
       .catch((e) => log.warn({ err: e }, "pool.end error"))

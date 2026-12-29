@@ -1,3 +1,4 @@
+import { DeviceHealthPanel } from "@/components/fleet/device-health";
 import { useState } from "react";
 import { Link, useParams } from "wouter";
 import {
@@ -134,7 +135,7 @@ export default function DeviceOverview() {
   const backup = data.activity.find((row) => row.kind === "backup");
   const drift = data.activity.filter((row) => row.kind === "drift");
   const changed = data.driftedCount;
-  const status = data.reachable == null ? "Unavailable" : data.reachable ? "Reachable" : "Unreachable";
+  const status = data.reachable == null ? "Unavailable" : `${data.lastCheckAt && Date.now()-Date.parse(data.lastCheckAt)>900000 ? "Stale · " : ""}${data.reachable ? "Reachable" : "Unreachable"}`;
   const metrics = [
     {
       title: "Reachability",
@@ -203,6 +204,7 @@ export default function DeviceOverview() {
           </div>
         ))}
       </dl>
+      <DeviceHealthPanel key={id} id={id} />
       <History rows={data.activity} id={id} />
     </div>
   );

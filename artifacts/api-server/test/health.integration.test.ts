@@ -1,0 +1,243 @@
+import { it, expect, vi } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { EventEmitter } from "node:events";
+import express from "express";
+import type { AddressInfo } from "node:net";
+const connect = vi.hoisted(() => vi.fn());
+vi.mock("../src/lib/ssh.js", () => ({ connectSSH: connect }));
+vi.mock("../src/lib/effective-creds.js", () => ({
+  resolveEffectiveCreds: async () => ({ username: "fixture", password: "unused" }),
+}));
+// Disposable database with synthetic devices only. No SSH, delivery or probes.
+it.skipIf(!process.env.HEALTH_TEST_DB)(
+  "uses authorized counts, bounded drill-downs, inbox receipts and an opt-in collector",
+  async () => {
+    const url = new URL(process.env.HEALTH_TEST_DB!);
+    if (
+      url.pathname !== "/health_test" ||
+      url.hostname !== "localhost" ||
+      !url.searchParams.get("host")?.startsWith("/tmp/")
+    )
+      throw Error("Expected temporary health_test database");
+    // Session time must not move the first UTC day in a dashboard window.
+    url.searchParams.set("options", "-c timezone=Europe/Athens");
+    vi.stubEnv("DATABASE_URL", url.toString());
+    const {
+      db,
+      pool,
+      routersTable: routers,
+      usersTable,
+      healthMonitors: monitors,
+      healthSamples: samples,
+      batchJobsTable: jobs,
+      jobTasksTable: tasks,
+      deviceReachabilityTable: reach,
+      alertEventsTable: alerts,
+      configBackupsTable: backups,
+      upgradeRunsTable: runs,
+      upgradeTasksTable: updates,
+      goldenConfigsTable: gold,
+      driftResultsTable: drift,
+      routerGroupsTable: groups,
+    } = await import("@workspace/db");
+    const { summary, receipt, savePreferences, fleetPage, kinds } =
+      await import("../src/lib/fleet-insights.js");
+    const { monitorTick, deviceHealth } = await import("../src/lib/health-monitor.js");
+    await db.execute(
+      sql`update health_monitors set enabled=false where router_id in (select id from routers where name like 'health-fixture-%')`,
+    );
+    const prefix = `health-fixture-${Date.now()}`;
+    const [a, b, admin] = await db
+      .insert(usersTable)
+      .values(
+        ["a", "b", "admin"].map((name) => ({
+          username: prefix + name,
+          role: name === "admin" ? ("admin" as const) : ("operator" as const),
+          passwordHash: "unused",
+        })),
+      )
+      .returning();
+    const app = express();
+    app.use(express.json());
+    let actor = a.id;
+    app.use((req, _res, next) => {
+      req.session = { userId: actor } as typeof req.session;
+      next();
+    });
+    app.use((await import("../src/routes/fleet.js")).default);
+    app.use(((err, _req, res, _next) =>
+      res.status(err.status ?? 500).json({ error: err.message })) as express.ErrorRequestHandler);
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    const api = (path: string, body?: unknown) =>
+      fetch(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/fleet/${path}`,
+        body
+          ? { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+          : {},
+      );
+    try {
+      const [offline, other, live] = await db
+        .insert(routers)
+        .values(
+          ["MikroTik", "other", "MikroTik"].map((vendor, i) => ({
+            name: prefix + i,
+            vendor,
+            ipAddress: `192.0.2.${i + 1}`,
+            sshUsername: "fixture",
+            osVersion: i === 2 ? "RouterOS 7" : null,
+          })),
+        )
+        .returning();
+      const now = new Date(),
+        older = new Date(+now - 10 * 86400000);
+      const job = (createdBy: number, name: string) => ({
+        createdBy,
+        name,
+        scriptCode: "fixture",
+        status: "failed" as const,
+        failedTasks: 1,
+        totalTasks: 1,
+        completedAt: now,
+      });
+      const [mine, theirs, waiting] = await db
+        .insert(jobs)
+        .values([
+          job(a.id, "visible"),
+          job(b.id, "private"),
+          { ...job(a.id, "waiting"), status: "running", completedAt: null },
+          { ...job(a.id, "old"), completedAt: older },
+        ])
+        .returning();
+      const target = { routerId: offline.id, routerName: offline.name, routerIp: offline.ipAddress };
+      await db.insert(tasks).values([
+        { jobId: waiting.id, ...target, status: "waiting_input", promptText: "hidden" },
+        { jobId: mine.id, ...target, status: "failed", completedAt: now },
+      ]);
+      await db.insert(reach).values({
+        ...{
+          routerId: offline.id,
+          day: now.toISOString().slice(0, 10),
+          lastCheckedAt: now,
+          lastReachable: false,
+          totalChecks: 2,
+          successCount: 1,
+        },
+      });
+      await db.insert(backups).values({ ...target, kind: "manual", createdAt: older, lastSeenAt: now });
+      const [group] = await db.insert(groups).values({ name: prefix }).returning();
+      const [baseline] = await db
+        .insert(gold)
+        .values({ name: prefix, groupId: group.id, content: "" })
+        .returning();
+      await db.insert(drift).values({ ...target, goldenConfigId: baseline.id, inSync: false });
+      const [run] = await db.insert(runs).values({ name: prefix }).returning();
+      await db.insert(updates).values({ ...target, runId: run.id });
+      const alert = {
+        ruleName: "fixture",
+        eventType: "job_failed",
+        subject: "visible",
+        message: "not in feed",
+        entityKey: `job:${mine.id}`,
+        status: "sent" as const,
+      };
+      await db
+        .insert(alerts)
+        .values([
+          alert,
+          alert,
+          { ...alert, entityKey: `job:${theirs.id}`, subject: "private" },
+          ...Array(2).fill({ ...alert, eventType: "job_completed", subject: "duplicate" }),
+        ]);
+      const { recordOutages } = await import("../src/lib/reachability-loop.js");
+      await recordOutages([{ id: offline.id, ok: false, checkedAt: older }]);
+      await recordOutages([{ id: offline.id, ok: false, checkedAt: now }]);
+      expect((await deviceHealth(offline.id))?.outages).toEqual([{ startedAt: older.toISOString() }]);
+      await recordOutages([{ id: offline.id, ok: true, checkedAt: now }]);
+      expect((await deviceHealth(offline.id))?.outages[0].endedAt).toBe(now.toISOString());
+      const firstUtcDay = new Date(now);
+      firstUtcDay.setUTCHours(0, 0, 0, 0);
+      firstUtcDay.setUTCDate(firstUtcDay.getUTCDate() - 6);
+      await db.insert(jobs).values([
+        { ...job(b.id, "before UTC cutoff"), completedAt: new Date(+firstUtcDay - 1) },
+        { ...job(b.id, "at UTC cutoff"), completedAt: firstUtcDay },
+      ]);
+      const boundary = await summary(b);
+      expect(boundary.trend[0].finished).toBe(1);
+      expect(boundary.counts.failures).toBe(2);
+      const s = await summary(a);
+      expect(s.trend).toHaveLength(7);
+      expect(s.trend.at(-1)?.finished).toBe(1);
+      expect(s.protectedDevices).toBeGreaterThan(0);
+      for (const kind of kinds) {
+        const page = await fleetPage(a, false, { kind, days: 7 });
+        expect(page.total).toBe(s.counts[kind]);
+        expect(page.total).toBeGreaterThan(0);
+        expect(page.items.every((i) => i.href.startsWith("/"))).toBe(true);
+      }
+      expect(s.counts.failures).toBe(1);
+      expect((await summary(admin)).counts.failures).toBeGreaterThan(1);
+      await savePreferences(a, { days: 14, widgets: ["trends"] });
+      expect((await summary(a)).counts.failures).toBe(2);
+      expect((await summary(b)).preferences.days).toBe(7);
+      const page = await fleetPage(a, true, { kind: "alerts" });
+      expect(page.items.filter((x) => x.title === "duplicate")).toHaveLength(1);
+      expect(JSON.stringify(page)).not.toContain("private");
+      const key = `failed:${mine.id}`;
+      expect(await receipt(b, { key, action: "read" })).toBe(false);
+      expect(await receipt(a, { key, action: "acknowledge" })).toBe(true);
+      expect(await receipt(a, { key, action: "acknowledge" })).toBe(true);
+      expect((await fleetPage(a, true, { filter: "acknowledged" })).total).toBe(1);
+      expect((await fleetPage(admin, true, { filter: "acknowledged" })).total).toBe(0);
+      const firstPage = await api("issues?kind=failures&days=7");
+      expect(firstPage.status).toBe(200);
+      expect(firstPage.headers.get("ratelimit-remaining")).toBe("119");
+      expect((await api("issues?kind=failures&days=90")).status).toBe(400);
+      const settings = { enabled: true, intervalMinutes: 5 };
+      expect((await api(`devices/${live.id}`, settings)).status).toBe(403);
+      actor = admin.id;
+      const asAdmin = await api(`devices/${other.id}`, settings);
+      expect(asAdmin.status).toBe(400);
+      expect(asAdmin.headers.get("ratelimit-remaining")).toBe("119");
+      expect((await api(`devices/${offline.id}`, settings)).status).toBe(200);
+      expect((await api(`devices/${live.id}`, settings)).status).toBe(200);
+      let concurrent = 0,
+        max = 0;
+      connect.mockImplementation(async () => {
+        max = Math.max(max, ++concurrent);
+        await new Promise((r) => setTimeout(r, 4));
+        concurrent--;
+        const client = Object.assign(new EventEmitter(), {
+          end() {},
+          exec(_s: string, cb: Function) {
+            const stream = Object.assign(new EventEmitter(), { stderr: { resume() {} } });
+            cb(null, stream);
+            stream.emit("data", Buffer.from("MM:cpu=0"));
+            stream.emit("close");
+          },
+        });
+        return client;
+      });
+      await monitorTick();
+      expect((await deviceHealth(offline.id))?.status).toBe("offline");
+      expect((await deviceHealth(live.id))?.status).toBe("partial");
+      expect(connect).toHaveBeenCalledTimes(1);
+      await db.update(samples).set({ at: older }).where(eq(samples.routerId, live.id));
+      expect((await deviceHealth(live.id))?.stale).toBe(true);
+      await db.execute(
+        sql`with fleet as (insert into routers(name,ip_address,ssh_username,vendor) select ${prefix}::text||'-device-'||i,'192.0.2.7','fixture','MikroTik' from generate_series(1,1500) i returning id) insert into health_monitors(router_id,enabled,interval_minutes) select id,true,5 from fleet`,
+      );
+      await Promise.all([monitorTick(), monitorTick()]);
+      expect(max).toBeLessThanOrEqual(3);
+      expect(connect).toHaveBeenCalledTimes(13);
+      const large = await fleetPage(a, false, { kind: "backups" });
+      expect(large.total).toBeGreaterThan(1500);
+      expect(large.items).toHaveLength(25);
+    } finally {
+      server.close();
+      await pool.end();
+      vi.unstubAllEnvs();
+    }
+  },
+  20000,
+);

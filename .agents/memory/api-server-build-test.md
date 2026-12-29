@@ -28,3 +28,9 @@ transport. Level comes from `LOG_LEVEL` (default info in prod, debug in dev).
 **Why:** a bundled transport throws "unable to determine transport target"
 at runtime; plain stdout JSON is also the correct behaviour for a container
 (the orchestrator captures stdout).
+
+## Keep disposable database tests self-contained
+
+**Why:** Long-lived disposable database servers can keep the workspace waiting for a process to exit after tests finish.
+
+**How to apply:** Start an isolated test-only PostgreSQL instance and stop it in the same bounded shell run, including failure paths (an EXIT trap). Confirm it exited before closing a milestone. Never stop the application's database to clear an Agent status.

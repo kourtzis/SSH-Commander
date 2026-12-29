@@ -1,5 +1,6 @@
 // Central route aggregator — mounts all API route modules under /api
 import { Router, type IRouter } from "express";
+import fleetRouter from "./fleet.js";
 import healthRouter from "./health.js";
 import authRouter from "./auth.js";
 import usersRouter from "./users.js";
@@ -22,6 +23,7 @@ import tokensRouter from "./tokens.js";
 
 const router: IRouter = Router();
 
+router.use(fleetRouter);
 router.use(healthRouter);     // GET /api/health
 router.use(authRouter);       // POST /api/auth/login, /logout, /totp/*, GET /api/auth/me
 router.use(usersRouter);      // CRUD /api/users (admin only) + reset-totp

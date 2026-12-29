@@ -7,6 +7,240 @@
  */
 import * as zod from "zod";
 
+export const GetFleetSummaryResponse = zod.object({
+  preferences: zod.object({
+    days: zod.number(),
+    widgets: zod.array(zod.string()),
+  }),
+  devices: zod.number(),
+  groups: zod.number(),
+  snippets: zod.number(),
+  active: zod.number(),
+  protectedDevices: zod.number(),
+  knownFirmware: zod.number(),
+  counts: zod.object({
+    prompts: zod.number(),
+    outages: zod.number(),
+    failures: zod.number(),
+    drift: zod.number(),
+    backups: zod.number(),
+    upgrades: zod.number(),
+  }),
+  trend: zod.array(
+    zod.object({
+      day: zod.string(),
+      checks: zod.number(),
+      reachable: zod.number(),
+      finished: zod.number(),
+      successful: zod.number(),
+    }),
+  ),
+  activity: zod.array(
+    zod.object({
+      key: zod.string(),
+      kind: zod.string(),
+      title: zod.string(),
+      detail: zod.string(),
+      at: zod.string(),
+      href: zod.string(),
+      seen: zod.boolean().optional(),
+      acknowledged: zod.boolean().optional(),
+    }),
+  ),
+  frequent: zod.array(
+    zod.object({
+      key: zod.string(),
+      kind: zod.string(),
+      title: zod.string(),
+      detail: zod.string(),
+      at: zod.string(),
+      href: zod.string(),
+      seen: zod.boolean().optional(),
+      acknowledged: zod.boolean().optional(),
+    }),
+  ),
+  upcoming: zod.array(
+    zod.object({
+      key: zod.string(),
+      kind: zod.string(),
+      title: zod.string(),
+      detail: zod.string(),
+      at: zod.string(),
+      href: zod.string(),
+      seen: zod.boolean().optional(),
+      acknowledged: zod.boolean().optional(),
+    }),
+  ),
+});
+
+export const SetFleetPreferencesBody = zod.object({
+  days: zod.number(),
+  widgets: zod.array(zod.string()),
+});
+
+export const SetFleetPreferencesResponse = zod.object({
+  days: zod.number(),
+  widgets: zod.array(zod.string()),
+});
+
+export const listFleetIssuesQueryOffsetMin = 0;
+export const listFleetIssuesQueryOffsetMax = 1000000;
+
+export const ListFleetIssuesQueryParams = zod.object({
+  kind: zod.enum([
+    "prompts",
+    "outages",
+    "failures",
+    "drift",
+    "backups",
+    "upgrades",
+    "alerts",
+  ]),
+  days: zod.union([zod.literal(7), zod.literal(14), zod.literal(30)]),
+  offset: zod.coerce
+    .number()
+    .min(listFleetIssuesQueryOffsetMin)
+    .max(listFleetIssuesQueryOffsetMax)
+    .optional(),
+});
+
+export const ListFleetIssuesResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      key: zod.string(),
+      kind: zod.string(),
+      title: zod.string(),
+      detail: zod.string(),
+      at: zod.string(),
+      href: zod.string(),
+      seen: zod.boolean().optional(),
+      acknowledged: zod.boolean().optional(),
+    }),
+  ),
+  total: zod.number(),
+  unread: zod.number(),
+});
+
+export const listFleetInboxQueryOffsetMin = 0;
+export const listFleetInboxQueryOffsetMax = 1000000;
+
+export const ListFleetInboxQueryParams = zod.object({
+  kind: zod
+    .enum([
+      "prompts",
+      "outages",
+      "failures",
+      "drift",
+      "backups",
+      "upgrades",
+      "alerts",
+    ])
+    .optional(),
+  filter: zod.enum(["all", "unread", "acknowledged", "open"]).optional(),
+  offset: zod.coerce
+    .number()
+    .min(listFleetInboxQueryOffsetMin)
+    .max(listFleetInboxQueryOffsetMax)
+    .optional(),
+});
+
+export const ListFleetInboxResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      key: zod.string(),
+      kind: zod.string(),
+      title: zod.string(),
+      detail: zod.string(),
+      at: zod.string(),
+      href: zod.string(),
+      seen: zod.boolean().optional(),
+      acknowledged: zod.boolean().optional(),
+    }),
+  ),
+  total: zod.number(),
+  unread: zod.number(),
+});
+
+export const SaveInboxReceiptBody = zod.object({
+  key: zod.string(),
+  action: zod.string(),
+});
+
+export const SaveInboxReceiptResponse = zod.object({
+  key: zod.string(),
+  action: zod.string(),
+});
+
+export const getDeviceHealthPathIdMax = 2147483647;
+
+export const GetDeviceHealthParams = zod.object({
+  id: zod.coerce.number().min(1).max(getDeviceHealthPathIdMax),
+});
+
+export const GetDeviceHealthResponse = zod.object({
+  settings: zod.object({
+    enabled: zod.boolean(),
+    intervalMinutes: zod.number(),
+  }),
+  supported: zod.boolean(),
+  stale: zod.boolean(),
+  status: zod.string(),
+  lastCheckAt: zod.string().optional(),
+  reachable: zod.boolean().optional(),
+  nextAt: zod.string().optional(),
+  outages: zod.array(
+    zod.object({
+      startedAt: zod.string(),
+      endedAt: zod.string().optional(),
+    }),
+  ),
+  history: zod.array(
+    zod.object({
+      at: zod.string(),
+      status: zod.string(),
+      metrics: zod.array(
+        zod.object({
+          name: zod.string(),
+          value: zod.string(),
+        }),
+      ),
+      interfaces: zod.array(
+        zod.object({
+          name: zod.string(),
+          running: zod.boolean().optional(),
+          rxErrors: zod.number().optional(),
+          txErrors: zod.number().optional(),
+        }),
+      ),
+    }),
+  ),
+  uptime: zod.array(
+    zod.object({
+      day: zod.string(),
+      checks: zod.number(),
+      reachable: zod.number(),
+      finished: zod.number(),
+      successful: zod.number(),
+    }),
+  ),
+});
+
+export const setDeviceMonitorPathIdMax = 2147483647;
+
+export const SetDeviceMonitorParams = zod.object({
+  id: zod.coerce.number().min(1).max(setDeviceMonitorPathIdMax),
+});
+
+export const SetDeviceMonitorBody = zod.object({
+  enabled: zod.boolean(),
+  intervalMinutes: zod.number(),
+});
+
+export const SetDeviceMonitorResponse = zod.object({
+  enabled: zod.boolean(),
+  intervalMinutes: zod.number(),
+});
+
 /**
  * @summary Health check
  */

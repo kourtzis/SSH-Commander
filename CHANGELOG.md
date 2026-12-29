@@ -12,6 +12,18 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [2.3.0] - 2026-12-29
+
+### Fleet health and notifications
+
+- Open any Needs Attention count to see the exact matching prompts, outages, failed jobs, drift, overdue backups or pending upgrades, then follow a link to the source.
+- Customize your dashboard with availability and job success trends, backup and firmware coverage, frequent failures, recent activity and upcoming schedules. Choose 7, 14 or 30 days.
+- Use Alerts → Inbox to filter, read, acknowledge or reopen notifications. Repeated deliveries are grouped. Jobs and prompts follow ownership rules and personal inbox state does not affect colleagues.
+- Review outage history and optional read-only RouterOS health samples on device pages. Missing, unsupported and stale readings are distinct from measured zeros.
+- Back up PostgreSQL first. Docker startup applies additive monitoring, notification and preference tables and alert source keys. Local installations should run `pnpm --filter @workspace/db run push` before restarting. Monitoring is off by default; outage history begins with observed checks after upgrade.
+
+---
+
 ## [2.2.0] - 2026-12-29
 
 ### Smart Groups and staged rollouts

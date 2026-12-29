@@ -1,0 +1,165 @@
+import { db, type User, fleetPreferences } from "@workspace/db";
+import type { FleetSummary, FleetRecord, FleetDay, InboxAction, FleetPreferences } from "@workspace/api-zod";
+import { eq, sql, type SQL } from "drizzle-orm";
+
+export const widgets = ["inventory", "trends", "coverage", "frequent", "activity", "upcoming"] as const;
+export const kinds = ["prompts", "outages", "failures", "drift", "backups", "upgrades"] as const;
+type Viewer = Pick<User, "id" | "role">;
+const scope = (u: Viewer) => (u.role === "admin" ? sql`true` : sql`j.created_by=${u.id}`);
+const cutoff = (days: number) =>
+  sql`((now() at time zone 'UTC')::date - (${days}::integer - 1))::timestamp at time zone 'UTC'`;
+const recentReach = sql`select distinct on (router_id) router_id, last_reachable, last_checked_at from device_reachability where last_checked_at is not null order by router_id,last_checked_at desc`;
+const captures = sql`select router_id,max(coalesce(last_seen_at,created_at)) as captured from config_backups where status='success' group by router_id`;
+
+// One definition for counts, paged drill-downs and the live inbox. Days apply
+// only to historical failures: a live outage or prompt must not age out.
+function issues(u: Viewer, days: number) {
+  return sql`
+ select 'prompt:'||t.id as key,'prompts' as kind,j.name as title,t.router_name||' · Waiting for input' as detail,coalesce(t.started_at,j.created_at) as at,'/jobs/'||j.id as href
+ from job_tasks t join batch_jobs j on j.id=t.job_id where ${scope(u)} and j.status='running' and t.status='waiting_input'
+ union all
+ select 'down:'||r.id||':'||coalesce(o.id::text,'initial'),'outages',r.name,'Last check unreachable: '||r.ip_address,a.last_checked_at,'/routers/'||r.id
+ from routers r join (${recentReach}) a on a.router_id=r.id left join device_outages o on o.router_id=r.id and o.ended_at is null where not a.last_reachable
+ union all
+ select 'failed:'||j.id,'failures',j.name,j.failed_tasks||' of '||j.total_tasks||' tasks failed',coalesce(j.completed_at,j.created_at),'/jobs/'||j.id from batch_jobs j
+ where ${scope(u)} and (j.status='failed' or (j.status='completed' and j.failed_tasks>0)) and coalesce(j.completed_at,j.created_at)>=${cutoff(days)}
+ union all
+ select 'drift:'||d.golden_config_id||':'||d.router_id,'drift',d.router_name,g.name||' · Configuration differs',d.checked_at,'/drift?baseline='||d.golden_config_id
+ from drift_results d join golden_configs g on g.id=d.golden_config_id where not d.in_sync
+ union all
+ select 'backup:'||r.id||':'||coalesce(extract(epoch from b.captured)::bigint::text,'none'),'backups',r.name,case when b.captured is null then 'No successful backup · added' else 'Last successful backup' end,coalesce(b.captured,r.created_at),'/backups?device='||r.id
+ from routers r left join (${captures}) b on b.router_id=r.id where b.captured is null or b.captured<now()-interval '24 hours'
+ union all
+ select 'upgrade:'||t.id,'upgrades',t.router_name,r.name||' · '||replace(t.status::text,'_',' '),coalesce(t.started_at,r.created_at),'/upgrades?run='||r.id
+ from upgrade_tasks t join upgrade_runs r on t.run_id=r.id where r.status='running' and t.status in ('pending','backing_up','upgrading','rebooting','verifying')`;
+}
+
+// Legacy deliveries without a job identity cannot prove ownership. Keep them
+// admin-only for job/schedule events; never guess ownership from subject text.
+export const visibleAlert = (u: Viewer) =>
+  u.role === "admin"
+    ? sql`true`
+    : sql`(alert_events.event_type not in ('job_failed','job_completed','schedule_failed') or exists(select 1 from batch_jobs j where 'job:'||j.id=alert_events.entity_key and j.created_by=${u.id}))`;
+function feed(u: Viewer) {
+  return sql`
+ with live as (${issues(u, 30)}), deliveries as (
+ select distinct on (identity) identity as key,'alerts' as kind,subject as title,replace(event_type,'_',' ')||' · '||status::text as detail,created_at as at,
+ case when entity_key ~ '^job:[0-9]+$' then '/jobs/'||split_part(entity_key,':',2)
+ when entity_key ~ '^router:[0-9]+$' then '/routers/'||split_part(entity_key,':',2)
+ when entity_key ~ '^upgrade:[0-9]+$' then '/upgrades?run='||split_part(entity_key,':',2)
+ when entity_key ~ '^golden:[0-9]+$' then '/drift?baseline='||split_part(entity_key,':',2)
+ else '/alerts?tab=history' end as href
+ from (select a.*,case when event_type in ('job_failed','schedule_failed') and entity_key like 'job:%' then 'failed:'||split_part(entity_key,':',2)
+ else 'event:'||event_type||':'||coalesce(entity_key,md5(subject))||':'||(created_at at time zone 'UTC')::date end as identity
+ from (select event_type,subject,status,created_at,entity_key,id from alert_events where status<>'suppressed' and ${visibleAlert(u)} and created_at>=${cutoff(30)}) a) events
+ order by identity,created_at desc,id desc),
+ combined as (select * from live union all select d.* from deliveries d where not exists(select 1 from live l where l.key=d.key or (l.kind='outages' and d.key like 'event:device_down:%' and d.href=l.href)))
+ select c.*,coalesce(m.seen,false) as seen,coalesce(m.acknowledged,false) as acknowledged from combined c left join inbox_marks m on m.user_id=${u.id} and m.event_key=c.key`;
+}
+
+export async function fleetPage(
+  u: Viewer,
+  inbox: boolean,
+  {
+    kind,
+    days = 7,
+    offset = 0,
+    filter = "all",
+  }: { kind?: string; days?: number; offset?: number; filter?: string },
+) {
+  const source = inbox
+    ? feed(u)
+    : sql`select i.*,false as seen,false as acknowledged from (${issues(u, days)}) i`;
+  const state =
+    filter === "unread"
+      ? sql`not seen`
+      : filter === "acknowledged"
+        ? sql`acknowledged`
+        : filter === "open"
+          ? sql`not acknowledged`
+          : sql`true`;
+  const {
+    rows: [page],
+  } = await db.execute<{
+    items: FleetRecord[];
+    total: number;
+    unread: number;
+  }>(sql`with records as (${source}),filtered as (select * from records where ${state} and ${kind ? sql`kind=${kind}` : sql`true`})
+ select (select count(*)::int from filtered) as total,(select count(*)::int from records where not seen) as unread,
+ coalesce((select json_agg(p) from (select * from filtered order by at desc,key limit 25 offset ${offset}) p),'[]') as items`);
+  return page;
+}
+export async function receipt(u: Viewer, { key, action }: InboxAction) {
+  const row = await db.execute(sql`insert into inbox_marks(user_id,event_key,seen,acknowledged,changed_at)
+ select ${u.id},key,${action !== "unread"},${action === "acknowledge"},now() from (${feed(u)}) authorized where key=${key}
+ on conflict(user_id,event_key) do update set seen=excluded.seen, acknowledged=case when ${action}='read' then inbox_marks.acknowledged else excluded.acknowledged end,changed_at=now() returning user_id`);
+  return row.rows.length === 1;
+}
+export async function savePreferences(u: Viewer, p: FleetPreferences) {
+  await db
+    .insert(fleetPreferences)
+    .values({ ...p, userId: u.id })
+    .onConflictDoUpdate({ target: fleetPreferences.userId, set: p });
+}
+const records = async (query: SQL) => (await db.execute<FleetRecord & Record<string, unknown>>(query)).rows;
+export async function summary(u: Viewer): Promise<FleetSummary> {
+  const [prefs] = await db
+    .select({ days: fleetPreferences.days, widgets: fleetPreferences.widgets })
+    .from(fleetPreferences)
+    .where(eq(fleetPreferences.userId, u.id));
+  const preferences = prefs ?? { days: 7, widgets: [...widgets] },
+    days = preferences.days;
+  const show = (key: string) => preferences.widgets.includes(key);
+  const [totals, issueCounts, trend, activity, frequent, upcoming] = await Promise.all([
+    db.execute<
+      Record<string, number>
+    >(sql`select count(*)::int as devices,count(*) filter(where nullif(trim(r.os_version),'') is not null)::int as firmware,
+ count(*) filter(where b.captured>=now()-interval '24 hours')::int as protected,
+ (select count(*)::int from router_groups) as groups,(select count(*)::int from snippets) as snippets,
+ (select count(*)::int from batch_jobs j where ${scope(u)} and j.status in ('pending','running')) as active from routers r left join (${captures}) b on b.router_id=r.id`),
+    db.execute<{ kind: (typeof kinds)[number]; n: number }>(
+      sql`select kind,count(*)::int n from (${issues(u, days)}) i group by kind`,
+    ),
+    show("trends")
+      ? db.execute<
+          FleetDay & Record<string, unknown>
+        >(sql`with axis as (select (now() at time zone 'UTC')::date-i as day from generate_series(0,${days}::int-1) i),
+ reach as (select day,sum(total_checks)::int checks,sum(success_count)::int reachable from device_reachability where day>=(select min(day) from axis) group by day),
+ runs as (select (coalesce(j.completed_at,j.created_at) at time zone 'UTC')::date as day,count(*)::int as finished,count(*) filter(where j.status='completed' and j.failed_tasks=0)::int as successful from batch_jobs j where ${scope(u)} and j.status in ('failed','completed') and coalesce(j.completed_at,j.created_at)>=${cutoff(days)} group by 1)
+ select axis.day::text as day,coalesce(checks,0) checks,coalesce(reachable,0) reachable,coalesce(finished,0) finished,coalesce(successful,0) successful from axis left join reach using(day) left join runs using(day) order by axis.day`)
+      : { rows: [] },
+    show("activity")
+      ? records(sql`select * from (
+ (select 'job:'||j.id as key,'job' as kind,j.name as title,j.status::text as detail,coalesce(j.completed_at,j.created_at) as at,'/jobs/'||j.id as href from batch_jobs j where ${scope(u)} and coalesce(j.completed_at,j.created_at)>=${cutoff(days)} order by 5 desc limit 8)
+ union all (select 'backup:'||id,'backup',router_name,status::text,coalesce(last_seen_at,created_at),'/backups?device='||router_id||'&backup='||id from config_backups where coalesce(last_seen_at,created_at)>=${cutoff(days)} order by 5 desc limit 8)
+ union all (select 'upgrade:'||id,'upgrade',name,status::text,coalesce(completed_at,created_at),'/upgrades?run='||id from upgrade_runs where coalesce(completed_at,created_at)>=${cutoff(days)} order by 5 desc limit 8)) a order by at desc limit 8`)
+      : [],
+    show("frequent")
+      ? records(
+          sql`select 'failure:'||t.router_id as key,'failures' as kind,coalesce(r.name,max(t.router_name)) as title,count(*)||' failed tasks' as detail,max(t.completed_at) as at,case when r.id is null then '/jobs' else '/routers/'||r.id end as href from job_tasks t join batch_jobs j on j.id=t.job_id left join routers r on r.id=t.router_id where ${scope(u)} and t.status='failed' and t.completed_at>=${cutoff(days)} group by t.router_id,r.id order by count(*) desc,t.router_id limit 6`,
+        )
+      : [],
+    show("upcoming")
+      ? records(
+          sql`select 'schedule:'||s.id as key,'schedule' as kind,s.name as title,coalesce(j.rollout#>>'{settings,window,zone}',s.type::text) as detail,s.next_run_at as at,'/scheduler' as href from schedules s join batch_jobs j on j.id=s.job_id where s.enabled and s.next_run_at>=now() and s.next_run_at<now()+${days}::int*interval '1 day' and ${u.role === "admin" ? sql`true` : sql`s.created_by=${u.id}`} order by s.next_run_at limit 8`,
+        )
+      : [],
+  ]);
+  const counts = { prompts: 0, outages: 0, failures: 0, drift: 0, backups: 0, upgrades: 0 };
+  for (const { kind, n } of issueCounts.rows) counts[kind] = n;
+  const { devices, groups, snippets, active, firmware, protected: protectedDevices } = totals.rows[0];
+  return {
+    preferences,
+    counts,
+    devices,
+    groups,
+    snippets,
+    active,
+    knownFirmware: firmware,
+    protectedDevices,
+    trend: trend.rows,
+    activity,
+    frequent,
+    upcoming,
+  };
+}

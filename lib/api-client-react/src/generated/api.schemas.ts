@@ -5,6 +5,107 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+export interface FleetPreferences {
+  days: number;
+  widgets: string[];
+}
+
+export interface FleetRecord {
+  key: string;
+  kind: string;
+  title: string;
+  detail: string;
+  at: string;
+  href: string;
+  seen?: boolean;
+  acknowledged?: boolean;
+}
+
+export interface FleetPage {
+  items: FleetRecord[];
+  total: number;
+  unread: number;
+}
+
+export interface InboxAction {
+  key: string;
+  action: string;
+}
+
+export interface FleetDay {
+  day: string;
+  checks: number;
+  reachable: number;
+  finished: number;
+  successful: number;
+}
+
+export interface IssueCounts {
+  prompts: number;
+  outages: number;
+  failures: number;
+  drift: number;
+  backups: number;
+  upgrades: number;
+}
+
+export interface FleetSummary {
+  preferences: FleetPreferences;
+  devices: number;
+  groups: number;
+  snippets: number;
+  active: number;
+  protectedDevices: number;
+  knownFirmware: number;
+  counts: IssueCounts;
+  trend: FleetDay[];
+  activity: FleetRecord[];
+  frequent: FleetRecord[];
+  upcoming: FleetRecord[];
+}
+
+export interface MonitorSettings {
+  enabled: boolean;
+  intervalMinutes: number;
+}
+
+export interface HealthMetric {
+  name: string;
+  value: string;
+}
+
+export interface InterfaceReading {
+  name: string;
+  running?: boolean;
+  rxErrors?: number;
+  txErrors?: number;
+}
+
+export interface HealthSample {
+  at: string;
+  status: string;
+  metrics: HealthMetric[];
+  interfaces: InterfaceReading[];
+}
+
+export interface Outage {
+  startedAt: string;
+  endedAt?: string;
+}
+
+export interface DeviceHealth {
+  settings: MonitorSettings;
+  supported: boolean;
+  stale: boolean;
+  status: string;
+  lastCheckAt?: string;
+  reachable?: boolean;
+  nextAt?: string;
+  outages: Outage[];
+  history: HealthSample[];
+  uptime: FleetDay[];
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -1440,6 +1541,71 @@ export interface OutputSearchPage {
   items: OutputSearchHit[];
   total: number;
 }
+
+export type ListFleetIssuesParams = {
+  kind: ListFleetIssuesKind;
+  days: ListFleetIssuesDays;
+  /**
+   * @minimum 0
+   * @maximum 1000000
+   */
+  offset?: number;
+};
+
+export type ListFleetIssuesKind =
+  (typeof ListFleetIssuesKind)[keyof typeof ListFleetIssuesKind];
+
+export const ListFleetIssuesKind = {
+  prompts: "prompts",
+  outages: "outages",
+  failures: "failures",
+  drift: "drift",
+  backups: "backups",
+  upgrades: "upgrades",
+  alerts: "alerts",
+} as const;
+
+export type ListFleetIssuesDays =
+  (typeof ListFleetIssuesDays)[keyof typeof ListFleetIssuesDays];
+
+export const ListFleetIssuesDays = {
+  NUMBER_7: 7,
+  NUMBER_14: 14,
+  NUMBER_30: 30,
+} as const;
+
+export type ListFleetInboxParams = {
+  kind?: ListFleetInboxKind;
+  filter?: ListFleetInboxFilter;
+  /**
+   * @minimum 0
+   * @maximum 1000000
+   */
+  offset?: number;
+};
+
+export type ListFleetInboxKind =
+  (typeof ListFleetInboxKind)[keyof typeof ListFleetInboxKind];
+
+export const ListFleetInboxKind = {
+  prompts: "prompts",
+  outages: "outages",
+  failures: "failures",
+  drift: "drift",
+  backups: "backups",
+  upgrades: "upgrades",
+  alerts: "alerts",
+} as const;
+
+export type ListFleetInboxFilter =
+  (typeof ListFleetInboxFilter)[keyof typeof ListFleetInboxFilter];
+
+export const ListFleetInboxFilter = {
+  all: "all",
+  unread: "unread",
+  acknowledged: "acknowledged",
+  open: "open",
+} as const;
 
 export type GetGroupsCounts200 = {
   [key: string]: {
