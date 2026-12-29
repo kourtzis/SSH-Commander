@@ -56,6 +56,13 @@ const accounts = {
 } satisfies Record<string, User>;
 export type Actor = keyof typeof accounts;
 
+const inspectionErrors = {
+  403: "This operation is not available for your account or targets.",
+  409: "Targets, change or schedule changed. Withdraw this request and submit it again.",
+  503: "Service unavailable.",
+};
+export type InspectionError = keyof typeof inspectionErrors;
+
 const template: JobBlueprintRecord = {
   id: 12,
   revision: 3,
@@ -197,7 +204,11 @@ export function createTransport(
   const books = [original];
   const changes: ChangeRecord[] = [];
   const writes: { actor: Actor; path: string; body: unknown }[] = [];
-  const stale = new Set<number>();
+  const failures = new Map<number, InspectionError>();
+  function setInspectionError(id: number, status: InspectionError | null) {
+    if (status === null) failures.delete(id);
+    else failures.set(id, status);
+  }
   const held = new Map<number, Promise<void>>();
   const decisions = new Map<number, Promise<void>>();
   const inbox = new Map<number, Promise<void>>();
@@ -315,6 +326,11 @@ export function createTransport(
       }
       if (change && path === "/api/governance/decision") {
         const { id, action, reason } = body as ChangeDecision;
+        // Only a confirmed mismatch permits closing an uninspectable request.
+        const failure = failures.get(id);
+        if (failure && (failure !== 409 || (action !== "reject" && action !== "withdraw"))) {
+          throw new Error(`Unexpected decision after inspection ${failure}: ${action}`);
+        }
         const open = change.review === "pending" || change.review === "approved";
         const reject =
           !mine && change.review === "pending" && action === "reject" && reason.trim().length >= 3;
@@ -326,8 +342,6 @@ export function createTransport(
           }
           return { id };
         }
-        // A forbidden start must fail the test, even if the UI catches the error.
-        if (stale.has(id)) throw new Error(`Unexpected stale decision: ${action}`);
         if (id === summary.reviewId && !mine && action === "approve" && change.review === "pending") {
           approve(change);
           return { id };
@@ -343,12 +357,11 @@ export function createTransport(
   async function respond(actor: Actor, method: string, path: string, body?: unknown) {
     if (method === "GET" && path === "/api/governance") await inbox.get(0);
     const inspection = /^\/api\/governance\/reviews\/(\d+)$/.exec(path);
-    if (method === "GET" && inspection) await held.get(Number(inspection[1]));
-    if (method === "GET" && inspection && stale.has(Number(inspection[1]))) {
-      return {
-        status: 409,
-        json: { error: "Targets, change or schedule changed. Withdraw this request and submit it again." },
-      };
+    if (method === "GET" && inspection) {
+      const id = Number(inspection[1]);
+      await held.get(id);
+      const status = failures.get(id);
+      if (status) return { status, json: { error: inspectionErrors[status] } };
     }
     // Unlike an inspection, a slow decision has already reached the server.
     // Record and apply every POST immediately; only delay delivering its reply.
@@ -372,6 +385,6 @@ export function createTransport(
       }
       change.review = change.summary.state = "expired";
     },
-    invalidateSnapshot: (id: number) => stale.add(id),
+    setInspectionError,
   };
 }

@@ -324,9 +324,29 @@ it.skipIf(!process.env.CHANGE_TEST_DB)(
         .where(eq(reviews.id, expired.reviewId!));
       await expireReviews();
       await until(expired.id, "expired");
+
+      // A scoped requester can still see these devices but can no longer
+      // author this runbook. The request remains visible and can be closed.
+      const scoped = await until(await start(), "review");
+      const scopedId = scoped.reviewId!;
+      await inspect(await access(reviewer), scopedId);
+      await db.insert(accessRules).values({
+        userId: owner.id,
+        grants: ids.map((id) => ({ type: "device", id, operations: ["view", "run"] })),
+      });
+      await expect(inspect(await access(reviewer), scopedId)).rejects.toMatchObject({ status: 409 });
+      await expect(inspect(await access(owner), scopedId)).rejects.toMatchObject({ status: 409 });
+      await expect(inspect(await access(delegate), scopedId)).rejects.toMatchObject({ status: 403 });
+      await expect(decide(reviewer, scopedId, "approve", "Checked")).rejects.toThrow();
+      await decide(reviewer, scopedId, "reject", "Requester access changed");
+      await until(scoped.id, "rejected");
+      await db.delete(accessRules).where(eq(accessRules.userId, owner.id));
+
       const revoked = await until(await start(), "review");
       await decide(reviewer, revoked.reviewId!, "approve", "Checked");
       await db.insert(accessRules).values({ userId: owner.id, grants: [] });
+      await expect(inspect(await access(owner), revoked.reviewId!)).rejects.toMatchObject({ status: 403 });
+      await expect(inspect(await access(reviewer), revoked.reviewId!)).rejects.toMatchObject({ status: 409 });
       await expect(decide(owner, revoked.reviewId!, "release", "")).rejects.toThrow();
       await api(path, undefined, 403);
       await db.delete(accessRules).where(eq(accessRules.userId, owner.id));

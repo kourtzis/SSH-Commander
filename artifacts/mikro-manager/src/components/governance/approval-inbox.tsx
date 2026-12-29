@@ -103,7 +103,7 @@ function Requirements({ current }: { current: ReviewRequirements }) {
 }
 function Inspection({ r, overdue }: { r: ChangeReview; overdue: boolean }) {
   const queryKey = getInspectChangeQueryKey(r.id);
-  const { data, isError, fetchStatus, isFetchedAfterMount } = useInspectChange(r.id, {
+  const inspection = useInspectChange(r.id, {
     query: { queryKey, retry: false, staleTime: 0, refetchOnMount: "always" },
   });
   const [reason, setReason] = useState(""),
@@ -112,14 +112,19 @@ function Inspection({ r, overdue }: { r: ChangeReview; overdue: boolean }) {
     [confirming, setConfirming] = useState(false);
   const withdraw = useRef<HTMLButtonElement>(null);
   const deciding = useRef(false);
+  const notice = useRef<HTMLParagraphElement>(null);
   const client = useQueryClient();
-  // Cached data is still present on a background fetch, even when paused
-  // offline. Never offer it as a successfully revalidated inspection.
-  const checking = !isFetchedAfterMount || fetchStatus !== "idle";
-  const ready = !overdue && !busy && !checking && !isError && !!data;
+  // A failed, pending or paused refetch can still carry the last successful response.
+  const checking = !inspection.isFetchedAfterMount || inspection.fetchStatus !== "idle";
+  const data = !checking && inspection.isSuccess ? inspection.data : undefined;
+  const failure = checking ? null : inspection.error;
+  const mismatch = failure?.status === 409;
+  // Allow closing during an ordinary recheck, but not after denial or during outage recovery.
+  const canClose = !overdue && !busy && (inspection.isSuccess || mismatch);
+  const ready = canClose && !!data;
   useEffect(() => {
-    if (isError || overdue) setConfirming(false);
-  }, [isError, overdue]);
+    if (inspection.isError || overdue) setConfirming(false);
+  }, [inspection.isError, overdue]);
 
   function current() {
     // A refetch can start before React commits the disabled button state.
@@ -137,8 +142,8 @@ function Inspection({ r, overdue }: { r: ChangeReview; overdue: boolean }) {
     // A burst of activations can reach this handler before React commits
     // the disabled fieldset. Claim the decision synchronously.
     // Recheck wall time synchronously in case the browser delayed our timer.
-    if (deciding.current || pastDeadline(r) || ((action === "approve" || action === "release") && !current()))
-      return;
+    if (deciding.current || !canClose || pastDeadline(r)) return;
+    if ((action === "approve" || action === "release") && !current()) return;
     deciding.current = true;
     setBusy(true);
     setError("");
@@ -154,12 +159,36 @@ function Inspection({ r, overdue }: { r: ChangeReview; overdue: boolean }) {
   }
   return (
     <section className="space-y-3 mt-4 border-t pt-4">
-      {isError ? (
+      {mismatch ? (
         <p role="alert">
           The snapshot no longer matches. Withdraw or reject this request and submit a fresh change.
         </p>
-      ) : checking || !data ? (
-        <p role="status">Checking the snapshot…</p>
+      ) : failure?.status === 401 ? (
+        <p role="alert" ref={notice} tabIndex={-1}>
+          Sign in again to inspect this request.
+        </p>
+      ) : failure?.status === 403 ? (
+        <p role="alert" ref={notice} tabIndex={-1}>
+          You don’t have access to inspect this request. Ask an administrator to check your permissions.
+        </p>
+      ) : failure ? (
+        <>
+          <p role="alert" ref={notice} tabIndex={-1}>
+            Inspection is temporarily unavailable. Retrying won’t submit a decision.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void inspection.refetch({ cancelRefetch: false })}
+          >
+            Retry inspection
+          </Button>
+        </>
+      ) : !data ? (
+        <p role="status">
+          {inspection.isPaused ? "Waiting for a connection to check the snapshot…" : "Checking the snapshot…"}
+        </p>
       ) : (
         <>
           <strong>{data.name}</strong>
@@ -192,7 +221,7 @@ function Inspection({ r, overdue }: { r: ChangeReview; overdue: boolean }) {
         </>
       )}
       {busy && <p role="status">Submitting decision…</p>}
-      <fieldset disabled={busy || overdue} aria-busy={busy} className="flex flex-wrap gap-2">
+      <fieldset disabled={!canClose} aria-busy={busy} className="flex flex-wrap gap-2">
         {r.state === "pending" && r.canReview && (
           <>
             <label className="w-full">
@@ -214,7 +243,7 @@ function Inspection({ r, overdue }: { r: ChangeReview; overdue: boolean }) {
         )}
         {r.mine && r.state === "approved" && (
           <AlertDialog
-            open={confirming && !isError && !overdue}
+            open={confirming && !inspection.isError && !overdue}
             onOpenChange={(open) => setConfirming(open && current())}
           >
             <AlertDialogTrigger asChild>
@@ -227,7 +256,7 @@ function Inspection({ r, overdue }: { r: ChangeReview; overdue: boolean }) {
                   document.getElementById(`approval-deadline-${r.id}`)?.focus();
                 } else if (!ready && withdraw.current) {
                   event.preventDefault();
-                  withdraw.current.focus();
+                  (notice.current ?? withdraw.current).focus();
                 }
               }}
             >

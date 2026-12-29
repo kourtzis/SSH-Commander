@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createTransport, largeInventory, longSite, type Actor } from "./runbook-transport";
+import {
+  createTransport,
+  largeInventory,
+  longSite,
+  type Actor,
+  type InspectionError,
+} from "./runbook-transport";
 
 async function signIn(page: Page, api: ReturnType<typeof createTransport>, actor: Actor) {
   // Install before navigation. Only Vite assets and the local app can reach
@@ -190,9 +196,9 @@ test("save, preview, independently approve and explicitly release a runbook", as
 for (const actor of ["reviewer", "requester"] as const) {
   const reviewing = actor === "reviewer";
   const action = reviewing ? "reject" : "withdraw";
-  test(`a changed proposal lets the ${actor} ${action} but not ${reviewing ? "approve" : "release"}`, async ({
-    page,
-  }) => {
+  const inspectionUrl = "**/api/governance/reviews/7";
+
+  async function reopenWithFailure(page: Page, status: InspectionError) {
     const api = createTransport(reviewing ? "pending" : "approved");
     await signIn(page, api, actor);
     await page.goto("/governance?tab=approvals&review=7");
@@ -200,25 +206,44 @@ for (const actor of ["reviewer", "requester"] as const) {
     const safe = button(page, reviewing ? "Reject" : "Withdraw");
     const reason = page.getByRole("textbox", { name: "Decision reason" });
     const command = page.getByText("/system identity set name=north-new", { exact: true });
+    const details = page.getByText(
+      /Branch names|Execution settings|192\.0\.2\.1|north-old|north-new|Proposed configuration/,
+    );
+    const retry = button(page, "Retry inspection");
     await expect(command).toBeVisible();
     if (reviewing) await reason.fill("Checked device");
     await expect(start).toBeEnabled();
 
-    // Reopen the same request with a warm query cache. The previous good
-    // response must not keep the decision enabled after a 409.
+    // The cached success must not expose targets or authorize a decision.
     await button(page, "Close").press("Enter");
     await expect(command).toHaveCount(0);
-    api.invalidateSnapshot(7);
-    const inspection = page.waitForResponse("**/api/governance/reviews/7");
+    api.setInspectionError(7, status);
+    const inspection = page.waitForResponse(inspectionUrl);
     await button(page, "Inspect change").press("Enter");
-    expect((await inspection).status()).toBe(409);
+    expect((await inspection).status()).toBe(status);
     const alert = page.getByRole("main").getByRole("alert");
     await expect(alert).toBeVisible();
+    await expect(details).toHaveCount(0);
+    await expect(start).toBeDisabled();
+    if (status !== 409) {
+      if (reviewing) await expect(reason).toBeDisabled();
+      await expect(safe).toBeDisabled();
+      await safe.evaluate((element: HTMLButtonElement) => element.click());
+    }
+    await start.evaluate((element: HTMLButtonElement) => element.click());
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(api.writes).toEqual([]);
+    return { api, start, safe, reason, command, details, retry, alert };
+  }
+
+  test(`a changed proposal lets the ${actor} ${action} but not ${reviewing ? "approve" : "release"}`, async ({
+    page,
+  }) => {
+    const { api, start, safe, reason, retry, alert } = await reopenWithFailure(page, 409);
     await expect(alert).toHaveText(
       "The snapshot no longer matches. Withdraw or reject this request and submit a fresh change.",
     );
-    await expect(command).toHaveCount(0);
-    await expect(page.getByText("Proposed configuration", { exact: true })).toHaveCount(0);
+    await expect(retry).toHaveCount(0);
     if (reviewing) await reason.fill("Changed target");
     await expect(safe).toBeEnabled();
     await expect(start).toBeDisabled();
@@ -237,6 +262,53 @@ for (const actor of ["reviewer", "requester"] as const) {
         body: { id: 7, action, reason: reviewing ? "Changed target" : "" },
       },
     ]);
+  });
+
+  test(`denied inspection directs the ${actor} to check access, not replace the proposal`, async ({
+    page,
+  }) => {
+    const { alert, retry } = await reopenWithFailure(page, 403);
+    await expect(alert).toHaveText(
+      "You don’t have access to inspect this request. Ask an administrator to check your permissions.",
+    );
+    await expect(retry).toHaveCount(0);
+  });
+
+  test(`the ${actor} can retry an unavailable inspection without submitting a decision`, async ({ page }) => {
+    const { api, start, safe, reason, command, details, retry, alert } = await reopenWithFailure(page, 503);
+    await expect(alert).toHaveText(
+      "Inspection is temporarily unavailable. Retrying won’t submit a decision.",
+    );
+    await expect(retry).toBeEnabled();
+
+    // Hold the retry so a cached result cannot pass for the recovered response.
+    const deliver = api.holdInspection(7);
+    const recovered = page.waitForResponse(inspectionUrl);
+    try {
+      const request = page.waitForRequest(inspectionUrl);
+      await retry.press("Enter");
+      expect((await request).method()).toBe("GET");
+      await expect(page.getByText("Checking the snapshot…")).toBeVisible();
+      await expect(details).toHaveCount(0);
+      await expect(start).toBeDisabled();
+      await expect(safe).toBeDisabled();
+      expect(api.writes).toEqual([]);
+      api.setInspectionError(7, null);
+    } finally {
+      deliver();
+    }
+    expect((await recovered).status()).toBe(200);
+    await expect(command).toBeVisible();
+    await expect(alert).toHaveCount(0);
+    await expect(retry).toHaveCount(0);
+    if (reviewing) {
+      await expect(start).toBeDisabled();
+      await reason.fill("Checked again");
+    }
+    await expect(start).toBeEnabled();
+    await expect(safe).toBeEnabled();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(api.writes).toEqual([]);
   });
 }
 
@@ -267,7 +339,7 @@ for (const actor of ["reviewer", "requester"] as const) {
         await expect(start).toBeDisabled();
         await start.evaluate((element: HTMLButtonElement) => element.click());
         await expect(page.getByRole("alertdialog")).toHaveCount(0);
-        if (mismatch) api.invalidateSnapshot(7);
+        if (mismatch) api.setInspectionError(7, 409);
       } finally {
         deliver();
       }
@@ -305,7 +377,7 @@ test("an open release confirmation cannot start a change during a recheck", asyn
       await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
       await confirm.evaluate((element: HTMLButtonElement) => element.click());
       await expect(dialog).toBeVisible();
-      if (mismatch) api.invalidateSnapshot(7);
+      if (mismatch) api.setInspectionError(7, 409);
     } finally {
       deliver();
     }

@@ -303,8 +303,13 @@ export async function inspect(a: Access, id: number) {
   return db.transaction(async (tx) => {
     const [r] = await tx.select().from(reviews).where(eq(reviews.id, id));
     if (!r || !visible(a, r)) throw denied();
-    const s = r.scope as Scope,
-      snap = await snapshot(tx, r.requester, r.jobId, s);
+    const s = r.scope as Scope;
+    const snap = await snapshot(tx, r.requester, r.jobId, s).catch((error: unknown) => {
+      // Viewer access was checked above. A denial during revalidation means
+      // the requester can no longer produce the reviewed proposal.
+      if (error instanceof PolicyError && error.status === 403) throw changed();
+      throw error;
+    });
     if (snap.digest !== r.digest) throw changed();
     const job = snap.job;
     const record = snap.record;
