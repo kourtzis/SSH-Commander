@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Configuration baseline revision history",
+        items: [
+          "In Maintenance → Configuration Drift, administrators can preview changes, give a reason and save a revision. Stale edits cannot overwrite a newer revision.",
+          "Compare changed sections, groups and ignore rules without exposing settings. Review the last results for each revision, including retired baselines. Older results show Revision unknown until checked again.",
+          "View Diff shows recognized RouterOS sections, commands and setting names with values masked. Unchanged drift keeps its acknowledgement or snooze across the upgrade.",
+        ],
+      },
+      {
         title: "Compliance exception deadlines",
         items: [
           "Administrators can open Approvals & compliance → Exceptions to see upcoming and expired exceptions. Filter by policy and UTC or local dates, with a warning for the next seven days.",

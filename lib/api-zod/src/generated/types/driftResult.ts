@@ -8,6 +8,8 @@
 
 export interface DriftResult {
   id: number;
+  /** @nullable */
+  baselineRevision: number | null;
   goldenConfigId: number;
   routerId: number;
   routerName: string;

@@ -2078,6 +2078,75 @@ paths:
                 $ref: "#/components/schemas/MessageResponse"
 
   # ─── Config Drift (2.0.0) ────────────────────────────────────────────
+  /golden-configs/preview:
+    post:
+      tags: [drift]
+      operationId: previewBaseline
+      summary: Preview a new or edited baseline without returning settings (administrator session)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BaselineProposal' }
+      responses:
+        '200':
+          description: Proposed changes, without values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BaselineComparison' }
+        '400': { description: Invalid reason or definition }
+        '403': { description: Administrator session required }
+        '409': { description: Target or revision changed }
+  /golden-configs/history:
+    get:
+      tags: [drift]
+      operationId: getBaselineHistory
+      summary: Browse current and retired revisions (administrator session)
+      parameters:
+        - { name: baselineId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Up to 20 saved definitions, metadata only
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BaselineHistoryPage' }
+        '403': { description: Administrator session required }
+  /golden-configs/comparison:
+    get:
+      tags: [drift]
+      operationId: compareBaselines
+      summary: Compare saved revisions of one baseline (administrator session)
+      parameters:
+        - { name: baselineId, in: query, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: from, in: query, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: to, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Section counts and changed fields, without values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BaselineComparison' }
+        '403': { description: Administrator session required }
+        '404': { description: Baseline revision not found }
+        '409': { description: Content unavailable }
+  /golden-configs/evidence:
+    get:
+      tags: [drift]
+      operationId: getBaselineEvidence
+      summary: Last saved verdicts per device for a revision, or zero for unknown provenance (administrator session)
+      parameters:
+        - { name: baselineId, in: query, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: revision, in: query, required: true, schema: { type: integer, minimum: 0 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Up to 25 results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BaselineEvidencePage' }
+        '403': { description: Administrator session required }
+        '409': { description: Evidence unavailable }
   /golden-configs:
     get:
       tags: [drift]
@@ -2140,8 +2209,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
     delete:
       tags: [drift]
-      summary: Delete a golden config (admin)
+      summary: Retire a golden config and retain its evidence (administrator session)
       operationId: deleteGoldenConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BaselineRetirement' }
       parameters:
         - name: id
           in: path
@@ -2149,7 +2223,7 @@ paths:
           schema: { type: integer }
       responses:
         "200":
-          description: Deleted
+          description: Retired
           content:
             application/json:
               schema:
@@ -4643,38 +4717,110 @@ components:
         groupId: { type: integer }
         groupName: { type: string }
         name: { type: string }
-        content: { type: string }
-        ignorePatterns:
-          type: array
-          items: { type: string }
+        revision: { type: integer }
+        ruleCount: { type: integer }
+        inSyncCount: { type: integer }
         routerCount: { type: integer }
         driftedCount: { type: integer }
         lastCheckedAt: { type: ["string", "null"], format: date-time }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
-      required: [id, groupId, groupName, name, content, ignorePatterns, routerCount, driftedCount, createdAt, updatedAt]
+      required: [id, groupId, groupName, name, revision, ruleCount, inSyncCount, routerCount, driftedCount, createdAt, updatedAt]
+    BaselineRetirement:
+      type: object
+      required: [expectedRevision, reason]
+      properties:
+        expectedRevision: { type: integer, minimum: 1 }
+        reason: { type: string, minLength: 3, maxLength: 160 }
     GoldenConfigInput:
       type: object
       properties:
+        reason: { type: string, minLength: 3, maxLength: 160 }
         groupId: { type: integer }
         name: { type: string, minLength: 1 }
         content: { type: string, minLength: 1 }
         ignorePatterns:
           type: array
           items: { type: string }
-      required: [groupId, name, content]
+      required: [groupId, name, content, reason]
     GoldenConfigUpdate:
       type: object
+      required: [expectedRevision, reason]
       properties:
+        expectedRevision: { type: integer, minimum: 1 }
+        reason: { type: string, minLength: 3, maxLength: 160 }
+        groupId: { type: integer, minimum: 1 }
         name: { type: string, minLength: 1 }
         content: { type: string, minLength: 1 }
         ignorePatterns:
           type: array
           items: { type: string }
+    BaselineProposal:
+      type: object
+      required: [reason, groupId, name]
+      properties:
+        baselineId: { type: integer, minimum: 1 }
+        expectedRevision: { type: integer, minimum: 1 }
+        reason: { type: string, minLength: 3, maxLength: 160 }
+        groupId: { type: integer, minimum: 1 }
+        name: { type: string }
+        content: { type: string }
+        ignorePatterns: { type: array, items: { type: string } }
+    BaselineComparison:
+      type: object
+      required: [from, to, changes, beforeGroupId, afterGroupId, beforeRules, afterRules, sections]
+      properties:
+        from: { type: integer }
+        to: { type: integer }
+        changes: { type: array, items: { type: string } }
+        beforeGroupId: { type: ["integer", "null"] }
+        afterGroupId: { type: integer }
+        beforeRules: { type: integer }
+        afterRules: { type: integer }
+        sections:
+          type: array
+          items:
+            type: object
+            required: [label, before, after]
+            properties:
+              label: { type: string }
+              before: { type: integer }
+              after: { type: integer }
+    BaselineHistoryPage:
+      type: object
+      required: [items, hasMore]
+      properties:
+        hasMore: { type: boolean }
+        items: { type: array, items: { $ref: '#/components/schemas/BaselineRevision' } }
+    BaselineRevision:
+      type: object
+      required: [baselineId, revision, name, groupId, groupName, authorId, changedAt, reason, changes, ruleCount, retiredAt, retiredBy, retirementReason, hasUnknown]
+      properties:
+        baselineId: { type: integer }
+        revision: { type: integer }
+        name: { type: string }
+        groupId: { type: integer }
+        groupName: { type: string }
+        authorId: { type: ["integer", "null"] }
+        changedAt: { type: string, format: date-time }
+        reason: { type: ["string", "null"] }
+        changes: { type: array, items: { type: string } }
+        ruleCount: { type: integer }
+        retiredAt: { type: ["string", "null"], format: date-time }
+        retiredBy: { type: ["integer", "null"] }
+        retirementReason: { type: ["string", "null"] }
+        hasUnknown: { type: boolean }
+    BaselineEvidencePage:
+      type: object
+      required: [items, hasMore]
+      properties:
+        hasMore: { type: boolean }
+        items: { type: array, items: { $ref: '#/components/schemas/DriftResult' } }
     DriftResult:
       type: object
       properties:
         id: { type: integer }
+        baselineRevision: { type: ["integer", "null"] }
         goldenConfigId: { type: integer }
         routerId: { type: integer }
         routerName: { type: string }
@@ -4685,7 +4831,7 @@ components:
         removedLines: { type: integer }
         diff: { type: ["string", "null"] }
         checkedAt: { type: string, format: date-time }
-      required: [id, goldenConfigId, routerId, routerName, inSync, addedLines, removedLines, checkedAt]
+      required: [id, goldenConfigId, routerId, routerName, baselineRevision, inSync, addedLines, removedLines, checkedAt]
     DriftCheckResponse:
       type: object
       properties:

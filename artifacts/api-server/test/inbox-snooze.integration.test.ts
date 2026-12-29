@@ -30,6 +30,8 @@ it.skipIf(!process.env.SNOOZE_TEST_DB)(
       inboxMarks,
       configBackupsTable: backups,
       goldenConfigsTable: goldens,
+      driftResultsTable: verdicts,
+      driftEvidenceTable: evidence,
       groupRoutersTable: memberships,
       routerGroupsTable: groups,
     } = await import("@workspace/db");
@@ -262,9 +264,13 @@ it.skipIf(!process.env.SNOOZE_TEST_DB)(
         await runDriftCheckForGolden(baseline);
       };
       await check("set name=branch");
+      // Simulate an existing installation with a live, unversioned result.
+      // Archiving it must not mint a new incident for an unchanged patch.
+      await db.update(verdicts).set({baselineRevision:null,sectionHints:null}).where(eq(verdicts.goldenConfigId,baseline.id));
       const drift = (await api("inbox?kind=drift")).items[0];
       await api("receipts", { key: drift.key, occurrence: drift.occurrence, action: "acknowledge" });
       await check();
+      expect((await db.select().from(verdicts).where(eq(verdicts.goldenConfigId,baseline.id)))[0].baselineRevision).toBe(1);
       expect((await api("inbox?kind=drift&filter=acknowledged")).items[0]).toMatchObject({
         key: drift.key,
         seen: true,
@@ -273,7 +279,9 @@ it.skipIf(!process.env.SNOOZE_TEST_DB)(
       });
       await api("receipts", { key: drift.key, action: "reopen" });
       const driftReminder = await api("snooze", reminder(drift, 240));
+      await db.update(verdicts).set({baselineRevision:null}).where(eq(verdicts.goldenConfigId,baseline.id));
       await check();
+      expect(await db.select().from(evidence).where(eq(evidence.baselineId,baseline.id))).toHaveLength(1);
       await check("set name=branch");
       expect((await api("inbox?kind=drift&filter=snoozed")).items[0]).toMatchObject({
         key: drift.key,

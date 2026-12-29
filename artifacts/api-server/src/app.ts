@@ -353,6 +353,11 @@ if (isProd) {
 
 // ─── Global Error Handler ───────────────────────────────────────────
 app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (/^\/api\/golden-configs(?:\/|$)/i.test(req.path)) {
+    const status = [400,401,403,404,409,413,415,429].includes(err?.status) ? err.status : 503;
+    res.set("Cache-Control","private, no-store").status(status).json({error:"Baseline request rejected."});
+    return;
+  }
   // Malformed search bodies can include private text in parser exceptions.
   if (/^\/api\/audit(?:\/|$)/i.test(req.path)) {
     const status = [400, 401, 403, 413, 415, 429].includes(err?.status) ? err.status : 503;

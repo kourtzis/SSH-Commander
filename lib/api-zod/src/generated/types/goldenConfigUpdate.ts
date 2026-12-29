@@ -7,6 +7,15 @@
  */
 
 export interface GoldenConfigUpdate {
+  /** @minimum 1 */
+  expectedRevision: number;
+  /**
+   * @minLength 3
+   * @maxLength 160
+   */
+  reason: string;
+  /** @minimum 1 */
+  groupId?: number;
   /** @minLength 1 */
   name?: string;
   /** @minLength 1 */

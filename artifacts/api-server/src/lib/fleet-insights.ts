@@ -34,7 +34,7 @@ function issues(u: Viewer, days: number) {
    'failure:'||extract(epoch from coalesce(j.completed_at,j.created_at))::text from batch_jobs j
  where ${scope(u)} and (j.status='failed' or (j.status='completed' and j.failed_tasks>0)) and coalesce(j.completed_at,j.created_at)>=${cutoff(days)}
  union all
- select 'drift:'||d.golden_config_id||':'||d.router_id,'drift',d.router_name,g.name||' · Configuration differs',d.checked_at,'/drift?baseline='||d.golden_config_id,
+ select 'drift:'||d.golden_config_id||':'||d.router_id,'drift',d.router_name,g.name||' · '||coalesce('Revision '||d.baseline_revision,'Revision unknown')||' · Configuration differs',d.checked_at,'/drift?baseline='||d.golden_config_id,
    'drift:'||d.id||':'||coalesce(d.incident_revision,0)
  from drift_results d join golden_configs g on g.id=d.golden_config_id where not d.in_sync
  union all

@@ -7,6 +7,11 @@
  */
 
 export interface GoldenConfigInput {
+  /**
+   * @minLength 3
+   * @maxLength 160
+   */
+  reason: string;
   groupId: number;
   /** @minLength 1 */
   name: string;

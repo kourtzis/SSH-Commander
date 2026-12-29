@@ -85,6 +85,7 @@ export async function deviceOverview(req: Request, res: Response): Promise<void>
         .select({
           recordId: baselines.id,
           name: baselines.name,
+          baselineRevision: drift.baselineRevision,
           inSync: drift.inSync,
           at: drift.checkedAt,
           driftedCount: sql<number>`(count(*) filter (where not ${drift.inSync}) over ())::integer`,
@@ -109,12 +110,12 @@ export async function deviceOverview(req: Request, res: Response): Promise<void>
         kind: "backup",
         name: `${row.name.replace("_", " ")} backup #${row.recordId}`,
       })),
-      ...driftRows.map(({ recordId, name, at, inSync }) => ({
+      ...driftRows.map(({ recordId, name, at, inSync, baselineRevision }) => ({
         recordId,
         name,
         at,
         kind: "drift",
-        status: inSync ? "In sync" : "Drift detected",
+        status: `${inSync ? "In sync" : "Drift detected"} · ${baselineRevision ? `Revision ${baselineRevision}` : "Revision unknown"}`,
       })),
       ...upgradeRows.map((row) => ({ ...row, kind: "upgrade" })),
     ]

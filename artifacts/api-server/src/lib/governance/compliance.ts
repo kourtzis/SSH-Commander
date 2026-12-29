@@ -133,8 +133,14 @@ export async function evaluate(d: Definition, preview = false) {
   return out;
 }
 export async function checkPolicy(p: Policy, u?: Actor) {
-  const rows = await evaluate(definition.parse(p.definition));
+  const d = definition.parse(p.definition);
+  const [starting] = await db.select({revision:gold.revision}).from(gold).where(eq(gold.id,d.goldenId));
+  const rows = await evaluate(d);
   await db.transaction(async (tx) => {
+    // A concurrent baseline edit must not certify the old contents with a
+    // timestamp after the edit. Serialize just publication, not evaluation.
+    const [baseline]=await tx.select({revision:gold.revision}).from(gold).where(eq(gold.id,d.goldenId)).for("share");
+    if(!baseline || baseline.revision!==starting?.revision)throw new PolicyError("Baseline changed. Recheck the policy.");
     const [current] = await tx
       .select()
       .from(policies)
@@ -145,7 +151,7 @@ export async function checkPolicy(p: Policy, u?: Actor) {
       await tx
         .insert(checks)
         .values(
-          rows.slice(i, i + 500).map(({ name, ...r }) => ({ ...r, policyId: p.id, revision: p.revision })),
+          rows.slice(i, i + 500).map(({ name, ...r }) => ({ ...r, policyId: p.id, revision: p.revision, checkedAt:sql`clock_timestamp()` })),
         );
     await tx.insert(audit).values({
       action: "policy.checked",

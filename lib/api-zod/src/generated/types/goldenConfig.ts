@@ -11,8 +11,9 @@ export interface GoldenConfig {
   groupId: number;
   groupName: string;
   name: string;
-  content: string;
-  ignorePatterns: string[];
+  revision: number;
+  ruleCount: number;
+  inSyncCount: number;
   routerCount: number;
   driftedCount: number;
   /** @nullable */

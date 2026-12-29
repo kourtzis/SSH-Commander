@@ -2276,8 +2276,9 @@ export interface GoldenConfig {
   groupId: number;
   groupName: string;
   name: string;
-  content: string;
-  ignorePatterns: string[];
+  revision: number;
+  ruleCount: number;
+  inSyncCount: number;
   routerCount: number;
   driftedCount: number;
   /** @nullable */
@@ -2286,7 +2287,22 @@ export interface GoldenConfig {
   updatedAt: string;
 }
 
+export interface BaselineRetirement {
+  /** @minimum 1 */
+  expectedRevision: number;
+  /**
+   * @minLength 3
+   * @maxLength 160
+   */
+  reason: string;
+}
+
 export interface GoldenConfigInput {
+  /**
+   * @minLength 3
+   * @maxLength 160
+   */
+  reason: string;
   groupId: number;
   /** @minLength 1 */
   name: string;
@@ -2296,6 +2312,15 @@ export interface GoldenConfigInput {
 }
 
 export interface GoldenConfigUpdate {
+  /** @minimum 1 */
+  expectedRevision: number;
+  /**
+   * @minLength 3
+   * @maxLength 160
+   */
+  reason: string;
+  /** @minimum 1 */
+  groupId?: number;
   /** @minLength 1 */
   name?: string;
   /** @minLength 1 */
@@ -2303,8 +2328,72 @@ export interface GoldenConfigUpdate {
   ignorePatterns?: string[];
 }
 
+export interface BaselineProposal {
+  /** @minimum 1 */
+  baselineId?: number;
+  /** @minimum 1 */
+  expectedRevision?: number;
+  /**
+   * @minLength 3
+   * @maxLength 160
+   */
+  reason: string;
+  /** @minimum 1 */
+  groupId: number;
+  name: string;
+  content?: string;
+  ignorePatterns?: string[];
+}
+
+export type BaselineComparisonSectionsItem = {
+  label: string;
+  before: number;
+  after: number;
+};
+
+export interface BaselineComparison {
+  from: number;
+  to: number;
+  changes: string[];
+  /** @nullable */
+  beforeGroupId: number | null;
+  afterGroupId: number;
+  beforeRules: number;
+  afterRules: number;
+  sections: BaselineComparisonSectionsItem[];
+}
+
+export interface BaselineRevision {
+  baselineId: number;
+  revision: number;
+  name: string;
+  groupId: number;
+  groupName: string;
+  /** @nullable */
+  authorId: number | null;
+  changedAt: string;
+  /** @nullable */
+  reason: string | null;
+  changes: string[];
+  ruleCount: number;
+  /** @nullable */
+  retiredAt: string | null;
+  /** @nullable */
+  retiredBy: number | null;
+  /** @nullable */
+  retirementReason: string | null;
+  hasUnknown: boolean;
+}
+
+export interface BaselineHistoryPage {
+  hasMore: boolean;
+  items: BaselineRevision[];
+}
+
 export interface DriftResult {
   id: number;
+  /** @nullable */
+  baselineRevision: number | null;
   goldenConfigId: number;
   routerId: number;
   routerName: string;
@@ -2318,6 +2407,11 @@ export interface DriftResult {
   /** @nullable */
   diff?: string | null;
   checkedAt: string;
+}
+
+export interface BaselineEvidencePage {
+  hasMore: boolean;
+  items: DriftResult[];
 }
 
 export interface DriftCheckResponse {
@@ -3297,6 +3391,47 @@ export const GetBackupCoverageStatus = {
 export type DiffBackupsParams = {
   fromId: number;
   toId: number;
+};
+
+export type GetBaselineHistoryParams = {
+  /**
+   * @minimum 1
+   */
+  baselineId?: number;
+  /**
+   * @minimum 1
+   */
+  page?: number;
+};
+
+export type CompareBaselinesParams = {
+  /**
+   * @minimum 1
+   */
+  baselineId: number;
+  /**
+   * @minimum 1
+   */
+  from: number;
+  /**
+   * @minimum 1
+   */
+  to: number;
+};
+
+export type GetBaselineEvidenceParams = {
+  /**
+   * @minimum 1
+   */
+  baselineId: number;
+  /**
+   * @minimum 0
+   */
+  revision: number;
+  /**
+   * @minimum 1
+   */
+  page?: number;
 };
 
 export type GetFirmwareInventoryParams = {

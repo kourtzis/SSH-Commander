@@ -5054,6 +5054,133 @@ export const DeleteBackupResponse = zod.object({
 });
 
 /**
+ * @summary Preview a new or edited baseline without returning settings (administrator session)
+ */
+
+export const previewBaselineBodyReasonMin = 3;
+export const previewBaselineBodyReasonMax = 160;
+
+export const PreviewBaselineBody = zod.object({
+  baselineId: zod.number().min(1).optional(),
+  expectedRevision: zod.number().min(1).optional(),
+  reason: zod
+    .string()
+    .min(previewBaselineBodyReasonMin)
+    .max(previewBaselineBodyReasonMax),
+  groupId: zod.number().min(1),
+  name: zod.string(),
+  content: zod.string().optional(),
+  ignorePatterns: zod.array(zod.string()).optional(),
+});
+
+export const PreviewBaselineResponse = zod.object({
+  from: zod.number(),
+  to: zod.number(),
+  changes: zod.array(zod.string()),
+  beforeGroupId: zod.number().nullable(),
+  afterGroupId: zod.number(),
+  beforeRules: zod.number(),
+  afterRules: zod.number(),
+  sections: zod.array(
+    zod.object({
+      label: zod.string(),
+      before: zod.number(),
+      after: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Browse current and retired revisions (administrator session)
+ */
+
+export const GetBaselineHistoryQueryParams = zod.object({
+  baselineId: zod.coerce.number().min(1).optional(),
+  page: zod.coerce.number().min(1).optional(),
+});
+
+export const GetBaselineHistoryResponse = zod.object({
+  hasMore: zod.boolean(),
+  items: zod.array(
+    zod.object({
+      baselineId: zod.number(),
+      revision: zod.number(),
+      name: zod.string(),
+      groupId: zod.number(),
+      groupName: zod.string(),
+      authorId: zod.number().nullable(),
+      changedAt: zod.date(),
+      reason: zod.string().nullable(),
+      changes: zod.array(zod.string()),
+      ruleCount: zod.number(),
+      retiredAt: zod.date().nullable(),
+      retiredBy: zod.number().nullable(),
+      retirementReason: zod.string().nullable(),
+      hasUnknown: zod.boolean(),
+    }),
+  ),
+});
+
+/**
+ * @summary Compare saved revisions of one baseline (administrator session)
+ */
+
+export const CompareBaselinesQueryParams = zod.object({
+  baselineId: zod.coerce.number().min(1),
+  from: zod.coerce.number().min(1),
+  to: zod.coerce.number().min(1),
+});
+
+export const CompareBaselinesResponse = zod.object({
+  from: zod.number(),
+  to: zod.number(),
+  changes: zod.array(zod.string()),
+  beforeGroupId: zod.number().nullable(),
+  afterGroupId: zod.number(),
+  beforeRules: zod.number(),
+  afterRules: zod.number(),
+  sections: zod.array(
+    zod.object({
+      label: zod.string(),
+      before: zod.number(),
+      after: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Last saved verdicts per device for a revision, or zero for unknown provenance (administrator session)
+ */
+
+export const getBaselineEvidenceQueryRevisionMin = 0;
+
+export const GetBaselineEvidenceQueryParams = zod.object({
+  baselineId: zod.coerce.number().min(1),
+  revision: zod.coerce.number().min(getBaselineEvidenceQueryRevisionMin),
+  page: zod.coerce.number().min(1).optional(),
+});
+
+export const GetBaselineEvidenceResponse = zod.object({
+  hasMore: zod.boolean(),
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      baselineRevision: zod.number().nullable(),
+      goldenConfigId: zod.number(),
+      routerId: zod.number(),
+      routerName: zod.string(),
+      routerIp: zod.string().nullish(),
+      backupId: zod.number().nullish(),
+      inSync: zod.boolean(),
+      addedLines: zod.number(),
+      removedLines: zod.number(),
+      diff: zod.string().nullish(),
+      checkedAt: zod.date(),
+    }),
+  ),
+});
+
+/**
  * @summary List golden configs with drift summaries
  */
 export const ListGoldenConfigsResponseItem = zod.object({
@@ -5061,8 +5188,9 @@ export const ListGoldenConfigsResponseItem = zod.object({
   groupId: zod.number(),
   groupName: zod.string(),
   name: zod.string(),
-  content: zod.string(),
-  ignorePatterns: zod.array(zod.string()),
+  revision: zod.number(),
+  ruleCount: zod.number(),
+  inSyncCount: zod.number(),
   routerCount: zod.number(),
   driftedCount: zod.number(),
   lastCheckedAt: zod.date().nullish(),
@@ -5076,8 +5204,14 @@ export const ListGoldenConfigsResponse = zod.array(
 /**
  * @summary Create a golden config for a group (admin)
  */
+export const createGoldenConfigBodyReasonMin = 3;
+export const createGoldenConfigBodyReasonMax = 160;
 
 export const CreateGoldenConfigBody = zod.object({
+  reason: zod
+    .string()
+    .min(createGoldenConfigBodyReasonMin)
+    .max(createGoldenConfigBodyReasonMax),
   groupId: zod.number(),
   name: zod.string().min(1),
   content: zod.string().min(1),
@@ -5091,7 +5225,16 @@ export const UpdateGoldenConfigParams = zod.object({
   id: zod.coerce.number(),
 });
 
+export const updateGoldenConfigBodyReasonMin = 3;
+export const updateGoldenConfigBodyReasonMax = 160;
+
 export const UpdateGoldenConfigBody = zod.object({
+  expectedRevision: zod.number().min(1),
+  reason: zod
+    .string()
+    .min(updateGoldenConfigBodyReasonMin)
+    .max(updateGoldenConfigBodyReasonMax),
+  groupId: zod.number().min(1).optional(),
   name: zod.string().min(1).optional(),
   content: zod.string().min(1).optional(),
   ignorePatterns: zod.array(zod.string()).optional(),
@@ -5102,8 +5245,9 @@ export const UpdateGoldenConfigResponse = zod.object({
   groupId: zod.number(),
   groupName: zod.string(),
   name: zod.string(),
-  content: zod.string(),
-  ignorePatterns: zod.array(zod.string()),
+  revision: zod.number(),
+  ruleCount: zod.number(),
+  inSyncCount: zod.number(),
   routerCount: zod.number(),
   driftedCount: zod.number(),
   lastCheckedAt: zod.date().nullish(),
@@ -5112,10 +5256,21 @@ export const UpdateGoldenConfigResponse = zod.object({
 });
 
 /**
- * @summary Delete a golden config (admin)
+ * @summary Retire a golden config and retain its evidence (administrator session)
  */
 export const DeleteGoldenConfigParams = zod.object({
   id: zod.coerce.number(),
+});
+
+export const deleteGoldenConfigBodyReasonMin = 3;
+export const deleteGoldenConfigBodyReasonMax = 160;
+
+export const DeleteGoldenConfigBody = zod.object({
+  expectedRevision: zod.number().min(1),
+  reason: zod
+    .string()
+    .min(deleteGoldenConfigBodyReasonMin)
+    .max(deleteGoldenConfigBodyReasonMax),
 });
 
 export const DeleteGoldenConfigResponse = zod.object({
@@ -5133,6 +5288,7 @@ export const CheckGoldenConfigResponse = zod.object({
   results: zod.array(
     zod.object({
       id: zod.number(),
+      baselineRevision: zod.number().nullable(),
       goldenConfigId: zod.number(),
       routerId: zod.number(),
       routerName: zod.string(),
@@ -5161,6 +5317,7 @@ export const GetGoldenConfigResultsParams = zod.object({
 
 export const GetGoldenConfigResultsResponseItem = zod.object({
   id: zod.number(),
+  baselineRevision: zod.number().nullable(),
   goldenConfigId: zod.number(),
   routerId: zod.number(),
   routerName: zod.string(),

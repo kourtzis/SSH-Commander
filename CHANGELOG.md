@@ -14,6 +14,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.7.0] - 2026-12-29
 
+### Configuration baseline revision history
+
+- Administrators can [preview and save a baseline revision](README.md#review-configuration-baseline-revisions) with a reason, compare two revisions without configuration values and review changes to groups or ignore rules. Competing edits and retirements reject stale revisions.
+- New drift findings identify their baseline revision. Existing results remain **Revision unknown**. The last result per device and revision remains available after editing, retirement or removal of the target group through the app. Policy checks retain their own history.
+- **View Diff** identifies RouterOS sections, commands and changed setting names with values masked. New results preserve section context without changing drift detection. Upgrading keeps acknowledgements and snoozes for unchanged incidents.
+- Docker adds revision and section context columns and two history tables. Update API clients together: baseline writes require an administrator session and a reason, edits and retirements require `expectedRevision`, and responses no longer expose exports, regexes or raw patch text. Preserve the credential encryption key.
+
 ### Compliance exception deadlines
 
 - Administrators can [review exceptions](README.md#review-compliance-exception-deadlines) by policy and inclusive UTC or local dates. Upcoming flags the next seven days; Expired starts with the most recent deadline. The list refreshes at expiry and on return to the tab.

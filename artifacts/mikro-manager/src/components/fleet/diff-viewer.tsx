@@ -24,15 +24,15 @@ export function DiffViewer({ diff, className = "" }: DiffViewerProps) {
           let bgClass = "transparent";
 
           if (line.startsWith("+") && !line.startsWith("+++")) {
-            lineClass = "text-emerald-400";
+            lineClass = "text-emerald-400 [.light_&]:text-emerald-800";
             bgClass = "bg-emerald-500/10";
           } else if (line.startsWith("-") && !line.startsWith("---")) {
             lineClass = "text-destructive";
             bgClass = "bg-destructive/10";
           } else if (line.startsWith("@@")) {
-            lineClass = "text-primary/70 font-semibold";
+            lineClass = "text-primary [.light_&]:text-teal-800 font-semibold";
             bgClass = "bg-primary/5";
-          } else if (line.startsWith("+++") || line.startsWith("---")) {
+          } else if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("Changed: ")) {
             lineClass = "text-foreground font-semibold";
           }
 

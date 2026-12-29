@@ -206,7 +206,7 @@ export default function Groups() {
 
   const handleDeleteGroup = async (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    const ok = await confirmDialog({ title: "Delete Group", description: "Are you sure you want to delete this group? This action cannot be undone.", confirmLabel: "Delete", variant: "destructive" });
+    const ok = await confirmDialog({ title: "Delete Group", description: "Delete this group? Its baseline will retire and linked policies will lose their active baseline. Revision history will remain. This cannot be undone.", confirmLabel: "Delete", variant: "destructive" });
     if (!ok) return;
     try {
       await deleteGroup.mutateAsync({ id });
@@ -310,7 +310,7 @@ export default function Groups() {
   };
 
   const handleBulkDelete = async () => {
-    const ok = await confirmDialog({ title: "Delete Groups", description: `Delete ${selection.count} selected group(s)? This action cannot be undone.`, confirmLabel: "Delete All", variant: "destructive" });
+    const ok = await confirmDialog({ title: "Delete Groups", description: `Delete ${selection.count} selected group(s)? Their baselines will retire and linked policies will lose their active baseline. Revision history will remain. This cannot be undone.`, confirmLabel: "Delete All", variant: "destructive" });
     if (!ok) return;
     setIsBulkDeleting(true);
     try {

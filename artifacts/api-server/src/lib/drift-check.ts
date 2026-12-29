@@ -8,18 +8,15 @@
 // against the baseline (both sides normalized, ignore patterns applied).
 // No SSH happens here — run backups first if you want fresh data.
 
-import {
-  db,
-  goldenConfigsTable,
-  driftResultsTable,
-  configBackupsTable,
-  routersTable,
-} from "@workspace/db";
+import { db, goldenConfigsTable, driftResultsTable, configBackupsTable, routersTable } from "@workspace/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { resolveRouterIds } from "./resolve-routers.js";
 import { normalizeForCompare, computeConfigDiff } from "./config-normalize.js";
 import { emitAlert } from "./alerts.js";
-import { childLogger } from "./logger.js";
+import { childLogger, safeErrorClass } from "./logger.js";
+import { sectionHints } from "./drift-display.js";
+import { archiveVerdicts } from "./baseline-history.js";
+import { PolicyError } from "./rollout-policy.js";
 
 const log = childLogger("drift-check");
 
@@ -33,89 +30,124 @@ export interface DriftCheckSummary {
   skipped: number;
 }
 
-export async function runDriftCheckForGolden(golden: GoldenRow): Promise<DriftCheckSummary> {
-  const memberIds = await resolveRouterIds([], [golden.groupId]);
-  const members = memberIds.length > 0
-    ? await db.select().from(routersTable).where(inArray(routersTable.id, memberIds))
-    : [];
+export async function runDriftCheckForGolden(requested: GoldenRow): Promise<DriftCheckSummary> {
+  const memberIds = await resolveRouterIds([], [requested.groupId]);
+  const members =
+    memberIds.length > 0
+      ? await db.select().from(routersTable).where(inArray(routersTable.id, memberIds))
+      : [];
 
-  const goldenNorm = normalizeForCompare(golden.content, golden.ignorePatterns ?? []);
-  const results: DriftResultRow[] = [];
-  let drifted = 0;
-  let skipped = 0;
+  // The scheduler and Check Now share this publication barrier. If a save
+  // won the lock, never publish its predecessor's verdicts as current.
+  const summary = await db.transaction(async (tx) => {
+    const [golden] = await tx
+      .select()
+      .from(goldenConfigsTable)
+      .where(eq(goldenConfigsTable.id, requested.id))
+      .for("update");
+    if (!golden || golden.revision !== requested.revision)
+      throw new PolicyError("Baseline changed. Refresh and recheck.");
+    if (golden.revision === 1) await archiveVerdicts(tx, golden.id, true);
+    const goldenNorm = normalizeForCompare(golden.content, golden.ignorePatterns ?? []);
+    const results: DriftResultRow[] = [];
+    let drifted = 0;
+    let skipped = 0;
 
-  for (const member of members) {
-    const [latest] = await db.select().from(configBackupsTable)
-      .where(and(eq(configBackupsTable.routerId, member.id), eq(configBackupsTable.status, "success")))
-      .orderBy(desc(configBackupsTable.createdAt))
-      .limit(1);
-    if (!latest) {
-      skipped++;
-      // No backup — remove any stale verdict so the UI doesn't show
-      // an old result for a router we can no longer evaluate.
-      await db.delete(driftResultsTable).where(and(
-        eq(driftResultsTable.goldenConfigId, golden.id),
-        eq(driftResultsTable.routerId, member.id),
-      ));
-      continue;
-    }
-    const deviceNorm = normalizeForCompare(latest.content, golden.ignorePatterns ?? []);
-    const cmp = computeConfigDiff(goldenNorm, deviceNorm, {
-      expected: `golden: ${golden.name}`,
-      actual: `${member.name} (backup #${latest.id})`,
-    });
-    if (!cmp.inSync) drifted++;
-    const [row] = await db.insert(driftResultsTable).values({
-      goldenConfigId: golden.id,
-      routerId: member.id,
-      routerName: member.name,
-      routerIp: member.ipAddress,
-      backupId: latest.id,
-      inSync: cmp.inSync,
-      addedLines: cmp.addedLines,
-      removedLines: cmp.removedLines,
-      diff: cmp.inSync ? null : cmp.diff,
-      checkedAt: new Date(),
-    }).onConflictDoUpdate({
-      target: [driftResultsTable.goldenConfigId, driftResultsTable.routerId],
-      set: {
-        routerName: member.name,
-        routerIp: member.ipAddress,
-        backupId: latest.id,
-        inSync: cmp.inSync,
-        addedLines: cmp.addedLines,
-        removedLines: cmp.removedLines,
-        diff: cmp.inSync ? null : cmp.diff,
-        // Use the previous committed verdict within the upsert. Ignore the
-        // patch's display labels (notably backup #) before the first hunk.
-        // A recovery followed by the very same difference is a new incident.
-        incidentRevision: sql`case
+    for (const member of members) {
+      const [latest] = await tx
+        .select()
+        .from(configBackupsTable)
+        .where(and(eq(configBackupsTable.routerId, member.id), eq(configBackupsTable.status, "success")))
+        .orderBy(desc(configBackupsTable.createdAt))
+        .limit(1);
+      if (!latest) {
+        skipped++;
+        // No backup — remove any stale verdict so the UI doesn't show
+        // an old result for a router we can no longer evaluate.
+        await tx
+          .delete(driftResultsTable)
+          .where(
+            and(eq(driftResultsTable.goldenConfigId, golden.id), eq(driftResultsTable.routerId, member.id)),
+          );
+        continue;
+      }
+      const deviceNorm = normalizeForCompare(latest.content, golden.ignorePatterns ?? []);
+      const cmp = computeConfigDiff(goldenNorm, deviceNorm, {
+        expected: `golden: ${golden.name}`,
+        actual: `${member.name} (backup #${latest.id})`,
+      });
+      if (!cmp.inSync) drifted++;
+      const hints=cmp.inSync?null:sectionHints(cmp.diff,goldenNorm,deviceNorm);
+      const [row] = await tx
+        .insert(driftResultsTable)
+        .values({
+          goldenConfigId: golden.id,
+          baselineRevision: golden.revision,
+          sectionHints:hints,
+          routerId: member.id,
+          routerName: member.name,
+          routerIp: member.ipAddress,
+          backupId: latest.id,
+          inSync: cmp.inSync,
+          addedLines: cmp.addedLines,
+          removedLines: cmp.removedLines,
+          diff: cmp.inSync ? null : cmp.diff,
+          checkedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [driftResultsTable.goldenConfigId, driftResultsTable.routerId],
+          set: {
+            baselineRevision: golden.revision,
+            sectionHints:hints,
+            routerName: member.name,
+            routerIp: member.ipAddress,
+            backupId: latest.id,
+            inSync: cmp.inSync,
+            addedLines: cmp.addedLines,
+            removedLines: cmp.removedLines,
+            diff: cmp.inSync ? null : cmp.diff,
+            // Use the previous committed verdict within the upsert. Ignore the
+            // patch's display labels (notably backup #) before the first hunk.
+            // A recovery followed by the very same difference is a new incident.
+            incidentRevision: sql`case
           when excluded.in_sync then drift_results.incident_revision
           when drift_results.in_sync or
             substring(drift_results.diff from position(E'\\n@@ ' in drift_results.diff))
             is distinct from substring(excluded.diff from position(E'\\n@@ ' in excluded.diff))
           then coalesce(drift_results.incident_revision, 0) + 1
           else drift_results.incident_revision end`,
-        checkedAt: new Date(),
-      },
-    }).returning();
-    results.push(row);
-  }
+            checkedAt: new Date(),
+          },
+        })
+        .returning();
+      results.push(row);
+    }
 
+    return { results, checked: results.length, drifted, skipped };
+  });
+  const { results, drifted } = summary;
   if (drifted > 0) {
-    const driftedNames = results.filter((r) => !r.inSync).map((r) => r.routerName).slice(0, 10);
+    const driftedNames = results
+      .filter((r) => !r.inSync)
+      .map((r) => r.routerName)
+      .slice(0, 10);
     void emitAlert("drift_detected", {
-      subject: `Config drift detected: ${golden.name}`,
-      message: `${drifted} of ${results.length} device(s) drifted from the baseline "${golden.name}": ${driftedNames.join(", ")}${drifted > 10 ? ", ..." : ""}`,
-      entityKey: `golden:${golden.id}`,
+      subject: `Config drift detected: ${requested.name} (revision ${requested.revision})`,
+      message: `${drifted} of ${results.length} device(s) drifted from the baseline "${requested.name}" revision ${requested.revision}: ${driftedNames.join(", ")}${drifted > 10 ? ", ..." : ""}`,
+      entityKey: `golden:${requested.id}`,
     });
   }
 
-  return { results, checked: results.length, drifted, skipped };
+  return summary;
 }
 
 /** Run every golden config's check; failures on one baseline never block the rest. */
-export async function runAllDriftChecks(): Promise<{ goldens: number; checked: number; drifted: number; skipped: number }> {
+export async function runAllDriftChecks(): Promise<{
+  goldens: number;
+  checked: number;
+  drifted: number;
+  skipped: number;
+}> {
   const goldens = await db.select().from(goldenConfigsTable);
   let checked = 0;
   let drifted = 0;
@@ -127,7 +159,7 @@ export async function runAllDriftChecks(): Promise<{ goldens: number; checked: n
       drifted += summary.drifted;
       skipped += summary.skipped;
     } catch (err) {
-      log.warn({ err, goldenId: golden.id }, "drift check failed for golden config");
+      log.warn({ goldenId: golden.id, errorClass:safeErrorClass(err) }, "drift check failed for golden config");
     }
   }
   return { goldens: goldens.length, checked, drifted, skipped };

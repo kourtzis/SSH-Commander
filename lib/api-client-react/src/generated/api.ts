@@ -42,6 +42,11 @@ import type {
   BackupRunInput,
   BackupRunResult,
   BackupSettings,
+  BaselineComparison,
+  BaselineEvidencePage,
+  BaselineHistoryPage,
+  BaselineProposal,
+  BaselineRetirement,
   BatchJob,
   BatchJobWithTasks,
   BlueprintDraft,
@@ -54,6 +59,7 @@ import type {
   ChangePreviewInput,
   ChangeReceipt,
   ChangeRecord,
+  CompareBaselinesParams,
   CompareRunbooksParams,
   ConfigBackup,
   CreateGroupRequest,
@@ -89,6 +95,8 @@ import type {
   FleetPreferences,
   FleetSummary,
   GetBackupCoverageParams,
+  GetBaselineEvidenceParams,
+  GetBaselineHistoryParams,
   GetChangeCalendarParams,
   GetDeviceAccessReviewParams,
   GetExceptionDeadlinesParams,
@@ -9815,6 +9823,389 @@ export const useDeleteBackup = <
 };
 
 /**
+ * @summary Preview a new or edited baseline without returning settings (administrator session)
+ */
+export const getPreviewBaselineUrl = () => {
+  return `/api/golden-configs/preview`;
+};
+
+export const previewBaseline = async (
+  baselineProposal: BaselineProposal,
+  options?: RequestInit,
+): Promise<BaselineComparison> => {
+  return customFetch<BaselineComparison>(getPreviewBaselineUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(baselineProposal),
+  });
+};
+
+export const getPreviewBaselineMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewBaseline>>,
+    TError,
+    { data: BodyType<BaselineProposal> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewBaseline>>,
+  TError,
+  { data: BodyType<BaselineProposal> },
+  TContext
+> => {
+  const mutationKey = ["previewBaseline"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewBaseline>>,
+    { data: BodyType<BaselineProposal> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewBaseline(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewBaselineMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewBaseline>>
+>;
+export type PreviewBaselineMutationBody = BodyType<BaselineProposal>;
+export type PreviewBaselineMutationError = ErrorType<void>;
+
+/**
+ * @summary Preview a new or edited baseline without returning settings (administrator session)
+ */
+export const usePreviewBaseline = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewBaseline>>,
+    TError,
+    { data: BodyType<BaselineProposal> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewBaseline>>,
+  TError,
+  { data: BodyType<BaselineProposal> },
+  TContext
+> => {
+  return useMutation(getPreviewBaselineMutationOptions(options));
+};
+
+/**
+ * @summary Browse current and retired revisions (administrator session)
+ */
+export const getGetBaselineHistoryUrl = (params?: GetBaselineHistoryParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/golden-configs/history?${stringifiedParams}`
+    : `/api/golden-configs/history`;
+};
+
+export const getBaselineHistory = async (
+  params?: GetBaselineHistoryParams,
+  options?: RequestInit,
+): Promise<BaselineHistoryPage> => {
+  return customFetch<BaselineHistoryPage>(getGetBaselineHistoryUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetBaselineHistoryQueryKey = (
+  params?: GetBaselineHistoryParams,
+) => {
+  return [`/api/golden-configs/history`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetBaselineHistoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getBaselineHistory>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetBaselineHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBaselineHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetBaselineHistoryQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getBaselineHistory>>
+  > = ({ signal }) => getBaselineHistory(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getBaselineHistory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetBaselineHistoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getBaselineHistory>>
+>;
+export type GetBaselineHistoryQueryError = ErrorType<void>;
+
+/**
+ * @summary Browse current and retired revisions (administrator session)
+ */
+
+export function useGetBaselineHistory<
+  TData = Awaited<ReturnType<typeof getBaselineHistory>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetBaselineHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBaselineHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetBaselineHistoryQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Compare saved revisions of one baseline (administrator session)
+ */
+export const getCompareBaselinesUrl = (params: CompareBaselinesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/golden-configs/comparison?${stringifiedParams}`
+    : `/api/golden-configs/comparison`;
+};
+
+export const compareBaselines = async (
+  params: CompareBaselinesParams,
+  options?: RequestInit,
+): Promise<BaselineComparison> => {
+  return customFetch<BaselineComparison>(getCompareBaselinesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getCompareBaselinesQueryKey = (
+  params?: CompareBaselinesParams,
+) => {
+  return [
+    `/api/golden-configs/comparison`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getCompareBaselinesQueryOptions = <
+  TData = Awaited<ReturnType<typeof compareBaselines>>,
+  TError = ErrorType<void>,
+>(
+  params: CompareBaselinesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof compareBaselines>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getCompareBaselinesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof compareBaselines>>
+  > = ({ signal }) => compareBaselines(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof compareBaselines>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type CompareBaselinesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof compareBaselines>>
+>;
+export type CompareBaselinesQueryError = ErrorType<void>;
+
+/**
+ * @summary Compare saved revisions of one baseline (administrator session)
+ */
+
+export function useCompareBaselines<
+  TData = Awaited<ReturnType<typeof compareBaselines>>,
+  TError = ErrorType<void>,
+>(
+  params: CompareBaselinesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof compareBaselines>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getCompareBaselinesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Last saved verdicts per device for a revision, or zero for unknown provenance (administrator session)
+ */
+export const getGetBaselineEvidenceUrl = (
+  params: GetBaselineEvidenceParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/golden-configs/evidence?${stringifiedParams}`
+    : `/api/golden-configs/evidence`;
+};
+
+export const getBaselineEvidence = async (
+  params: GetBaselineEvidenceParams,
+  options?: RequestInit,
+): Promise<BaselineEvidencePage> => {
+  return customFetch<BaselineEvidencePage>(getGetBaselineEvidenceUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetBaselineEvidenceQueryKey = (
+  params?: GetBaselineEvidenceParams,
+) => {
+  return [`/api/golden-configs/evidence`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetBaselineEvidenceQueryOptions = <
+  TData = Awaited<ReturnType<typeof getBaselineEvidence>>,
+  TError = ErrorType<void>,
+>(
+  params: GetBaselineEvidenceParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBaselineEvidence>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetBaselineEvidenceQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getBaselineEvidence>>
+  > = ({ signal }) =>
+    getBaselineEvidence(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getBaselineEvidence>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetBaselineEvidenceQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getBaselineEvidence>>
+>;
+export type GetBaselineEvidenceQueryError = ErrorType<void>;
+
+/**
+ * @summary Last saved verdicts per device for a revision, or zero for unknown provenance (administrator session)
+ */
+
+export function useGetBaselineEvidence<
+  TData = Awaited<ReturnType<typeof getBaselineEvidence>>,
+  TError = ErrorType<void>,
+>(
+  params: GetBaselineEvidenceParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getBaselineEvidence>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetBaselineEvidenceQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary List golden configs with drift summaries
  */
 export const getListGoldenConfigsUrl = () => {
@@ -10063,7 +10454,7 @@ export const useUpdateGoldenConfig = <
 };
 
 /**
- * @summary Delete a golden config (admin)
+ * @summary Retire a golden config and retain its evidence (administrator session)
  */
 export const getDeleteGoldenConfigUrl = (id: number) => {
   return `/api/golden-configs/${id}`;
@@ -10071,11 +10462,14 @@ export const getDeleteGoldenConfigUrl = (id: number) => {
 
 export const deleteGoldenConfig = async (
   id: number,
+  baselineRetirement: BaselineRetirement,
   options?: RequestInit,
 ): Promise<MessageResponse> => {
   return customFetch<MessageResponse>(getDeleteGoldenConfigUrl(id), {
     ...options,
     method: "DELETE",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(baselineRetirement),
   });
 };
 
@@ -10086,14 +10480,14 @@ export const getDeleteGoldenConfigMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteGoldenConfig>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<BaselineRetirement> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof deleteGoldenConfig>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<BaselineRetirement> },
   TContext
 > => {
   const mutationKey = ["deleteGoldenConfig"];
@@ -10107,11 +10501,11 @@ export const getDeleteGoldenConfigMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof deleteGoldenConfig>>,
-    { id: number }
+    { id: number; data: BodyType<BaselineRetirement> }
   > = (props) => {
-    const { id } = props ?? {};
+    const { id, data } = props ?? {};
 
-    return deleteGoldenConfig(id, requestOptions);
+    return deleteGoldenConfig(id, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -10120,11 +10514,11 @@ export const getDeleteGoldenConfigMutationOptions = <
 export type DeleteGoldenConfigMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteGoldenConfig>>
 >;
-
+export type DeleteGoldenConfigMutationBody = BodyType<BaselineRetirement>;
 export type DeleteGoldenConfigMutationError = ErrorType<unknown>;
 
 /**
- * @summary Delete a golden config (admin)
+ * @summary Retire a golden config and retain its evidence (administrator session)
  */
 export const useDeleteGoldenConfig = <
   TError = ErrorType<unknown>,
@@ -10133,14 +10527,14 @@ export const useDeleteGoldenConfig = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteGoldenConfig>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<BaselineRetirement> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof deleteGoldenConfig>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<BaselineRetirement> },
   TContext
 > => {
   return useMutation(getDeleteGoldenConfigMutationOptions(options));

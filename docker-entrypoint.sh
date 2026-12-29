@@ -174,6 +174,20 @@ const { Client } = require('pg');
       checked_at timestamptz NOT NULL DEFAULT now()\
     )\",
     \"ALTER TABLE drift_results ADD COLUMN IF NOT EXISTS incident_revision integer\",
+    \"ALTER TABLE golden_configs ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1\",
+    \"ALTER TABLE drift_results ADD COLUMN IF NOT EXISTS baseline_revision integer\",
+    \"ALTER TABLE drift_results ADD COLUMN IF NOT EXISTS section_hints text[]\",
+    \"CREATE TABLE IF NOT EXISTS golden_revisions (\
+      id serial PRIMARY KEY, baseline_id integer NOT NULL, revision integer NOT NULL,\
+      name text NOT NULL, group_id integer NOT NULL, group_name text NOT NULL,\
+      author_id integer, changed_at timestamptz NOT NULL, reason text, changes text[] NOT NULL,\
+      rule_count integer NOT NULL, snapshot text, retired_at timestamptz, retired_by integer, retirement_reason text\
+    )\",
+    \"CREATE UNIQUE INDEX IF NOT EXISTS uq_golden_revision ON golden_revisions (baseline_id,revision)\",
+    \"CREATE TABLE IF NOT EXISTS drift_evidence (\
+      id serial PRIMARY KEY, baseline_id integer NOT NULL, bucket integer NOT NULL, router_id integer NOT NULL, result text NOT NULL\
+    )\",
+    \"CREATE UNIQUE INDEX IF NOT EXISTS uq_drift_evidence ON drift_evidence (baseline_id,bucket,router_id)\",
     \"CREATE UNIQUE INDEX IF NOT EXISTS uq_drift_results_golden_router ON drift_results (golden_config_id, router_id)\",
     \"CREATE INDEX IF NOT EXISTS idx_drift_results_router_id ON drift_results (router_id)\",
     \"CREATE TABLE IF NOT EXISTS upgrade_runs (\

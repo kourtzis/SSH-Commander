@@ -35,3 +35,18 @@ export const logger = pino({
 export function childLogger(component: string) {
   return logger.child({ component });
 }
+
+// SQL and parser exception messages can contain sensitive bound inputs.
+export function safeErrorClass(error: unknown) {
+  const e = error as { code?: unknown; cause?: { code?: unknown } };
+  const code = e?.cause?.code ?? e?.code;
+  if (typeof code === "string" && /^\d[0-9A-Z]{4}$/.test(code)) return `SQLSTATE ${code}`;
+  if (
+    error instanceof Error &&
+    ["PolicyError", "DrizzleQueryError", "TypeError", "SyntaxError", "RangeError", "Error"].includes(
+      error.constructor.name,
+    )
+  )
+    return error.constructor.name;
+  return "UnknownError";
+}
