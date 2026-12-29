@@ -249,6 +249,14 @@ const { Client } = require('pg');
     \"CREATE TABLE IF NOT EXISTS compliance_policies(id serial PRIMARY KEY, revision integer NOT NULL DEFAULT 1, definition jsonb NOT NULL, author integer NOT NULL, retired_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now())\",
     \"CREATE TABLE IF NOT EXISTS policy_checks(id serial PRIMARY KEY, policy_id integer NOT NULL REFERENCES compliance_policies(id),revision integer NOT NULL,router_id integer NOT NULL,backup_id integer,status text NOT NULL,evidence text NOT NULL,valid_until timestamptz,checked_at timestamptz NOT NULL DEFAULT now())\",
     \"CREATE INDEX IF NOT EXISTS policy_device_history ON policy_checks(policy_id,router_id,id)\",
+    \"CREATE TABLE IF NOT EXISTS work_queue(id serial PRIMARY KEY,kind text NOT NULL,run_key text NOT NULL,task_id integer,router_id integer NOT NULL,actor_id integer,token_id integer,endpoint text NOT NULL,batch integer NOT NULL DEFAULT 1,prepared boolean NOT NULL DEFAULT false,state text NOT NULL DEFAULT 'queued',note text NOT NULL DEFAULT '',worker text,heartbeat timestamptz,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now())\",
+    \"CREATE UNIQUE INDEX IF NOT EXISTS work_once ON work_queue(kind,run_key,router_id)\",
+    \"CREATE UNIQUE INDEX IF NOT EXISTS work_exclusive ON work_queue(router_id) WHERE state='active'\",
+    \"CREATE INDEX IF NOT EXISTS work_pending ON work_queue(state,id)\",
+    \"CREATE INDEX IF NOT EXISTS work_device ON work_queue(router_id,state)\",
+    \"CREATE INDEX IF NOT EXISTS work_task ON work_queue(kind,task_id)\",
+    \"CREATE TABLE IF NOT EXISTS output_archive(task_id integer PRIMARY KEY,job_id integer NOT NULL,output text,connection_log text,archived_at timestamptz NOT NULL DEFAULT now())\",
+    \"CREATE INDEX IF NOT EXISTS archive_age ON output_archive(archived_at)\",
 
     \"CREATE INDEX IF NOT EXISTS idx_alert_events_created_at ON alert_events (created_at)\",
     \"CREATE TABLE IF NOT EXISTS audit_log (\
@@ -305,6 +313,8 @@ const { Client } = require('pg');
     \"UPDATE router_groups SET parent_id = NULL WHERE parent_id IS NOT NULL AND parent_id NOT IN (SELECT id FROM router_groups)\",
   ];
   for (const sql of stmts) {
+    // Orphan removal is destructive. Require an explicit maintenance opt-in.
+    if (/^(DELETE|UPDATE .* SET .* = NULL WHERE)/i.test(sql) && process.env.ALLOW_ORPHAN_CLEANUP !== '1') continue;
     try {
       await c.query(sql);
     } catch (e) {

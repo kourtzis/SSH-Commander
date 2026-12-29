@@ -170,16 +170,20 @@ export async function activePolicy(id: number) {
   if (!p) throw new PolicyError("Active policy not found.", 404);
   return p;
 }
-export async function results(a: Access, history = false) {
-  // Re-evaluate membership on display too: a removed member must not keep
-  // showing a stale verdict, and deleted baselines cannot certify devices.
+export async function policyMembers() {
   const membership = new Map<number, Set<number>>();
-  if (!history) {
+  {
     const groups = await db.execute<{ id: number; group_id: number }>(
       sql`select p.id,g.group_id from compliance_policies p join golden_configs g on g.id=(p.definition->>'goldenId')::int where p.retired_at is null`,
     );
     for (const g of groups.rows) membership.set(g.id, new Set(await resolveRouterIds([], [g.group_id])));
   }
+  return membership;
+}
+export async function results(a: Access, history = false) {
+  // Re-evaluate membership on display too: a removed member must not keep
+  // showing a stale verdict, and deleted baselines cannot certify devices.
+  const membership = history ? new Map<number, Set<number>>() : await policyMembers();
   const allowed = a.grants ? sql`and ${inArray(checks.routerId, a.ids("compliance"))}` : sql``;
   // Use only active revisions for alerts. Preserve the original verdict in
   // history and never present an expired exemption as current, even before a tick.
@@ -207,12 +211,17 @@ let next = 0;
 export async function refreshPolicies(force = false) {
   if (!force && Date.now() < next) return;
   next = Date.now() + 60000;
+  const membership = await policyMembers();
   const list = await db.select().from(policies).where(isNull(policies.retiredAt));
   for (const p of list) {
     try {
+      const members = [...(membership.get(p.id) ?? [])];
+      if (!members.length) continue;
       if (!force) {
         const { rows } = await db.execute(
-          sql`select 1 from (select distinct on(router_id) valid_until,checked_at from policy_checks where policy_id=${p.id} and revision=${p.revision} order by router_id,id desc) a where valid_until<=now() or checked_at<now()-interval '1 hour' limit 1`,
+          sql`select 1 from jsonb_array_elements_text(${JSON.stringify(members)}::jsonb) m(id)
+          left join lateral (select valid_until,checked_at from policy_checks where policy_id=${p.id} and revision=${p.revision} and router_id=m.id::int order by id desc limit 1) a on true
+          where checked_at is null or (valid_until>checked_at and valid_until<=now()) or checked_at<now()-interval '1 hour' limit 1`,
         );
         if (!rows.length) continue;
       }

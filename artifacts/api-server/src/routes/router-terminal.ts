@@ -1,3 +1,6 @@
+import {reserveTerminal,releaseTerminal,owns} from '../lib/operations/claims.js';
+import {trackTerminal} from '../lib/operations/worker.js';
+import type {Work} from '../lib/operations/queue.js';
 // ─── Per-Device Terminal Routes ─────────────────────────────────────
 // SSE-based interactive SSH shell scoped to a single device. Designed for
 // short, ad-hoc operator sessions ("ssh in and poke around") rather than
@@ -36,6 +39,7 @@ interface TerminalSession {
   stream: ClientChannel | null;
   // Each session has exactly one SSE response writer; we replace it on reconnect.
   res: import("express").Response | null;
+  lease:Work; close?:(reason?:string)=>void;
   closed: boolean;
   // Hygiene: we want stuck terminals to clean themselves up rather than
   // sitting forever holding an SSH socket. Two timers do that:
@@ -109,6 +113,14 @@ router.get("/routers/:id/terminal", async (req, res) => {
     return;
   }
 
+  // Only this user's own local session can be replaced. End the old
+  // stream and wait for its lease to close before racing for a new one.
+  const key = sessionKey(user.id, id);
+  const prior=sessions.get(key);
+  if(prior&&!prior.closed){prior.close?.('Reconnected in another tab');await releaseTerminal(prior.lease.id);}
+  const lease=await reserveTerminal(router_,user.id);
+  if(!lease){res.status(409).json({error:'Device reserved or queue unavailable. Check Operations.'});return;}
+  if(res.destroyed){await releaseTerminal(lease.id);return;}
   // SSE headers
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
@@ -118,20 +130,13 @@ router.get("/routers/:id/terminal", async (req, res) => {
   });
   res.flushHeaders?.();
 
-  const key = sessionKey(user.id, id);
-  // Tear down any prior session for this user+device combo so reconnects work cleanly.
-  const prior = sessions.get(key);
-  if (prior && !prior.closed) {
-    try { prior.stream?.end(); prior.conn.end(); } catch {}
-  }
-
   const sshPort = router_.sshPort ?? 22;
   const now = Date.now();
   const session: TerminalSession = {
     conn: null as unknown as Client,
     stream: null,
     res,
-    closed: false,
+    closed: false,lease,
     idleTimer: null,
     globalTimer: null,
     userId: user.id,
@@ -145,9 +150,11 @@ router.get("/routers/:id/terminal", async (req, res) => {
   sessions.set(key, session);
 
   const registryKey = `terminal:${user.id}:${id}`;
+  const untrack=trackTerminal(lease.id,()=>cleanup('Reservation expired'));
   const cleanup = (reason?: string) => {
     if (session.closed) return;
     session.closed = true;
+    untrack();void releaseTerminal(lease.id).catch(()=>{});
     if (session.idleTimer) clearTimeout(session.idleTimer);
     if (session.globalTimer) clearTimeout(session.globalTimer);
     try { session.stream?.end(); } catch {}
@@ -159,6 +166,7 @@ router.get("/routers/:id/terminal", async (req, res) => {
     try { res.end(); } catch {}
   };
 
+  session.close=cleanup;
   // Reset the idle timer on every byte of activity in either direction.
   // Called from the stream-data handler AND from the input endpoint via
   // the exported markActivity() helper below.
@@ -287,6 +295,7 @@ router.post("/routers/:id/terminal/input", async (req, res) => {
     res.status(404).json({ error: "No active terminal session" });
     return;
   }
+  if(!await owns(session.lease)){session.close?.('Reservation expired');res.sendStatus(409);return;}
   // Append a newline so the remote shell treats it as a complete command.
   session.stream.write(input + "\n");
   // Reset the idle timer — operator activity counts as life signs even
@@ -295,19 +304,7 @@ router.post("/routers/:id/terminal/input", async (req, res) => {
   sshRegistry.touch(`terminal:${user.id}:${id}`);
   if (session.idleTimer) {
     clearTimeout(session.idleTimer);
-    session.idleTimer = setTimeout(() => {
-      if (session.closed) return;
-      session.closed = true;
-      try { session.stream?.end(); } catch {}
-      try { session.conn?.end(); } catch {}
-      sessions.delete(key);
-      const r = session.res;
-      if (r) {
-        try { r.write(`data: ${JSON.stringify({ type: "data", data: `\n[session idle for ${Math.round(IDLE_MS / 60000)} min — auto-closed]\n` })}\n\n`); } catch {}
-        try { r.write(`data: ${JSON.stringify({ type: "closed" })}\n\n`); } catch {}
-        try { r.end(); } catch {}
-      }
-    }, IDLE_MS);
+    session.idleTimer = setTimeout(()=>session.close?.('Idle timeout'),IDLE_MS);
   }
   res.json({ ok: true });
 });

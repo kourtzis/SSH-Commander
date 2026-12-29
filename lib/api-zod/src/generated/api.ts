@@ -7,6 +7,119 @@
  */
 import * as zod from "zod";
 
+/**
+ * @summary Administrator queue, diagnostics and output archive
+ */
+
+export const InspectOperationsQueryParams = zod.object({
+  state: zod.coerce.string().optional(),
+  page: zod.coerce.number().min(1).optional(),
+});
+
+export const InspectOperationsResponse = zod.object({
+  status: zod.object({
+    generatedAt: zod.string(),
+    worker: zod.string(),
+    scheduler: zod.string(),
+    database: zod.string(),
+    databaseMiB: zod.number(),
+    freeMiB: zod.number(),
+    counts: zod.record(zod.string(), zod.number()),
+  }),
+  retentionPolicy: zod.object({
+    archiveDays: zod.number(),
+    purgeDays: zod.number(),
+    purge: zod.boolean(),
+    automatic: zod.boolean(),
+  }),
+  limits: zod.object({
+    global: zod.number(),
+    paused: zod.boolean(),
+    groups: zod.array(
+      zod.object({
+        id: zod.number(),
+        limit: zod.number(),
+      }),
+    ),
+  }),
+  groups: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+    }),
+  ),
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      kind: zod.string(),
+      runKey: zod.string(),
+      state: zod.string(),
+      note: zod.string(),
+      device: zod.string().nullish(),
+      routerId: zod.number().optional(),
+      batch: zod.number().optional(),
+      taskId: zod.number().nullish(),
+      updatedAt: zod.string(),
+    }),
+  ),
+  more: zod.boolean(),
+});
+
+/**
+ * @summary Preview or confirm an administrator operation
+ */
+export const ManageOperationsBody = zod.object({
+  action: zod.enum([
+    "limits",
+    "preview",
+    "apply",
+    "cancel",
+    "acknowledge",
+    "restore",
+  ]),
+  id: zod.number().optional(),
+  confirm: zod.string().optional(),
+  revision: zod.string().optional(),
+  policy: zod
+    .object({
+      archiveDays: zod.number(),
+      purgeDays: zod.number(),
+      purge: zod.boolean(),
+      automatic: zod.boolean(),
+    })
+    .optional(),
+  global: zod.number().optional(),
+  paused: zod.boolean().optional(),
+  groups: zod
+    .array(
+      zod.object({
+        id: zod.number(),
+        limit: zod.number(),
+      }),
+    )
+    .optional(),
+});
+
+export const ManageOperationsResponse = zod.object({
+  ok: zod.boolean().optional(),
+  archive: zod.number().optional(),
+  purge: zod.number().optional(),
+  revision: zod.string().optional(),
+});
+
+/**
+ * @summary Sanitized operational totals only
+ */
+export const GetSupportBundleResponse = zod.object({
+  generatedAt: zod.string(),
+  worker: zod.string(),
+  scheduler: zod.string(),
+  database: zod.string(),
+  databaseMiB: zod.number(),
+  freeMiB: zod.number(),
+  counts: zod.record(zod.string(), zod.number()),
+});
+
 export const GetGovernanceResponse = zod.object({
   settings: zod.object({
     jobs: zod.boolean(),

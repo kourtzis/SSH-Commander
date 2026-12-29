@@ -8,7 +8,7 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { CreateUpgradeRunBody } from "@workspace/api-zod";
 import { requireAuth, requireAdminAuth } from "../lib/auth.js";
 import { resolveRouterIds } from "../lib/resolve-routers.js";
-import { startUpgradeRun } from "../lib/upgrade-runner.js";
+import { enqueue,wake } from "../lib/operations/queue.js";
 import { logAudit } from "../lib/audit.js";
 
 const router: IRouter = Router();
@@ -82,7 +82,8 @@ router.post("/upgrades", async (req, res) => {
   const {holdUpgrade}=await import('../lib/governance/reviews.js');
   const reviewId=await holdUpgrade(user,targets,{name,preBackup,direct:routerIds,groups:groupIds},(req as any).apiTokenAuth?.tokenId);
   if(reviewId){res.status(202).json({reviewId});return;}
-  const [run] = await db.insert(upgradeRunsTable).values({
+  const run=await db.transaction(async tx=>{
+  const [run] = await tx.insert(upgradeRunsTable).values({
     name,
     status: "running",
     preBackup,
@@ -90,7 +91,7 @@ router.post("/upgrades", async (req, res) => {
     createdBy: user.id,
   }).returning();
 
-  await db.insert(upgradeTasksTable).values(targetRouters.map((r) => ({
+  await tx.insert(upgradeTasksTable).values(targetRouters.map((r) => ({
     runId: run.id,
     routerId: r.id,
     routerName: r.name,
@@ -99,13 +100,15 @@ router.post("/upgrades", async (req, res) => {
     oldVersion: r.osVersion ?? null,
   })));
 
+  await enqueue(tx,'upgrade',run.id,(req as any).apiTokenAuth?.tokenId);return run;
+  });
   void logAudit(req, "upgrade.start", {
     resourceType: "upgrade_run",
     resourceId: run.id,
     resourceName: name,
     details: { devices: targetRouters.length, preBackup },
   });
-  void startUpgradeRun(run.id);
+  wake();
   res.status(201).json(run);
 });
 
@@ -150,7 +153,7 @@ router.post("/upgrades/:id/cancel", async (req, res) => {
     .where(eq(upgradeRunsTable.id, id))
     .returning();
   void logAudit(req, "upgrade.cancel", { resourceType: "upgrade_run", resourceId: id, resourceName: run.name });
-  res.json(updated);
+  wake();res.json(updated);
 });
 
 // DELETE /upgrades/:id — admin: only finished runs.

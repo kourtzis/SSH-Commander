@@ -13,3 +13,7 @@ replit.md
 attached_assets
 artifacts/mockup-sandbox
 .canvas
+private-backups/
+*.dump
+.env.*
+.agents

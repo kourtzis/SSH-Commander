@@ -1,3 +1,4 @@
+import { enqueue, wake, owner as workerId } from "../operations/queue.js";
 // The inbox never executes a replayed HTTP request. It holds an already
 // resolved job (or an upgrade specification) and verifies the exact dispatch
 // snapshot a second time under a single-use decision lock.
@@ -133,7 +134,10 @@ async function snapshot(tx: Tx, owner: number, jobId: number | null, scope: Scop
       parent.status !== "scheduled"
     )
       throw changed();
-    schedule = [s, parent];
+    // Recurrence bookkeeping changes when a later slot is skipped. Bind
+    // approval to the occurrence and actual settings, not the moving cursor.
+    const { nextRunAt, lastRunAt, lastOutcome, runCount, ...config } = s;
+    schedule = [config, parent, job.launchKey];
   }
   if (state) {
     const [blueprint] = await tx
@@ -195,45 +199,21 @@ export async function queueReview(tx: Tx, u: Actor, jobId: number | null, scope:
   await trace(tx, u, "requested", review);
   return review.id;
 }
-// Called before starting any manual, scheduled, retry or template worker.
-export async function holdJob(jobId: number, extra: Pick<Scope, "scheduleId" | "sourceId" | "tokenId"> = {}) {
-  try {
-    const policy = await rules();
-    const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId));
-    if (!job) throw changed();
-    const u = await actor(job.createdBy),
-      a = await access(u);
-    const ids = (
-      await db.select({ id: tasks.routerId }).from(tasks).where(eq(tasks.jobId, jobId)).orderBy(tasks.id)
-    ).map((t) => t.id);
-    if (!a.permits("run", ids) || !(await tokenValid(extra.tokenId, u.id))) throw denied();
-    if (!policy.jobs) return null;
-    return await db.transaction((tx) => queueReview(tx, u, jobId, { ...extra, ids }, policy.hours));
-  } catch (e) {
-    await db.transaction(async (tx) => {
-      // No worker has been invoked. Never undo the claim of a released or
-      // already dispatched job, even if an earlier transaction's result was lost.
-      const [failed] = await tx
-        .update(jobs)
-        .set({ status: "failed", completedAt: new Date() })
-        .where(
-          and(
-            eq(jobs.id, jobId),
-            eq(jobs.status, "running"),
-            sql`not exists(select 1 from change_reviews where job_id=${jobId})`,
-            sql`not exists(select 1 from job_tasks where job_id=${jobId} and status<>'pending')`,
-          ),
-        )
-        .returning({ id: jobs.id });
-      if (!failed) return;
-      await tx
-        .update(tasks)
-        .set({ status: "skipped", completedAt: new Date(), errorMessage: "Dispatch authorization failed" })
-        .where(and(eq(tasks.jobId, jobId), eq(tasks.status, "pending")));
-      await tx.delete(claims).where(eq(claims.retryJobId, jobId));
-    });
-    throw e;
-  }
+// The submission, task snapshots and either a review or queue rows commit
+// together. A failed validation rolls back retry reservations too.
+export async function stageJob(tx: Tx, jobId: number, extra: Pick<Scope, "sourceId" | "tokenId"> = {}) {
+  const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId));
+  if (!job) throw changed();
+  const u = await actor(job.createdBy),
+    a = await access(u);
+  const ids = (
+    await tx.select({ id: tasks.routerId }).from(tasks).where(eq(tasks.jobId, jobId)).orderBy(tasks.id)
+  ).map((t) => t.id);
+  if (!a.permits("run", ids) || !(await tokenValid(extra.tokenId, u.id))) throw denied();
+  const policy = await rules();
+  if (policy.jobs) return queueReview(tx, u, jobId, { ...extra, ids }, policy.hours);
+  await enqueue(tx, "job", jobId, extra.tokenId);
+  return undefined;
 }
 export async function holdUpgrade(
   u: Actor,
@@ -433,51 +413,13 @@ export async function decide(
       .set({ state: "released", releasedAt: new Date(), upgradeId })
       .where(eq(reviews.id, id))
       .returning();
+    await enqueue(tx, upgradeId ? "upgrade" : "job", upgradeId ?? r.jobId!, s.tokenId);
     await trace(tx, u, "released", sent);
     return { id, snap, upgradeId };
   });
   if (!result.snap) return { id };
-  const { job, devices, pending, scripts } = result.snap;
-  if (result.upgradeId) {
-    const { startUpgradeRun } = await import("../upgrade-runner.js");
-    void startUpgradeRun(result.upgradeId);
-    return { id, upgradeId: result.upgradeId };
-  }
-  if (!job) throw changed();
-  if (job.rollout) {
-    const { startRollout } = await import("../rollouts.js");
-    startRollout(
-      job.id,
-      devices.map((d) => ({ ...d, profile: d.credentialProfileId })),
-    );
-  } else {
-    const saved = new Map(devices.map((d, i) => [d.id, scripts[i]]));
-    const work = job.autoConfirm
-      ? (await import("../../routes/jobs.js")).runJobInBackground(
-          job.id,
-          devices,
-          job.scriptCode,
-          undefined,
-          true,
-          pending.map((t) => t.id),
-          job,
-          saved,
-        )
-      : (await import("../interactive-session.js")).interactiveSessions.startInteractiveJob(
-          job.id,
-          devices,
-          job.scriptCode,
-          undefined,
-          false,
-          pending,
-          job.timeoutSeconds,
-          saved,
-        );
-    void work.catch(async () => {
-      await db.update(jobs).set({ status: "failed", completedAt: new Date() }).where(eq(jobs.id, job.id));
-    });
-  }
-  return { id, jobId: job.id };
+  wake();
+  return result.upgradeId ? { id, upgradeId: result.upgradeId } : { id, jobId: result.snap.job!.id };
 }
 // Short-lived checks at the actual dispatch boundary, including later batches
 // and connection retries. A changed grant never authorizes a subsequent send.
@@ -491,6 +433,21 @@ export async function canDispatch(id: number, routerId: number, upgrade = false)
       ? await db.select().from(upgrades).where(eq(upgrades.id, id))
       : await db.select().from(jobs).where(eq(jobs.id, id));
     if (!run?.createdBy || run.status !== "running") return false;
+    const [ticket] = (
+      await db.execute<{ state: string; worker: string; live: boolean; token_id: number | null }>(
+        sql`select state,worker,heartbeat>now()-interval '60 seconds' as live,token_id from work_queue where kind=${upgrade ? "upgrade" : "job"} and run_key=${String(id)} and router_id=${routerId}`,
+      )
+    ).rows;
+    if (
+      !ticket ||
+      ticket.state !== "active" ||
+      ticket.worker !== workerId ||
+      !ticket.live ||
+      !(await tokenValid(ticket.token_id ?? undefined, run.createdBy))
+    )
+      return false;
+    const rollout = "rollout" in run ? (run.rollout as RolloutStatus | null) : null;
+    if (rollout && (rollout.cancelled || !windowOpen(rollout.settings.window))) return false;
     const owner = await access(await actor(run.createdBy));
     if (!owner.can("run", routerId) || (upgrade && owner.user.role !== "admin")) return false;
     if (!review) {

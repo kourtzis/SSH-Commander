@@ -13,7 +13,7 @@
 import { db, routersTable, auditLogTable, alertEventsTable } from "@workspace/db";
 import { lt, sql } from "drizzle-orm";
 import { getBackupSchedule, getSetting, setSetting, BACKUP_LAST_RUN_KEY, AUDIT_RETENTION_KEY } from "./app-settings.js";
-import { runBackupsForRouters } from "./backups.js";
+import {queueBackups} from "./operations/queue.js";
 import { runAllDriftChecks } from "./drift-check.js";
 import { logAuditSystem } from "./audit.js";
 import { childLogger } from "./logger.js";
@@ -44,21 +44,10 @@ async function maybeRunScheduledBackups(): Promise<void> {
   const today = todayStr();
   if (marker.date === today) return;
 
-  // Claim the run BEFORE doing the work so a crash mid-run doesn't
-  // re-trigger a full fleet backup every 30s for the rest of the minute.
-  await setSetting(BACKUP_LAST_RUN_KEY, { date: today });
-
-  const routers = await db.select({ id: routersTable.id }).from(routersTable);
-  if (routers.length === 0) return;
-  log.info({ count: routers.length }, "starting scheduled fleet backup");
-  const summary = await runBackupsForRouters(routers.map((r) => r.id), "scheduled", null);
-  await logAuditSystem("backup.scheduled_run", {
-    resourceType: "backup",
-    details: { ...summary },
-  });
-
-  // Fresh fleet backups are exactly when drift verdicts change — re-check now.
-  await maybeRunDriftChecks(true);
+  // A stable date key makes a crash before the marker write harmless.
+  const routers=await db.select({id:routersTable.id}).from(routersTable);
+  if(routers.length)await queueBackups(routers.map(r=>r.id),null,undefined,today);
+  await setSetting(BACKUP_LAST_RUN_KEY,{date:today});
 }
 
 async function maybeRunDriftChecks(force: boolean): Promise<void> {
@@ -104,6 +93,8 @@ async function tick(): Promise<void> {
   try {
     await maybeRunScheduledBackups();
     await maybeSweepRetention();
+    const {getPolicy,retention}=await import("./operations/retention.js");
+    const policy=await getPolicy();if(policy.automatic)await retention(policy);
     await maybeRunDriftChecks(false);
     await (await import("./governance/compliance.js")).refreshPolicies();
   } catch (err) {

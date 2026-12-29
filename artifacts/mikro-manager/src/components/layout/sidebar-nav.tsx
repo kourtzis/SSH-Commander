@@ -4,7 +4,7 @@ import {useInbox} from "@/components/fleet/health-lists";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  Archive, Bell, ChevronDown, Clock, Code2, GitCompare, KeyRound,
+  Activity, Archive, Bell, ChevronDown, Clock, Code2, GitCompare, KeyRound,
   LayoutDashboard, Network, PlaySquare, Rocket, ScrollText, Server,
   ShieldCheck, Terminal, Users, type LucideIcon,
 } from "lucide-react";
@@ -33,6 +33,7 @@ const sections = [
     { name: "Upgrades", href: "/upgrades", icon: Rocket },
   ] },
   { name: "Administration", adminOnly: true, items: [
+    { name: "Operations", href: "/admin/operations", icon: Activity },
     { name: "Credentials", href: "/credentials", icon: KeyRound },
     { name: "Terminals", href: "/admin/terminals", icon: Terminal },
     { name: "Users", href: "/users", icon: Users },

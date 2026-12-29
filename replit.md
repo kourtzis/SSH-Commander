@@ -21,7 +21,7 @@ SSH Commander is a full-stack web application for managing Mikrotik routers via 
 
 ## Default Credentials
 
-- **Admin**: username `admin`, password `admin123`
+- **Admin**: username `admin`. Fresh installs use `INITIAL_ADMIN_PASSWORD` if configured, otherwise the seed writes a randomly generated password to a private file. Existing accounts are preserved.
 
 ## Structure
 
@@ -135,10 +135,11 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `2.4.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `2.5.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v2.5.0: Only durable queue claims may start device work. Parent, targets and review or queue entries commit together. Never replay a lost prompt or an ambiguous operation. Check both transport paths. QUEUE_TEST_DB is for a disposable socket-only queue_test database. Keep both Docker Compose databases private and test the same built image before push.
 - v2.4.0: Explicit access rows replace legacy operator access. Preserve empty grants on revocation and keep all scoped endpoints fail-closed. Each protected occurrence needs independent approval and requester release. Never write scripts or raw evidence into review audit details. GOVERNANCE_TEST_DB is only for an isolated local governance_test database.
 - v2.3.0: Dashboard and inbox queries share authorized issue definitions. Read and acknowledgement state is per account. Keep health collection opt-in, read-only and bounded; do not retain raw device output. Use a disposable local health_test database for HEALTH_TEST_DB integration tests.
-- v2.2.0: Smart Groups are shared admin-managed leaves. Personal template launches snapshot settings and reviewed target fingerprints. The coordinator alone finalizes managed jobs in both prompt modes. On interruption, skip unstarted tasks and never replay uncertain work. Use ROLLOUT_TEST_DB only with a separate disposable local rollout_test database; integration tests run the startup reaper.
+- v2.2.0: Smart Groups are shared admin-managed leaves. Personal template launches snapshot settings and reviewed target fingerprints. The coordinator alone finalizes managed jobs in both prompt modes. Preserve batch boundaries and never replay uncertain work. Use ROLLOUT_TEST_DB only with a separate disposable local rollout_test database; integration tests run the startup reaper.
 - v2.1.0: grouped navigation, Ctrl/Cmd+K, bookmarkable device overviews, selection handoff and confirmed selective retries. The overview reads saved signals and filters job activity by owner. New retries must use original task snapshots, not group resolution, with an atomic claim and audit event. A connection retry must never replay a command after dispatch.
 - v1.8.3 fix: docker-entrypoint.sh defensive migration now CREATE TABLE IF NOT EXISTS for `credential_profiles`, `device_reachability`, `saved_views` (+ their indexes) so drizzle-kit push doesn't hit an interactive rename prompt on upgrade from older releases (the prompt was offering to rename `session` → `credential_profiles`, blocking container start). Push also runs with `</dev/null` so any future prompt fails fast instead of hanging.
 - v1.8.2 perf/fix: per-request `getCurrentUser` memoization (Symbol-keyed cache on `req`); CSRF middleware mounted under `/api` instead of globally; new `TRUST_PROXY_HOPS` env var (default 1 dev / 0 prod) for correct `req.ip` behind reverse proxies; credential profile route coerces empty-string integer fields to NULL.

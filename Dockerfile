@@ -34,6 +34,8 @@ RUN pnpm -r --filter @workspace/db --if-present run build && \
     pnpm --filter @workspace/api-server run build
 
 FROM base AS production
+ARG APP_VERSION=dev
+LABEL version=$APP_VERSION org.opencontainers.image.version=$APP_VERSION
 # Run as the non-root `node` user (uid/gid 1000) from the very start. Without
 # this, any RCE in our process — or a malicious SSH script that abuses ssh2's
 # local socket APIs — runs as root with full container privileges. Container-only

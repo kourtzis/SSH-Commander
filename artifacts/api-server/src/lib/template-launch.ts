@@ -1,4 +1,5 @@
-import {holdJob} from "./governance/reviews.js";
+import {priorOccurrence} from "./governance/schedules.js";
+import {stageJob} from "./governance/reviews.js";
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
@@ -22,7 +23,9 @@ import type {
 } from "@workspace/api-zod";
 import { resolveRouterIds } from "./resolve-routers.js";
 import { batchSizes, compile, event, PolicyError, windowOpen } from "./rollout-policy.js";
-import { startRollout } from "./rollouts.js";
+import {enqueue,wake} from "./operations/queue.js";
+import {rules,actor} from "./governance/access.js";
+import {queueReview} from "./governance/reviews.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export async function targets(
@@ -150,7 +153,7 @@ export async function launch(templateId: number, owner: number, input: LaunchTem
       },
       review.devices,
     );
-    if (!when) return { id };
+    if (!when) return { id,reviewId:await stageJob(tx,id,{tokenId}) };
     const [scheduled] = await tx
       .insert(schedules)
       .values({
@@ -165,11 +168,7 @@ export async function launch(templateId: number, owner: number, input: LaunchTem
       .returning();
     return { id, scheduleId: scheduled.id };
   });
-  if (!when) {
-    const reviewId=await holdJob(receipt.id,{tokenId});
-    if(reviewId)return {...receipt,reviewId};
-    startRollout(receipt.id, devices);
-  }
+  if(!when&&!receipt.reviewId)wake();
   return receipt;
 }
 // Every scheduled occurrence consumes its slot and creates its tasks in the
@@ -187,12 +186,6 @@ export async function dispatchScheduled(s: Schedule, job: BatchJob, now: Date, n
       .where(eq(usersTable.id, s.createdBy));
     if (!owner) throw new PolicyError("Owner unavailable");
     if (!windowOpen(state.settings.window, now)) throw new PolicyError("Outside maintenance window");
-    const [prior] = await db
-      .select({ id: jobs.id })
-      .from(jobs)
-      .where(and(eq(jobs.status, "running"), sql`${jobs.launchKey} like ${`schedule:${s.id}:%`}`))
-      .limit(1);
-    if (prior) throw new PolicyError(`Previous rollout #${prior.id} is still running`);
     const selection = await targets(job, job.scriptCode, state.revision, state.templateId);
     if (selection.fingerprint !== state.fingerprint)
       throw new PolicyError("Targets changed; preview and schedule again");
@@ -201,6 +194,7 @@ export async function dispatchScheduled(s: Schedule, job: BatchJob, now: Date, n
     if (!(e instanceof PolicyError)) throw e;
     reason = e.message;
   }
+  const policy=await rules();
   const id = await db.transaction(async (tx) => {
     const [current] = await tx.select().from(schedules).where(eq(schedules.id, s.id)).for("update");
     if (
@@ -209,6 +203,8 @@ export async function dispatchScheduled(s: Schedule, job: BatchJob, now: Date, n
       current.nextRunAt?.getTime() !== s.nextRunAt?.getTime()
     )
       return;
+    const prior=await priorOccurrence(tx,s.id);
+    if(prior)reason=`Previous job #${prior} is unfinished`;
     let runId: number | undefined;
     if (!reason) {
       state.phase = "ready";
@@ -249,17 +245,18 @@ export async function dispatchScheduled(s: Schedule, job: BatchJob, now: Date, n
       .update(schedules)
       .set({
         lastRunAt: now,
-        lastOutcome: reason ? `Skipped: ${reason}` : `Started job #${runId}`,
+        lastOutcome: reason ? `Skipped: ${reason}` : policy.jobs?`Review required for job #${runId}`:`Queued job #${runId}`,
         nextRunAt: next,
         enabled: !!next,
         runCount: sql`${schedules.runCount} + ${runId ? 1 : 0}`,
       })
       .where(eq(schedules.id, s.id));
+    if(runId){
+      if(policy.jobs)await queueReview(tx,await actor(s.createdBy),runId,{scheduleId:s.id,ids:devices.map(d=>d.id)},policy.hours);
+      else await enqueue(tx,'job',runId);
+    }
     return runId;
   });
-  if(id){
-    const reviewId=await holdJob(id,{scheduleId:s.id});
-    if(!reviewId)startRollout(id,devices);
-  }
+  if(id)wake();
   return id;
 }

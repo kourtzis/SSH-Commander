@@ -40,7 +40,9 @@ export const visibleAlert = (u: Viewer) =>
   u.role === "admin"
     ? sql`true`
     : sql`(alert_events.event_type not in ('job_failed','job_completed','schedule_failed') or exists(select 1 from batch_jobs j where 'job:'||j.id=alert_events.entity_key and j.created_by=${u.id}))`;
-function feed(u: Viewer) {
+async function feed(u: Viewer) {
+  const members=await (await import('./governance/compliance.js')).policyMembers();
+  const pairs=JSON.stringify([...members].flatMap(([policy,ids])=>[...ids].map(router=>({policy,router}))));
   return sql`
  with live as (${issues(u, 30)}), deliveries as (
  select distinct on (identity) identity as key,'alerts' as kind,subject as title,replace(event_type,'_',' ')||' · '||status::text as detail,created_at as at,
@@ -53,7 +55,7 @@ function feed(u: Viewer) {
  else 'event:'||event_type||':'||coalesce(entity_key,md5(subject))||':'||(created_at at time zone 'UTC')::date end as identity
  from (select event_type,subject,status,created_at,entity_key,id from alert_events where status<>'suppressed' and ${visibleAlert(u)} and created_at>=${cutoff(30)}) a) events
  order by identity,created_at desc,id desc),
- findings as (select distinct on (c.policy_id,c.router_id) c.*,r.name,p.definition->>'name' policy from policy_checks c join compliance_policies p on p.id=c.policy_id and p.revision=c.revision join routers r on r.id=c.router_id where p.retired_at is null order by c.policy_id,c.router_id,c.id desc),
+ findings as (select distinct on (c.policy_id,c.router_id) c.*,r.name,p.definition->>'name' policy from policy_checks c join jsonb_to_recordset(${pairs}::jsonb) as current_members(policy int,router int) on current_members.policy=c.policy_id and current_members.router=c.router_id join compliance_policies p on p.id=c.policy_id and p.revision=c.revision join routers r on r.id=c.router_id where p.retired_at is null order by c.policy_id,c.router_id,c.id desc),
  combined as (select * from live union all select 'policy:'||policy_id||':'||revision||':'||router_id||':'||status,'alerts',policy||' · '||name,case when valid_until<=now() then 'Evidence expired' else status||' · '||evidence end,checked_at,'/governance?tab=findings&device='||router_id from findings where status in ('noncompliant','unknown') or valid_until<=now() union all select d.* from deliveries d where not exists(select 1 from live l where l.key=d.key or (l.kind='outages' and d.key like 'event:device_down:%' and d.href=l.href)))
  select c.*,coalesce(m.seen,false) as seen,coalesce(m.acknowledged,false) as acknowledged from combined c left join inbox_marks m on m.user_id=${u.id} and m.event_key=c.key`;
 }
@@ -69,7 +71,7 @@ export async function fleetPage(
   }: { kind?: string; days?: number; offset?: number; filter?: string },
 ) {
   const source = inbox
-    ? feed(u)
+    ? await feed(u)
     : sql`select i.*,false as seen,false as acknowledged from (${issues(u, days)}) i`;
   const state =
     filter === "unread"
@@ -92,7 +94,7 @@ export async function fleetPage(
 }
 export async function receipt(u: Viewer, { key, action }: InboxAction) {
   const row = await db.execute(sql`insert into inbox_marks(user_id,event_key,seen,acknowledged,changed_at)
- select ${u.id},key,${action !== "unread"},${action === "acknowledge"},now() from (${feed(u)}) authorized where key=${key}
+ select ${u.id},key,${action !== "unread"},${action === "acknowledge"},now() from (${await feed(u)}) authorized where key=${key}
  on conflict(user_id,event_key) do update set seen=excluded.seen, acknowledged=case when ${action}='read' then inbox_marks.acknowledged else excluded.acknowledged end,changed_at=now() returning user_id`);
   return row.rows.length === 1;
 }

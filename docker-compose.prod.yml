@@ -21,7 +21,7 @@ services:
       retries: 5
 
   app:
-    image: kourtzis/ssh-commander:latest
+    image: kourtzis/ssh-commander:${SSH_IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       db:

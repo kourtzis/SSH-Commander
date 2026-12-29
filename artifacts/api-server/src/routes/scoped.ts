@@ -30,7 +30,8 @@ export const scopedGuard: RequestHandler = async (req, res, next) => {
     token = (req as any).apiTokenAuth;
   const term = path.match(/^\/routers\/(\d+)\/terminal(?:\/input)?$/);
   const job = path.match(/^\/jobs\/(\d+)(\/.*)?$/);
-  if (path.includes("%") || path.includes("//")) throw denied();
+  const disconnect=user.role==='admin' && req.method==='DELETE' && /^\/admin\/terminals\/(?:job-interactive|terminal|job-batch)(?:%3a\d+){1,3}$/.test(path);
+  if ((!disconnect && path.includes("%")) || path.includes("//")) throw denied();
   if (term) {
     if (token || !a.can("terminal", +term[1]) || (await rules()).jobs) throw denied();
   }

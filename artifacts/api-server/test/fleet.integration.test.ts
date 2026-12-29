@@ -18,7 +18,7 @@ vi.mock("../src/lib/ssh.js", () => ({
   },
 }));
 vi.mock("../src/lib/interactive-session.js", () => ({
-  interactiveSessions: { startInteractiveJob: interactive },
+  interactiveSessions: { startInteractiveJob: interactive,finishRollout:vi.fn() },
 }));
 vi.mock("../src/lib/effective-creds.js", () => ({
   resolveEffectiveCreds: async () => ({ username: "fixture", password: "unused" }),
@@ -249,10 +249,14 @@ it.skipIf(process.env.RUN_ISOLATED_FLEET_TESTS !== "yes")(
       await db
         .insert(tasks)
         .values({ ...snapshot(failed), jobId: manual.id, status: "failed", resolvedScript: "saved command" });
+      interactive.mockImplementationOnce(async (_id:unknown,_targets:unknown,_script:unknown,_data:unknown,_auto:unknown,rows:{id:number}[])=>{
+        await db.update(tasks).set({status:'success',completedAt:new Date()}).where(eq(tasks.id,rows[0].id));
+      });
       const { revision } = await (await api(`/jobs/${manual.id}/retry-preview`)).json();
       expect((await api(`/jobs/${manual.id}/retry`, { revision, mode: "failed" })).status).toBe(201);
-      expect(interactive).toHaveBeenCalledTimes(1);
+      await vi.waitFor(()=>expect(interactive).toHaveBeenCalledTimes(1));
       expect(interactive.mock.calls[0][7].get(failed.id)).toBe("saved command");
+      await vi.waitFor(async()=>expect((await db.select().from(jobs).where(eq(jobs.id,interactive.mock.calls[0][0])))[0].status).toBe('completed'));
       expect(execute).toHaveBeenCalledTimes(2);
     } finally {
       server.close();

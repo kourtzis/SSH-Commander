@@ -1,4 +1,4 @@
-export const APP_VERSION = "2.4.0";
+export const APP_VERSION = "2.5.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,22 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "2.5.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Restart-safe fleet operations",
+        items: [
+          "Jobs, schedules, firmware and backups now use a PostgreSQL queue. Completed devices stay complete across restarts. Interrupted changes and lost prompts require verification, not automatic replay.",
+          "Administration → Operations shows live health, paged work history and a sanitized support download. Pause new work, set global and overlapping group limits, and resolve interrupted devices. Standalone terminals share the same device reservations.",
+          "Preview and confirm optional output archival, restoration and deletion. Review, retry, rollout and failure evidence is excluded. No output is archived or deleted by default.",
+          "Added PowerShell setup, updates, backups and isolated restore checks for Docker Desktop. PostgreSQL stays private. Docker automation checks versioned builds before publishing.",
+          "Fixed encoded admin disconnects, removed devices repeatedly triggering compliance scans or appearing in alerts, and protected schedules silently retrying invalid submissions. Recurring schedules skip overlaps, scheduled prompts time out after 30 minutes, and terminal reconnects release the prior session.",
+        ],
+      },
+    ],
+  },
   {
     version: "2.4.0",
     date: "2026-12-29",

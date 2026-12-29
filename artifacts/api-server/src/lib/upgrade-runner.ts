@@ -1,3 +1,4 @@
+import {liveTask} from "./operations/queue.js";
 // ─── RouterOS upgrade orchestrator ──────────────────────────────────
 // Runs an upgrade_runs row to completion. Per device the pipeline is:
 //
@@ -26,7 +27,7 @@ import { childLogger } from "./logger.js";
 
 const log = childLogger("upgrades");
 
-const CONCURRENCY = 3;
+// Three upgrades at most, enforced across all workers by the shared queue.
 const VERIFY_BUDGET_MS = 10 * 60 * 1000; // total wait for reboot + version change
 const REBOOT_GRACE_MS = 30_000;          // let the install/reboot actually begin
 const PROBE_INTERVAL_MS = 10_000;
@@ -59,12 +60,12 @@ async function appendLog(taskId: number, message: string): Promise<void> {
   const line = `[${new Date().toISOString().slice(11, 19)}] ${message}\n`;
   await db.update(upgradeTasksTable)
     .set({ log: sql`${upgradeTasksTable.log} || ${line}` })
-    .where(eq(upgradeTasksTable.id, taskId))
+    .where(and(eq(upgradeTasksTable.id, taskId),liveTask("upgrade",taskId)))
     .catch?.(() => {});
 }
 
 async function setTask(taskId: number, patch: Partial<typeof upgradeTasksTable.$inferInsert>): Promise<void> {
-  await db.update(upgradeTasksTable).set(patch).where(eq(upgradeTasksTable.id, taskId));
+  await db.update(upgradeTasksTable).set(patch).where(and(eq(upgradeTasksTable.id, taskId),liveTask("upgrade",taskId)));
 }
 
 function sshExec(router: RouterRow, creds: EffectiveCreds, command: string, timeoutMs: number) {
@@ -94,7 +95,7 @@ async function probeVersion(router: RouterRow, creds: EffectiveCreds, timeoutMs 
 
 // ─── Per-device pipeline ────────────────────────────────────────────
 
-async function runTask(run: typeof upgradeRunsTable.$inferSelect, task: TaskRow): Promise<"success" | "failed" | "skipped"> {
+export async function runTask(run: typeof upgradeRunsTable.$inferSelect, task: TaskRow): Promise<"success" | "failed" | "skipped"> {
   const taskId = task.id;
   const fail = async (message: string): Promise<"failed"> => {
     await appendLog(taskId, `FAILED: ${message}`);
@@ -212,84 +213,4 @@ async function runTask(run: typeof upgradeRunsTable.$inferSelect, task: TaskRow)
     return fail(`Device came back with unchanged version ${oldVersion} — the update did not apply (check package architecture / disk space on the device)`);
   }
   return fail("Device did not come back within the 10-minute verification window");
-}
-
-// ─── Run driver ─────────────────────────────────────────────────────
-
-export async function startUpgradeRun(runId: number): Promise<void> {
-  const [run] = await db.select().from(upgradeRunsTable).where(eq(upgradeRunsTable.id, runId)).limit(1);
-  if (!run) {
-    log.warn({ runId }, "startUpgradeRun: run not found");
-    return;
-  }
-  const tasks = await db.select().from(upgradeTasksTable)
-    .where(and(eq(upgradeTasksTable.runId, runId), eq(upgradeTasksTable.status, "pending")))
-    .orderBy(upgradeTasksTable.id);
-
-  log.info({ runId, tasks: tasks.length }, "upgrade run started");
-  let completed = 0; // success + skipped
-  let failed = 0;
-
-  let cursor = 0;
-  const worker = async () => {
-    while (cursor < tasks.length) {
-      const task = tasks[cursor++];
-      // Re-check cancellation before every device.
-      const [current] = await db.select({ status: upgradeRunsTable.status })
-        .from(upgradeRunsTable).where(eq(upgradeRunsTable.id, runId)).limit(1);
-      if (current?.status === "cancelled") {
-        await db.update(upgradeTasksTable)
-          .set({ status: "skipped", errorMessage: "Run cancelled", completedAt: new Date() })
-          .where(and(eq(upgradeTasksTable.id, task.id), eq(upgradeTasksTable.status, "pending")));
-        completed++;
-        continue;
-      }
-      try {
-        const outcome = await runTask(run, task);
-        if (outcome === "failed") failed++;
-        else completed++;
-      } catch (err: any) {
-        failed++;
-        log.error({ err, taskId: task.id }, "upgrade task crashed");
-        await setTask(task.id, {
-          status: "failed",
-          errorMessage: (err?.message ?? "Unexpected error").slice(0, 1000),
-          completedAt: new Date(),
-        }).catch(() => {});
-      }
-      await db.update(upgradeRunsTable)
-        .set({ completedTasks: completed, failedTasks: failed })
-        .where(eq(upgradeRunsTable.id, runId))
-        .catch?.(() => {});
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, tasks.length) }, () => worker()));
-
-  const [finalRun] = await db.select().from(upgradeRunsTable).where(eq(upgradeRunsTable.id, runId)).limit(1);
-  const finalStatus = finalRun?.status === "cancelled"
-    ? "cancelled"
-    : failed > 0 && completed === 0
-      ? "failed"
-      : failed > 0
-        ? "completed" // partial — per-task statuses tell the story; run "failed" is reserved for total loss
-        : "completed";
-  await db.update(upgradeRunsTable)
-    .set({ status: finalStatus as any, completedTasks: completed, failedTasks: failed, completedAt: new Date() })
-    .where(eq(upgradeRunsTable.id, runId));
-
-  const summary = `${run.name}: ${completed} succeeded/skipped, ${failed} failed (of ${tasks.length})`;
-  if (failed > 0) {
-    void emitAlert("upgrade_failed", {
-      subject: `Upgrade run finished with failures: ${run.name}`,
-      message: summary,
-      entityKey: `upgrade:${runId}`,
-    });
-  } else if (finalStatus !== "cancelled") {
-    void emitAlert("upgrade_completed", {
-      subject: `Upgrade run completed: ${run.name}`,
-      message: summary,
-      entityKey: `upgrade:${runId}`,
-    });
-  }
-  log.info({ runId, finalStatus, completed, failed }, "upgrade run finished");
 }

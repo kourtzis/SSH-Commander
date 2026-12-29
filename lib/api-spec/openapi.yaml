@@ -29,6 +29,50 @@ tags:
     description: Saved views management
 
 paths:
+  /operations:
+    get:
+      operationId: inspectOperations
+      summary: Administrator queue, diagnostics and output archive
+      parameters:
+        - { name: state, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Operation status and up to 25 rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperationsPage' }
+    post:
+      operationId: manageOperations
+      summary: Preview or confirm an administrator operation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationsAction'
+      responses:
+        '200':
+          description: Confirmed action or dry-run preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  archive: { type: integer }
+                  purge: { type: integer }
+                  revision: { type: string }
+  /operations/support:
+    get:
+      operationId: getSupportBundle
+      summary: Sanitized operational totals only
+      responses:
+        '200':
+          description: Downloadable JSON
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperationsHealth' }
   /governance:
     get: {"operationId": "getGovernance", "tags": ["governance"], "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GovernanceOverview"}}}}}}
   /governance/history:
@@ -2331,6 +2375,81 @@ paths:
                   $ref: "#/components/schemas/OutputGroup"
 components:
   schemas:
+    OperationsAction:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [limits, preview, apply, cancel, acknowledge, restore] }
+        id: { type: integer }
+        confirm: { type: string }
+        revision: { type: string }
+        policy: { $ref: '#/components/schemas/ArchivePolicy' }
+        global: { type: integer }
+        paused: { type: boolean }
+        groups: { type: array, items: { $ref: '#/components/schemas/GroupCap' } }
+    OperationsHealth:
+      type: object
+      required: [generatedAt, worker, scheduler, database, databaseMiB, freeMiB, counts]
+      properties:
+        generatedAt: { type: string }
+        worker: { type: string }
+        scheduler: { type: string }
+        database: { type: string }
+        databaseMiB: { type: integer }
+        freeMiB: { type: integer }
+        counts: { type: object, additionalProperties: { type: integer } }
+    GroupCap:
+      type: object
+      required: [id, limit]
+      properties:
+        id: { type: integer }
+        limit: { type: integer }
+    ArchivePolicy:
+      type: object
+      required: [archiveDays, purgeDays, purge, automatic]
+      properties:
+        archiveDays: { type: integer }
+        purgeDays: { type: integer }
+        purge: { type: boolean }
+        automatic: { type: boolean }
+    OperationsPage:
+      type: object
+      required: [status, limits, retentionPolicy, groups, items, more]
+      properties:
+        status: { $ref: '#/components/schemas/OperationsHealth' }
+        retentionPolicy: { $ref: '#/components/schemas/ArchivePolicy' }
+        limits:
+          type: object
+          required: [global, paused, groups]
+          properties:
+            global: { type: integer }
+            paused: { type: boolean }
+            groups: { type: array, items: { $ref: '#/components/schemas/GroupCap' } }
+        groups:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, kind, runKey, state, note, updatedAt]
+            properties:
+              id: { type: integer }
+              kind: { type: string }
+              runKey: { type: string }
+              state: { type: string }
+              note: { type: string }
+              device: { type: [string, 'null'] }
+              routerId: { type: integer }
+              batch: { type: integer }
+              taskId: { type: [integer, 'null'] }
+              updatedAt: { type: string }
+        more: { type: boolean }
     ReviewRequirements: {"type": "object", "properties": {"jobs": {"type": "boolean"}, "upgrades": {"type": "boolean"}, "hours": {"type": "integer"}}, "required": ["jobs", "upgrades", "hours"]}
     AccessGrant: {"type": "object", "properties": {"type": {"type": "string"}, "id": {"type": "integer"}, "operations": {"type": "array", "items": {"type": "string"}}}, "required": ["type", "id", "operations"]}
     GrantDevice: {"type": "object", "properties": {"id": {"type": "integer"}, "name": {"type": "string"}, "operations": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "name"]}

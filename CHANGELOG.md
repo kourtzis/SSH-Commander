@@ -12,6 +12,19 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [2.5.0] - 2026-12-29
+
+### Restart-safe fleet operations
+
+- Jobs, schedules, firmware and backups now use a PostgreSQL queue. Completed devices stay complete across restarts. Interrupted changes and lost prompts require verification, not automatic replay.
+- Administration → Operations shows live health, paged work history and a sanitized support download. Pause new work, set global and overlapping group limits, and resolve interrupted devices. Standalone terminals share the same device reservations.
+- Preview and confirm optional output archival, restoration and deletion. Review, retry, rollout and failure evidence is excluded. No output is archived or deleted by default.
+- Added PowerShell setup, updates, backups and isolated restore checks for Docker Desktop. PostgreSQL stays private. Docker automation checks versioned builds before publishing.
+- Fixed encoded admin disconnects, removed devices repeatedly triggering compliance scans or appearing in alerts, and protected schedules silently retrying invalid submissions. Recurring schedules skip overlaps, scheduled prompts time out after 30 minutes, and terminal reconnects release the prior session.
+- Back up PostgreSQL and your matching `.env` separately. Finish older active runs before upgrading; only new queue-backed work can resume safely. Docker adds the queue and archive tables on startup; for local builds run `pnpm --filter @workspace/db run push` before restarting. Do not run a mixed fleet of old and new workers. Legacy orphan cleanup now requires explicit opt-in. Existing source builds keep LAN access and HTTP cookies; set `APP_BIND=127.0.0.1` for local-only access or `SOURCE_COOKIE_SECURE=true` behind HTTPS. Production Compose still uses `COOKIE_SECURE`.
+
+---
+
 ## [2.4.0] - 2026-12-29
 
 ### Permissions, approvals and compliance

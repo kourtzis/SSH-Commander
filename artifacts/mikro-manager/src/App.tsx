@@ -28,6 +28,7 @@ const NewSchedule = React.lazy(() => import("@/pages/scheduler/new"));
 const Credentials = React.lazy(() => import("@/pages/credentials"));
 const DeviceOverview = React.lazy(() => import("@/pages/device-overview"));
 const RouterTerminal = React.lazy(() => import("@/pages/router-terminal"));
+const Operations = React.lazy(() => import("@/pages/operations"));
 const AdminTerminals = React.lazy(() => import("@/pages/admin-terminals"));
 const Backups = React.lazy(() => import("@/pages/backups"));
 const Drift = React.lazy(() => import("@/pages/drift"));
@@ -94,6 +95,7 @@ const ProtectedUsers = () => <ProtectedRoute component={Users} />;
 const ProtectedCredentials = () => <ProtectedRoute component={Credentials} />;
 const ProtectedDeviceOverview = () => <ProtectedRoute component={DeviceOverview} />;
 const ProtectedRouterTerminal = () => <ProtectedRoute component={RouterTerminal} />;
+const ProtectedOperations = () => <ProtectedRoute component={Operations} />;
 const ProtectedAdminTerminals = () => <ProtectedRoute component={AdminTerminals} />;
 const ProtectedBackups = () => <ProtectedRoute component={Backups} />;
 const ProtectedDrift = () => <ProtectedRoute component={Drift} />;
@@ -121,6 +123,7 @@ function Router() {
         <Route path="/credentials" component={ProtectedCredentials} />
         <Route path="/routers/:id/terminal" component={ProtectedRouterTerminal} />
         <Route path="/routers/:id" component={ProtectedDeviceOverview} />
+        <Route path="/admin/operations" component={ProtectedOperations} />
         <Route path="/admin/terminals" component={ProtectedAdminTerminals} />
         <Route path="/users" component={ProtectedUsers} />
         <Route path="/backups" component={ProtectedBackups} />

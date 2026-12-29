@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 2.4.0** · [Release notes](CHANGELOG.md)
+**Version 2.5.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -9,6 +9,14 @@ While built with Mikrotik RouterOS devices in mind, it works with any SSH-enable
 ---
 
 ## Key Features
+
+### Restart-safe fleet operations
+
+- **Administration → Operations** (`/admin/operations`) shows queue state per device, health and output archives. Use a signed-in administrator session, not an API token. The support JSON includes only status, timestamps, sizes and counts, not logs or device details. App storage is the server filesystem; database size is separate.
+- **Limits**: up to 32 global slots (default 12), with up to 16 additional group caps. Each device reserves one slot and counts toward every matching cap. Firmware and standalone backup workers also have ceilings of 3 and 8. Pausing stops new dispatches, not work already running. Cancel jobs or upgrades from their detail screens. Pending standalone backups can be cancelled in Operations.
+- **Recovery**: pending devices resume under current permissions and approval expiry. A batch pause, delay or Continue gate survives restart. Lost workers stop renewing their claims; after about a minute, a device without a definitive outcome appears as Interrupted. Check the prior worker has stopped and verify actual device state before selecting **Verify device**. This clears the block without running anything. Submit a separate reviewed change if needed. Live input and terminal streams cannot migrate between processes; use one app instance for these sessions.
+- **Retention**: no new archive or deletion policy is active by default. Preview a batch, then type ARCHIVE or DELETE to run once and save the chosen daily setting. Archiving moves older superseded successful output and connection logs into PostgreSQL, not offsite. Browse archives to restore to the original task before expiry. Deletion uses days since archival, is permanent and never removes the job or task record. Restore does not exempt a result from the next pass. Existing audit, alert, policy and backup retention are separate.
+- **Windows**: see [Docker Desktop on Windows](docs/windows.md) for installation from GitHub, updates, health, verified backups and isolated restore. New PowerShell installs bind to loopback. Older source installations keep their LAN binding unless APP_BIND is set.
 
 ### Permissions, approvals and compliance
 
@@ -349,6 +357,8 @@ pnpm --filter @workspace/mikro-manager run dev
 
 ### Docker Installation (Recommended for Production)
 
+For a Windows source build, follow [Docker Desktop on Windows](docs/windows.md). Keep the original Compose project and volume when updating.
+
 Docker is the simplest way to run SSH Commander. There are two options: using Docker Compose (recommended) or running containers manually.
 
 ---
@@ -593,6 +603,8 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
+**2.5.0:** Back up PostgreSQL and your matching `.env` separately. Finish older active runs before upgrading; only new queue-backed work can resume safely. Docker adds the queue and archive tables on startup; for local builds run `pnpm --filter @workspace/db run push` before restarting. Do not run a mixed fleet of old and new workers. Legacy orphan cleanup now requires explicit opt-in. Existing source builds keep LAN access and HTTP cookies; set `APP_BIND=127.0.0.1` for local-only access or `SOURCE_COOKIE_SECURE=true` behind HTTPS. Production Compose still uses `COOKIE_SECURE`.
+
 **2.4.0:** Back up PostgreSQL first. Docker startup creates the new permission, review and policy tables without replacing existing accounts or jobs. Local installs should run `pnpm --filter @workspace/db run push` before restarting. Both approval switches start off. No credential changes are required.
 
 **2.3.0:** Back up PostgreSQL first. Docker startup applies additive monitoring, notification and preference tables and alert source keys. Local installations should run `pnpm --filter @workspace/db run push` before restarting. Monitoring is off by default; outage history begins with observed checks after upgrade.
@@ -606,6 +618,8 @@ SSH Commander is designed for safe, zero-data-loss upgrades. Your data lives in 
 > **Upgrading from ≤ 1.13 to 1.14.0?** You **must** set `CREDENTIAL_ENCRYPTION_KEY` (32-byte hex/base64 — see [Required Environment Variables](#required-environment-variables)) before starting the new container. The server refuses to boot in production without it. On first start with the key set, every existing plaintext device password is automatically encrypted in place by the entrypoint script.
 
 ### Docker Upgrade Steps
+
+First stop new submissions and make a database backup. Preserve the matching `.env` separately. Windows operators should use the [PowerShell workflow](docs/windows.md).
 
 ```bash
 # 1. Navigate to your SSH Commander directory
@@ -679,6 +693,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+Operations (admin sessions only): `GET /api/operations?state=interrupted&page=1`, `GET /api/operations/support`, `POST /api/operations` (limits, preview, apply, acknowledge, cancel or restore).
 
 Governance: `GET /api/governance`, `GET /api/governance/history`, `GET /api/governance/reviews/:id`, `POST /api/governance/decision`, `PUT /api/governance/settings`, `POST /api/governance/access` and `POST /api/governance/policies`. A protected submission returns a `reviewId`; HTTP 202 indicates a held job or upgrade, not execution.
 

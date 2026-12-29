@@ -5,6 +5,88 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+export type OperationsActionAction =
+  (typeof OperationsActionAction)[keyof typeof OperationsActionAction];
+
+export const OperationsActionAction = {
+  limits: "limits",
+  preview: "preview",
+  apply: "apply",
+  cancel: "cancel",
+  acknowledge: "acknowledge",
+  restore: "restore",
+} as const;
+
+export interface ArchivePolicy {
+  archiveDays: number;
+  purgeDays: number;
+  purge: boolean;
+  automatic: boolean;
+}
+
+export interface GroupCap {
+  id: number;
+  limit: number;
+}
+
+export interface OperationsAction {
+  action: OperationsActionAction;
+  id?: number;
+  confirm?: string;
+  revision?: string;
+  policy?: ArchivePolicy;
+  global?: number;
+  paused?: boolean;
+  groups?: GroupCap[];
+}
+
+export type OperationsHealthCounts = { [key: string]: number };
+
+export interface OperationsHealth {
+  generatedAt: string;
+  worker: string;
+  scheduler: string;
+  database: string;
+  databaseMiB: number;
+  freeMiB: number;
+  counts: OperationsHealthCounts;
+}
+
+export type OperationsPageLimits = {
+  global: number;
+  paused: boolean;
+  groups: GroupCap[];
+};
+
+export type OperationsPageGroupsItem = {
+  id: number;
+  name: string;
+};
+
+export type OperationsPageItemsItem = {
+  id: number;
+  kind: string;
+  runKey: string;
+  state: string;
+  note: string;
+  /** @nullable */
+  device?: string | null;
+  routerId?: number;
+  batch?: number;
+  /** @nullable */
+  taskId?: number | null;
+  updatedAt: string;
+};
+
+export interface OperationsPage {
+  status: OperationsHealth;
+  retentionPolicy: ArchivePolicy;
+  limits: OperationsPageLimits;
+  groups: OperationsPageGroupsItem[];
+  items: OperationsPageItemsItem[];
+  more: boolean;
+}
+
 export interface ReviewRequirements {
   jobs: boolean;
   upgrades: boolean;
@@ -1688,6 +1770,21 @@ export interface OutputSearchPage {
   items: OutputSearchHit[];
   total: number;
 }
+
+export type InspectOperationsParams = {
+  state?: string;
+  /**
+   * @minimum 1
+   */
+  page?: number;
+};
+
+export type ManageOperations200 = {
+  ok?: boolean;
+  archive?: number;
+  purge?: number;
+  revision?: string;
+};
 
 export type ListFleetIssuesParams = {
   kind: ListFleetIssuesKind;

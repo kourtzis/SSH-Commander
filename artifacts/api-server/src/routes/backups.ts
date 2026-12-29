@@ -11,7 +11,7 @@ import { RunBackupsBody, UpdateBackupSettingsBody } from "@workspace/api-zod";
 import { requireAuth, requireAdminAuth, getCurrentUser } from "../lib/auth.js";
 import { parsePagination } from "../lib/pagination.js";
 import { resolveRouterIds } from "../lib/resolve-routers.js";
-import { runBackupsForRouters } from "../lib/backups.js";
+import {queueBackups} from "../lib/operations/queue.js";
 import { normalizeForCompare, computeConfigDiff } from "../lib/config-normalize.js";
 import { getBackupSchedule, setSetting, BACKUP_SCHEDULE_KEY } from "../lib/app-settings.js";
 import { logAudit } from "../lib/audit.js";
@@ -76,11 +76,13 @@ router.post("/backups/run", async (req, res) => {
     res.status(409).json({ error: "A selected device is no longer available. Review your targets." });
     return;
   }
+  if(!user){res.sendStatus(401);return;}
+  await queueBackups(targets,user.id,(req as any).apiTokenAuth?.tokenId);
   void logAudit(req, "backup.run", {
     resourceType: "backup",
     details: { targeted: targets.length, routerIds, groupIds },
   });
-  void runBackupsForRouters(targets, "manual", user?.id ?? null);
+
   res.status(202).json({ message: `Backing up ${targets.length} device(s) in the background`, targeted: targets.length });
 });
 

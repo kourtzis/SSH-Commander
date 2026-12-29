@@ -1,3 +1,4 @@
+import operationsRouter from "./operations.js";
 // Central route aggregator — mounts all API route modules under /api
 import { Router, type IRouter } from "express";
 import governanceRouter from "./governance.js";
@@ -30,6 +31,7 @@ router.use(healthRouter);     // GET /api/health
 router.use(authRouter);       // POST /api/auth/login, /logout, /totp/*, GET /api/auth/me
 router.use(tokensRouter);
 router.use(scopedGuard);
+router.use(operationsRouter);
 router.use(fleetRouter);
 router.use(usersRouter);      // CRUD /api/users (admin only) + reset-totp
 router.use(routersRouter);    // CRUD /api/routers + import + reachability

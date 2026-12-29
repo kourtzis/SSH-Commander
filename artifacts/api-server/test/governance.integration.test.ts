@@ -16,7 +16,8 @@ vi.mock("../src/lib/effective-creds.js", () => ({
   resolveEffectiveCreds: async () => ({ username: "fixture", password: "unused" }),
 }));
 vi.mock("../src/lib/alerts.js", async (original) => ({ ...(await original<object>()), emitAlert: vi.fn() }));
-vi.mock("../src/lib/upgrade-runner.js", () => ({ startUpgradeRun: vi.fn() }));
+const verifyUpgrade=vi.hoisted(()=>vi.fn());
+vi.mock('../src/lib/upgrade-runner.js',()=>({runTask:verifyUpgrade}));
 // All identities and data are synthetic. Never target a shared database.
 it.skipIf(!process.env.GOVERNANCE_TEST_DB)(
   "enforces operation scope, independent review, schedules, token ceilings and policy evidence",
@@ -120,6 +121,8 @@ it.skipIf(!process.env.GOVERNANCE_TEST_DB)(
       expect((await api("governance/settings", { jobs: true, upgrades: true, hours: 2 }, "PUT")).status).toBe(
         200,
       );
+      expect((await api('admin/terminals/terminal%3A1%3A99',undefined,'DELETE')).status).toBe(404);
+      expect((await api('routers/%31')).status).toBe(403);
       const tok = generateApiToken();
       await db
         .insert(tokens)
@@ -239,10 +242,14 @@ it.skipIf(!process.env.GOVERNANCE_TEST_DB)(
       who = otherAdmin.id;
       expect((await act("approve", upgrade.data.reviewId)).status).toBe(200);
       who = admin.id;
+      const allowed:boolean[]=[];
+      verifyUpgrade.mockImplementation(async(run:any,task:any)=>{
+        allowed.push(await canDispatch(run.id,a.id,true),await canDispatch(run.id,b.id,true));
+        await db.execute(sql`update upgrade_tasks set status='success' where id=${task.id}`);
+      });
       const released = await act("release", upgrade.data.reviewId);
       expect(released.status).toBe(200);
-      expect(await canDispatch(released.data.upgradeId, a.id, true)).toBe(true);
-      expect(await canDispatch(released.data.upgradeId, b.id, true)).toBe(false);
+      await vi.waitFor(()=>expect(allowed).toEqual([true,false]));
       const [old] = await db
         .insert(jobs)
         .values({ ...change, createdBy: admin.id, status: "failed", totalTasks: 1, failedTasks: 1 })
@@ -401,6 +408,13 @@ it.skipIf(!process.env.GOVERNANCE_TEST_DB)(
       expect(
         (await policy("save", { id: p.id, revision: 1, definition: { ...def, ignore: [] } })).data[0].status,
       ).toBe("noncompliant");
+      await db.execute(sql`delete from group_routers where group_id=${group.id} and router_id=${b.id}`);
+      await db.update(checks).set({checkedAt:new Date(0)}).where(eq(checks.routerId,b.id));
+      const size=async()=> (await db.select({id:checks.id}).from(checks).where(eq(checks.policyId,p.id))).length;
+      const count=await size();
+      await (await import('../src/lib/governance/compliance.js')).refreshPolicies();
+      expect(await size()).toBe(count);
+      expect((await api('fleet/inbox?kind=alerts')).data.items.some((row:any)=>row.href.endsWith(`findings&device=${b.id}`))).toBe(false);
       expect((await policy("retire", { id: p.id, revision: 2 })).status).toBe(200);
       expect((await api("governance/history")).data.length).toBeGreaterThanOrEqual(6);
     } finally {

@@ -1,3 +1,4 @@
+import {stageJob} from "./governance/reviews.js";
 import { and, eq, inArray, or } from "drizzle-orm";
 import {
   db,
@@ -116,6 +117,7 @@ export function createRetry(
   actor: Actor,
   input: { revision: string; mode: "failed" | "unreachable" },
   ip?: string,
+  tokenId?: number,
 ) {
   return db.transaction(async (tx) => {
     // Serialize all confirmations on the original job and rebuild the plan
@@ -188,6 +190,6 @@ export function createRetry(
         resourceId: String(job.id),
         details: { sourceJobId: id, retryJobId: job.id, mode: input.mode, targets: targets.length },
       });
-    return { job, targets, inserted, scripts };
+    return {job,targets,reviewId:await stageJob(tx,job.id,{sourceId:id,tokenId})};
   });
 }

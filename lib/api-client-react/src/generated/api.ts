@@ -79,6 +79,7 @@ import type {
   ImportRoutersRequest,
   ImportRoutersResponse,
   InboxAction,
+  InspectOperationsParams,
   JobBlueprintRecord,
   LaunchTemplate,
   ListAlertEventsParams,
@@ -90,9 +91,13 @@ import type {
   ListSavedViewsParams,
   ListSnippetsParams,
   LoginRequest,
+  ManageOperations200,
   MessageResponse,
   MonitorSettings,
   NotificationChannel,
+  OperationsAction,
+  OperationsHealth,
+  OperationsPage,
   OutputGroup,
   OutputSearchPage,
   PolicyFinding,
@@ -141,6 +146,264 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * @summary Administrator queue, diagnostics and output archive
+ */
+export const getInspectOperationsUrl = (params?: InspectOperationsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/operations?${stringifiedParams}`
+    : `/api/operations`;
+};
+
+export const inspectOperations = async (
+  params?: InspectOperationsParams,
+  options?: RequestInit,
+): Promise<OperationsPage> => {
+  return customFetch<OperationsPage>(getInspectOperationsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getInspectOperationsQueryKey = (
+  params?: InspectOperationsParams,
+) => {
+  return [`/api/operations`, ...(params ? [params] : [])] as const;
+};
+
+export const getInspectOperationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof inspectOperations>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: InspectOperationsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof inspectOperations>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getInspectOperationsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof inspectOperations>>
+  > = ({ signal }) => inspectOperations(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof inspectOperations>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type InspectOperationsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof inspectOperations>>
+>;
+export type InspectOperationsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Administrator queue, diagnostics and output archive
+ */
+
+export function useInspectOperations<
+  TData = Awaited<ReturnType<typeof inspectOperations>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: InspectOperationsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof inspectOperations>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getInspectOperationsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Preview or confirm an administrator operation
+ */
+export const getManageOperationsUrl = () => {
+  return `/api/operations`;
+};
+
+export const manageOperations = async (
+  operationsAction: OperationsAction,
+  options?: RequestInit,
+): Promise<ManageOperations200> => {
+  return customFetch<ManageOperations200>(getManageOperationsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(operationsAction),
+  });
+};
+
+export const getManageOperationsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof manageOperations>>,
+    TError,
+    { data: BodyType<OperationsAction> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof manageOperations>>,
+  TError,
+  { data: BodyType<OperationsAction> },
+  TContext
+> => {
+  const mutationKey = ["manageOperations"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof manageOperations>>,
+    { data: BodyType<OperationsAction> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return manageOperations(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ManageOperationsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof manageOperations>>
+>;
+export type ManageOperationsMutationBody = BodyType<OperationsAction>;
+export type ManageOperationsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Preview or confirm an administrator operation
+ */
+export const useManageOperations = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof manageOperations>>,
+    TError,
+    { data: BodyType<OperationsAction> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof manageOperations>>,
+  TError,
+  { data: BodyType<OperationsAction> },
+  TContext
+> => {
+  return useMutation(getManageOperationsMutationOptions(options));
+};
+
+/**
+ * @summary Sanitized operational totals only
+ */
+export const getGetSupportBundleUrl = () => {
+  return `/api/operations/support`;
+};
+
+export const getSupportBundle = async (
+  options?: RequestInit,
+): Promise<OperationsHealth> => {
+  return customFetch<OperationsHealth>(getGetSupportBundleUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSupportBundleQueryKey = () => {
+  return [`/api/operations/support`] as const;
+};
+
+export const getGetSupportBundleQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSupportBundle>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSupportBundle>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSupportBundleQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getSupportBundle>>
+  > = ({ signal }) => getSupportBundle({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSupportBundle>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSupportBundleQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSupportBundle>>
+>;
+export type GetSupportBundleQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Sanitized operational totals only
+ */
+
+export function useGetSupportBundle<
+  TData = Awaited<ReturnType<typeof getSupportBundle>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSupportBundle>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSupportBundleQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 export const getGetGovernanceUrl = () => {
   return `/api/governance`;

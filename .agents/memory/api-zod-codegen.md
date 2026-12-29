@@ -22,3 +22,11 @@ inline zod schemas to avoid touching the codegen pipeline.
 note `Awaited<ReturnType<typeof pool.connect>>` resolves to `void` because pg's
 `connect` is overloaded (the callback overload wins); import `PoolClient` from
 `pg` instead.
+
+## Generated request bodies
+
+Prefer a named component schema with a distinct name for a new JSON request body.
+
+**Why:** An inline object can produce the same exported name for Orval's request type and its Zod parser. Generation succeeds but the combined package then fails with TS2308.
+
+**How to apply:** Reference the named component from the operation and check the shared library build after regenerating.

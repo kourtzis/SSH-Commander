@@ -1,3 +1,4 @@
+import {liveTask} from "./operations/queue.js";
 // ─── Interactive SSH Session Manager ────────────────────────────────
 // Manages parallel SSH sessions for interactive (non-auto-confirm) jobs.
 // Each router gets its own SSH shell connection. When a prompt is detected
@@ -212,9 +213,11 @@ class InteractiveSessionManager {
         continue;
       }
 
+      const {canDispatch}=await import('./governance/reviews.js');
+      if(!await canDispatch(jobId,dev.routerId)){notFound.push(taskId);continue;}
       // Write the user's response to the SSH stream
       dev.stream.write(input + "\n");
-      dev.log.push(`[${ts()}] User input sent: "${input}"`);
+      dev.log.push(`[${ts()}] Operator response sent`);
       dev.state = "running";
       dev.promptText = null;
       dev.promptType = null;
@@ -222,7 +225,7 @@ class InteractiveSessionManager {
 
       await db.update(jobTasksTable)
         .set({ status: "running", promptText: null })
-        .where(eq(jobTasksTable.id, taskId));
+        .where(and(eq(jobTasksTable.id,taskId),liveTask("job",taskId)));
 
       // Reset idle timer — give the device 5s to produce more output
       dev.idleTimerRef = setTimeout(() => {
@@ -274,7 +277,10 @@ class InteractiveSessionManager {
     const emitter = (managed && this.jobs.get(jobId)?.emitter) || new EventEmitter();
     emitter.setMaxListeners(50);
 
-    const jobSession: JobSession = {
+    const existing=managed?this.jobs.get(jobId):undefined;
+    // Concurrent device claims share their per-job prompt map and SSE channel.
+    if(existing)existing.totalTasks+=routers.length;
+    const jobSession: JobSession = existing??{
       managed,
       jobId,
       autoConfirm,
@@ -302,7 +308,7 @@ class InteractiveSessionManager {
       // Store the resolved script for display in the UI
       await db.update(jobTasksTable)
         .set({ resolvedScript: finalScript })
-        .where(eq(jobTasksTable.id, task.id));
+        .where(and(eq(jobTasksTable.id,task.id),liveTask("job",task.id)));
 
       // Resolve effective creds (credential profile + bastion). We pass
       // through the resolved values so connectDevice doesn't need to hit
@@ -319,7 +325,7 @@ class InteractiveSessionManager {
         ].join("\n");
         await db.update(jobTasksTable)
           .set({ status: "failed", errorMessage: "No SSH password configured", connectionLog: noPassLog, completedAt: new Date() })
-          .where(eq(jobTasksTable.id, task.id));
+          .where(and(eq(jobTasksTable.id,task.id),liveTask("job",task.id)));
         jobSession.failedCount++;
         emitter.emit("event", { type: "task_status", taskId: task.id, routerId: r.id, routerName: r.name, routerIp: r.ipAddress, status: "failed" } as LiveEvent);
         this.checkJobComplete(jobId);
@@ -329,7 +335,7 @@ class InteractiveSessionManager {
       // Mark task as running
       await db.update(jobTasksTable)
         .set({ status: "running", startedAt: new Date() })
-        .where(eq(jobTasksTable.id, task.id));
+        .where(and(eq(jobTasksTable.id,task.id),liveTask("job",task.id)));
 
       emitter.emit("event", { type: "task_status", taskId: task.id, routerId: r.id, routerName: r.name, routerIp: r.ipAddress, status: "running" } as LiveEvent);
 
@@ -735,7 +741,7 @@ class InteractiveSessionManager {
 
     await db.update(jobTasksTable)
       .set({ status: "waiting_input", promptText: prompt })
-      .where(eq(jobTasksTable.id, taskId));
+      .where(and(eq(jobTasksTable.id,taskId),liveTask("job",taskId)));
 
     job!.emitter.emit("event", {
       type: "input_required",
@@ -750,6 +756,11 @@ class InteractiveSessionManager {
   }
 
   // Mark a device session as complete/failed, clean up timers, and update the DB
+  async expireScheduledPrompt(jobId:number,taskId:number){
+    const device=this.jobs.get(jobId)?.devices.get(taskId);
+    if(device?.state==='waiting_input'&&!device.resolved)await this.finalizeDevice(jobId,taskId,false,'Scheduled prompt expired without a response');
+  }
+
   private async finalizeDevice(jobId: number, taskId: number, success: boolean, errorMessage?: string, unreachable = false): Promise<void> {
     const job = this.jobs.get(jobId);
     const dev = job?.devices.get(taskId);
@@ -782,7 +793,7 @@ class InteractiveSessionManager {
 
     await db.update(jobTasksTable)
       .set(dbUpdate)
-      .where(eq(jobTasksTable.id, taskId));
+      .where(and(eq(jobTasksTable.id,taskId),liveTask("job",taskId)));
 
     // Update running totals on the parent job
     if (success) job!.completedCount++;
@@ -878,7 +889,7 @@ class InteractiveSessionManager {
     if (unresolvedTaskIds.length > 0) {
       await db.update(jobTasksTable)
         .set({ status: "failed", errorMessage: "Job cancelled", promptText: null, completedAt: new Date() })
-        .where(inArray(jobTasksTable.id, unresolvedTaskIds));
+        .where(and(inArray(jobTasksTable.id, unresolvedTaskIds),inArray(jobTasksTable.status,["running","waiting_input"])));
     }
 
     job.emitter.emit("event", {

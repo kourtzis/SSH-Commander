@@ -1,5 +1,6 @@
+import {wake,liveTask} from "../lib/operations/queue.js";
 import {PolicyError} from "../lib/rollout-policy.js";
-import {holdJob,canDispatch} from "../lib/governance/reviews.js";
+import {stageJob,canDispatch} from "../lib/governance/reviews.js";
 // ─── Batch Job Routes ───────────────────────────────────────────────
 // Create, monitor, rerun, and cancel batch SSH jobs. A job runs a script
 // across multiple routers (resolved from direct IDs + group hierarchy).
@@ -311,7 +312,7 @@ router.post("/jobs", async (req, res) => {
   // status flip to "running") in a transaction so a partial failure
   // can't leave behind a job row with no tasks (which would deadlock the
   // UI: "0/0 tasks", never completes) or tasks with no parent.
-  const { job, insertedTasks } = await db.transaction(async (tx) => {
+  const { job, reviewId } = await db.transaction(async (tx) => {
     const [job] = await tx
       .insert(batchJobsTable)
       .values({
@@ -347,39 +348,11 @@ router.post("/jobs", async (req, res) => {
       .set({ status: "running" })
       .where(eq(batchJobsTable.id, job.id));
 
-    return { job, insertedTasks };
+    return {job,reviewId:await stageJob(tx,job.id,{tokenId:(req as any).apiTokenAuth?.tokenId})};
   });
 
-  const reviewId=await holdJob(job.id,{tokenId:(req as any).apiTokenAuth?.tokenId});
+  if(!reviewId)wake();
   if(reviewId){res.status(202).json({...job,status:'pending',reviewId});return;}
-  // Choose execution mode based on autoConfirm setting
-  const useInteractive = !(autoConfirm ?? true);
-
-  if (useInteractive) {
-    // Interactive mode: parallel SSH sessions with live SSE streaming
-    interactiveSessions.startInteractiveJob(
-      job.id,
-      // Pass enablePassword + credentialProfileId so startInteractiveJob can
-      // resolve effective credentials (profile + jump host) per device.
-      routers.map(r => ({ id: r.id, name: r.name, ipAddress: r.ipAddress, sshPort: r.sshPort, sshUsername: r.sshUsername, sshPassword: r.sshPassword, sshHostKeyFingerprint: r.sshHostKeyFingerprint, enablePassword: r.enablePassword, credentialProfileId: r.credentialProfileId })),
-      scriptCode,
-      excelData as Record<string, string>[] | undefined,
-      false,
-      insertedTasks.map(t => ({ id: t.id, routerId: t.routerId })),
-      timeoutSeconds ?? 120
-    );
-  } else {
-    // Auto-confirm mode: sequential background execution
-    runJobInBackground(job.id, routers, scriptCode, excelData as Record<string, string>[] | undefined, autoConfirm ?? true, insertedTasks.map(t => t.id), { timeoutSeconds: timeoutSeconds ?? 30, retryCount: retryCount ?? 0, retryBackoffSeconds: retryBackoffSeconds ?? 5 })
-      .catch((err) => {
-        console.error(`[Job ${job.id}] Background execution failed:`, err);
-        db.update(batchJobsTable)
-          .set({ status: "failed", completedAt: new Date() })
-          .where(eq(batchJobsTable.id, job.id))
-          .catch(() => {});
-      });
-  }
-
   void logAudit(req, "job.create", { resourceType: "job", resourceId: job.id, resourceName: name, details: { targets: routers.length } });
   res.status(201).json({
     ...job,
@@ -447,7 +420,7 @@ export async function runJobInBackground(
     await db
       .update(jobTasksTable)
       .set({ status: "running", startedAt: new Date(), resolvedScript: finalScript })
-      .where(eq(jobTasksTable.id, taskId));
+      .where(and(eq(jobTasksTable.id,taskId),liveTask("job",taskId)));
 
     // Resolve effective creds (credential profile + bastion) so that
     // devices managed via profiles aren't run with whatever empty inline
@@ -468,7 +441,7 @@ export async function runJobInBackground(
           connectionLog: noPassLog,
           completedAt: new Date(),
         })
-        .where(eq(jobTasksTable.id, taskId));
+        .where(and(eq(jobTasksTable.id,taskId),liveTask("job",taskId)));
       failedCount++;
     } else {
       const result = await executeSSH(
@@ -497,7 +470,7 @@ export async function runJobInBackground(
             await db.update(jobTasksTable).set({
               status: "waiting_input",
               promptText,
-            }).where(eq(jobTasksTable.id, tid));
+            }).where(and(eq(jobTasksTable.id,tid),liveTask("job",tid)));
           },
         },
       );
@@ -513,7 +486,7 @@ export async function runJobInBackground(
           unreachable: result.unreachable ?? false,
           completedAt: new Date(),
         })
-        .where(eq(jobTasksTable.id, taskId));
+        .where(and(eq(jobTasksTable.id,taskId),liveTask("job",taskId)));
 
       if (result.success) {
         completedCount++;
@@ -798,7 +771,8 @@ router.delete("/jobs/:id", async (req, res) => {
     res.status(404).json({ error: "Job not found" });
     return;
   }
-  if (job.rollout && job.status === "running") { res.status(409).json({ error: "Cancel the rollout first" }); return; }
+  if (job.status === "running" || job.status === "pending") { res.status(409).json({ error: "Cancel or withdraw the run first" }); return; }
+  if((await db.execute(sql`select 1 from work_queue where kind='job' and run_key=${String(id)} and state<>'completed' union all select 1 from output_archive where job_id=${id} limit 1`)).rows.length){res.status(409).json({error:'Resolve pending work or restore archived output first.'});return;}
   // Cascade: remove any schedules + tasks atomically with the parent
   // job so a partial failure can't leave orphan child rows pointing at
   // a deleted job_id (UI would show empty rows; scheduler tick would
@@ -855,18 +829,9 @@ router.post("/jobs/:id/retry", retryLimiter, async (req, res): Promise<void> => 
   const { id } = params.data;
   const { user } = await requireJobAccess(req, id);
   try {
-    const { job, targets, inserted, scripts } = await createRetry(id, user, input.data, req.ip);
-    const reviewId=await holdJob(job.id,{sourceId:id,tokenId:(req as any).apiTokenAuth?.tokenId});
+    const {job,targets,reviewId}=await createRetry(id,user,input.data,req.ip,(req as any).apiTokenAuth?.tokenId);
+    if(!reviewId)wake();
     if(reviewId){res.status(202).json({jobId:job.id,retryOfId:id,count:targets.length,reviewId});return;}
-    const taskIds = new Map(inserted.map(t => [t.routerId, t.id]));
-    const run = job.autoConfirm
-      ? runJobInBackground(job.id, targets, job.scriptCode, undefined, true, targets.map(r => taskIds.get(r.id)!), job, scripts)
-      : interactiveSessions.startInteractiveJob(job.id, targets, job.scriptCode, undefined, false, inserted, job.timeoutSeconds, scripts);
-    void run.catch(async () => {
-      retryLog.error({ jobId: job.id }, "Retry worker interrupted");
-      await db.update(batchJobsTable).set({ status: "failed", completedAt: new Date() })
-        .where(and(eq(batchJobsTable.id, job.id), eq(batchJobsTable.status, "running")));
-    }).catch(() => retryLog.error({ jobId: job.id }, "Could not record interrupted retry"));
     res.status(201).json({ jobId: job.id, retryOfId: id, count: targets.length });
   } catch (error) { retryError(res, error, id); }
 });
@@ -909,7 +874,8 @@ router.post("/jobs/:id/rerun", async (req, res) => {
   const routers = allRouterIds.map(id => routerMap.get(id)!).filter(Boolean);
 
   // Create the cloned job
-  const [newJob] = await db
+  const {newJob,reviewId}=await db.transaction(async tx=>{
+  const [newJob] = await tx
     .insert(batchJobsTable)
     .values({
       name: sourceJob.name,
@@ -937,39 +903,17 @@ router.post("/jobs/:id/rerun", async (req, res) => {
     status: "pending" as const,
   }));
 
-  const insertedTasks = await db.insert(jobTasksTable).values(tasks).returning();
+  await tx.insert(jobTasksTable).values(tasks);
 
-  await db
+  await tx
     .update(batchJobsTable)
     .set({ status: "running" })
     .where(eq(batchJobsTable.id, newJob.id));
 
-  const reviewId=await holdJob(newJob.id,{sourceId:id,tokenId:(req as any).apiTokenAuth?.tokenId});
+  return {newJob,reviewId:await stageJob(tx,newJob.id,{sourceId:id,tokenId:(req as any).apiTokenAuth?.tokenId})};
+  });
+  if(!reviewId)wake();
   if(reviewId){res.status(202).json({...newJob,status:'pending',reviewId});return;}
-  // Use the same execution mode as the original job
-  const useInteractive = !sourceJob.autoConfirm;
-
-  if (useInteractive) {
-    interactiveSessions.startInteractiveJob(
-      newJob.id,
-      routers.map(r => ({ id: r.id, name: r.name, ipAddress: r.ipAddress, sshPort: r.sshPort, sshUsername: r.sshUsername, sshPassword: r.sshPassword, sshHostKeyFingerprint: r.sshHostKeyFingerprint, enablePassword: r.enablePassword, credentialProfileId: r.credentialProfileId })),
-      sourceJob.scriptCode,
-      sourceJob.excelData as Record<string, string>[] | undefined,
-      false,
-      insertedTasks.map(t => ({ id: t.id, routerId: t.routerId })),
-      sourceJob.timeoutSeconds ?? 120
-    );
-  } else {
-    runJobInBackground(newJob.id, routers, sourceJob.scriptCode, sourceJob.excelData as Record<string, string>[] | undefined, sourceJob.autoConfirm, insertedTasks.map(t => t.id), { timeoutSeconds: sourceJob.timeoutSeconds, retryCount: sourceJob.retryCount, retryBackoffSeconds: sourceJob.retryBackoffSeconds })
-      .catch((err) => {
-        console.error(`[Job ${newJob.id}] Background execution failed:`, err);
-        db.update(batchJobsTable)
-          .set({ status: "failed", completedAt: new Date() })
-          .where(eq(batchJobsTable.id, newJob.id))
-          .catch(() => {});
-      });
-  }
-
   void logAudit(req, "job.rerun", { resourceType: "job", resourceId: newJob.id, resourceName: newJob.name, details: { sourceJobId: id } });
   res.status(201).json({
     ...newJob,
@@ -986,13 +930,15 @@ router.post("/jobs/:id/cancel", async (req, res) => {
 
   const [snapshot] = await db.select({rollout:batchJobsTable.rollout}).from(batchJobsTable).where(eq(batchJobsTable.id,id));
   if(snapshot?.rollout){res.status(409).json({error:"Use the rollout controls or disable its schedule"});return;}
-  // Clean up interactive sessions (closes SSH connections, fails pending tasks)
-  await interactiveSessions.cleanupJob(id);
+
 
   await db
     .update(batchJobsTable)
     .set({ status: "cancelled", completedAt: new Date() })
     .where(eq(batchJobsTable.id, id));
+  for(const t of stuckPrompts.listByJob(id))stuckPrompts.abort(t.taskId,'Cancelled by operator');
+  await interactiveSessions.cleanupJob(id);
+  (await import('../lib/operations/queue.js')).wake();
   void logAudit(req, "job.cancel", { resourceType: "job", resourceId: id });
   res.json({ message: "Job cancelled" });
 });
@@ -1046,12 +992,11 @@ router.post("/jobs/:jobId/tasks/:taskId/provide-input", async (req, res) => {
   if (input.length > 4096) { res.status(400).json({ error: "Input too long (max 4096 chars)" }); return; }
   if (!stuckPrompts.has(taskId)) { res.status(404).json({ error: "Task is not parked" }); return; }
 
-  // Flip the row back to running before we let the SSH idle loop continue.
-  await db.update(jobTasksTable).set({
-    status: "running",
-    promptText: null,
-  }).where(eq(jobTasksTable.id, taskId));
-
+  const parked=stuckPrompts.listByJob(jobId).find(t=>t.taskId===taskId);
+  if(!parked||!await canDispatch(jobId,parked.routerId)){res.status(409).json({error:'This task is no longer active.'});return;}
+  const [active]=await db.update(jobTasksTable).set({status:'running',promptText:null})
+    .where(and(eq(jobTasksTable.id,taskId),eq(jobTasksTable.status,'waiting_input'),liveTask('job',taskId))).returning({id:jobTasksTable.id});
+  if(!active){res.status(409).json({error:'Session expired'});return;}
   const ok = stuckPrompts.provideInput(taskId, input);
   if (!ok) { res.status(500).json({ error: "Failed to write input to session" }); return; }
   res.json({ message: "Input submitted" });
@@ -1068,17 +1013,13 @@ router.post("/jobs/:id/parked-tasks/respond-all", async (req, res) => {
   const parked = stuckPrompts.listByJob(id);
   if (parked.length === 0) { res.json({ message: "No parked tasks", applied: 0 }); return; }
   const taskIds = parked.map((p: any) => p.taskId);
-  // Flip every row back to running BEFORE feeding input to the SSH idle
-  // loops, so the live "Tasks" panel updates immediately and the
-  // parked-tasks SSE stream emits unparked events as the registry drops
-  // each entry.
-  await db.update(jobTasksTable).set({
-    status: "running",
-    promptText: null,
-  }).where(inArray(jobTasksTable.id, taskIds));
-  let applied = 0;
-  for (const tid of taskIds) {
-    if (stuckPrompts.provideInput(tid, input)) applied++;
+  let applied=0;
+  for(const current of parked){
+    const tid=current.taskId;
+    if(!await canDispatch(id,current.routerId))continue;
+    const [active]=await db.update(jobTasksTable).set({status:'running',promptText:null})
+      .where(and(eq(jobTasksTable.id,tid),eq(jobTasksTable.status,'waiting_input'),liveTask('job',tid))).returning({id:jobTasksTable.id});
+    if(active&&stuckPrompts.provideInput(tid,input))applied++;
   }
   res.json({ message: `Sent input to ${applied} of ${taskIds.length} parked task(s)`, applied, total: taskIds.length });
 });

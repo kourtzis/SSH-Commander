@@ -1,3 +1,4 @@
+import {startWorker,stopWorker} from "./lib/operations/worker.js";
 // ─── Server Entry Point ─────────────────────────────────────────────
 // Boots the Express server and starts the background job scheduler.
 //
@@ -65,6 +66,7 @@ const server = app.listen(port, () => {
   // the scheduler can start a new tick. Fire-and-forget: the reaper swallows
   // its own errors and must never delay accepting requests.
   void Promise.allSettled([reapOrphanedJobs(), reapOrphanedUpgrades()]).finally(() => {
+    startWorker();
     startScheduler();          // 30-second loop for scheduled jobs
     startReachabilityLoop();   // 5-minute loop for device uptime aggregates
     startMonitor();
@@ -101,6 +103,7 @@ function shutdown(signal: string) {
   // Stop accepting new connections but let existing requests complete.
   server.close((err) => {
     if (err) log.warn({ err }, "server.close error");
+    stopWorker();
     stopScheduler();
     stopMonitor();
     stopMaintenanceLoop();

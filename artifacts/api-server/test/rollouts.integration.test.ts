@@ -247,13 +247,15 @@ it.skipIf(!process.env.ROLLOUT_TEST_DB)(
       expect((await read(scheduled!)).scriptCode).toBe("fixture 23");
       expect(execute).toHaveBeenCalledTimes(7);
       await (await import("../src/lib/startup-reaper.js")).reapOrphanedJobs();
-      await phase(scheduled!, "interrupted");
+      await phase(scheduled!, "awaiting continue");
       expect(
         (await db.select().from(tasks).where(eq(tasks.jobId, scheduled!)).orderBy(tasks.id)).map(
           (t) => t.status,
         ),
-      ).toEqual(["success", "skipped", "skipped"]);
+      ).toEqual(["success", "pending", "pending"]);
       expect(execute).toHaveBeenCalledTimes(7);
+      await cmd(scheduled!,"continue");
+      await phase(scheduled!,"completed");expect(execute).toHaveBeenCalledTimes(9);
       actor = admin.id;
       await api(`/groups/${group.id}`, undefined, 200, "DELETE");
     } finally {
