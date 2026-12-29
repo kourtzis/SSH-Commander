@@ -19,9 +19,12 @@ import {
   schedulesTable,
 } from "@workspace/db";
 import { eq, and, inArray, sql } from "drizzle-orm";
-import { CreateJobBody } from "@workspace/api-zod";
 import { getCurrentUser, requireAuth } from "../lib/auth.js";
-import type { Request } from "express";
+import type { Request, Response } from "express";
+import rateLimit from "express-rate-limit";
+import { CreateJobBody, GetRetryPreviewParams, GetRetryPreviewResponse, RetryJobSubsetBody, RetryJobSubsetParams } from "@workspace/api-zod";
+import { childLogger } from "../lib/logger.js";
+import { previewRetry, createRetry, retryHistory, RetryConflict } from "../lib/job-retries.js";
 import type { User } from "@workspace/db";
 import { executeSSH, applyTagSubstitution } from "../lib/ssh.js";
 import { resolveEffectiveCreds } from "../lib/effective-creds.js";
@@ -298,6 +301,10 @@ router.post("/jobs", async (req, res) => {
   const routerMap = new Map(routersUnordered.map(r => [r.id, r]));
   const routers = allRouterIds.map(id => routerMap.get(id)!).filter(Boolean);
 
+  if (routers.length !== allRouterIds.length) {
+    res.status(409).json({ error: "A selected device is no longer available. Review your targets." });
+    return;
+  }
   // Wrap the three writes (parent job insert, per-router task inserts,
   // status flip to "running") in a transaction so a partial failure
   // can't leave behind a job row with no tasks (which would deadlock the
@@ -388,6 +395,7 @@ async function runJobInBackground(
   autoConfirm: boolean = true,
   taskIds?: number[],
   reliability: { timeoutSeconds: number; retryCount: number; retryBackoffSeconds: number } = { timeoutSeconds: 30, retryCount: 0, retryBackoffSeconds: 5 },
+  savedScripts?: ReadonlyMap<number, string>,
 ) {
   let completedCount = 0;
   let failedCount = 0;
@@ -429,7 +437,7 @@ async function runJobInBackground(
     }
 
     const row = findExcelRow(r, excelLookup, i, excelData);
-    const finalScript = applyTagSubstitution(scriptCode, row);
+    const finalScript = savedScripts?.get(r.id) ?? applyTagSubstitution(scriptCode, row);
 
     await db
       .update(jobTasksTable)
@@ -496,6 +504,7 @@ async function runJobInBackground(
           errorMessage: result.errorMessage || null,
           connectionLog: result.connectionLog,
           attemptCount: result.attemptCount,
+          unreachable: result.unreachable ?? false,
           completedAt: new Date(),
         })
         .where(eq(jobTasksTable.id, taskId));
@@ -569,7 +578,7 @@ async function runJobInBackground(
 // query `jobTasksTable` directly and aren't affected.
 router.get("/jobs/:id", async (req, res) => {
   const id = parseInt(req.params.id);
-  await requireJobAccess(req, id);
+  const { user } = await requireJobAccess(req, id);
 
   const [job] = await db
     .select()
@@ -589,6 +598,7 @@ router.get("/jobs/:id", async (req, res) => {
       routerName: jobTasksTable.routerName,
       routerIp: jobTasksTable.routerIp,
       status: jobTasksTable.status,
+      unreachable: jobTasksTable.unreachable,
       errorMessage: jobTasksTable.errorMessage,
       resolvedScript: jobTasksTable.resolvedScript,
       promptText: jobTasksTable.promptText,
@@ -605,6 +615,7 @@ router.get("/jobs/:id", async (req, res) => {
 
   res.json({
     ...jobLite,
+    ...await retryHistory(id, user),
     completedAt: job.completedAt ?? null,
     tasks: tasks.map((t) => ({
       ...t,
@@ -795,6 +806,57 @@ router.delete("/jobs/:id", async (req, res) => {
   });
   void logAudit(req, "job.delete", { resourceType: "job", resourceId: id, resourceName: job.name, details: { deletedSchedules: removedSchedules.length } });
   res.json({ message: "Job deleted", deletedSchedules: removedSchedules.length });
+});
+
+// Selective retries are intentionally separate from /rerun (which expands groups).
+const retryLimiter = rateLimit({
+  windowMs: 60_000, limit: 40, standardHeaders: true, legacyHeaders: false,
+  message: { error: "Too many retry requests. Wait a minute and try again." },
+});
+const retryLog = childLogger("job-retry");
+function retryError(res: Response, error: unknown, jobId: number) {
+  if (error instanceof RetryConflict) {
+    res.status(409).json({ error: error.message });
+  } else {
+    retryLog.error({ jobId }, "Retry request failed");
+    res.status(500).json({ error: "Unable to process this retry. Check job history before trying again." });
+  }
+}
+
+router.get("/jobs/:id/retry-preview", retryLimiter, async (req, res): Promise<void> => {
+  const params = GetRetryPreviewParams.safeParse(req.params);
+  if (!params.success || !Number.isInteger(params.data.id)) {
+    res.status(400).json({ error: "Invalid job ID" }); return;
+  }
+  const { id } = params.data;
+  const { user } = await requireJobAccess(req, id);
+  try {
+    res.set("Cache-Control", "no-store");
+    res.json(GetRetryPreviewResponse.parse(await previewRetry(id, user)));
+  } catch (error) { retryError(res, error, id); }
+});
+
+router.post("/jobs/:id/retry", retryLimiter, async (req, res): Promise<void> => {
+  const params = RetryJobSubsetParams.safeParse(req.params);
+  const input = RetryJobSubsetBody.strict().safeParse(req.body);
+  if (!input.success || !params.success || !Number.isInteger(params.data.id)) {
+    res.status(400).json({ error: "Invalid retry request" }); return;
+  }
+  const { id } = params.data;
+  const { user } = await requireJobAccess(req, id);
+  try {
+    const { job, targets, inserted, scripts } = await createRetry(id, user, input.data, req.ip);
+    const taskIds = new Map(inserted.map(t => [t.routerId, t.id]));
+    const run = job.autoConfirm
+      ? runJobInBackground(job.id, targets, job.scriptCode, undefined, true, targets.map(r => taskIds.get(r.id)!), job, scripts)
+      : interactiveSessions.startInteractiveJob(job.id, targets, job.scriptCode, undefined, false, inserted, job.timeoutSeconds, scripts);
+    void run.catch(async () => {
+      retryLog.error({ jobId: job.id }, "Retry worker interrupted");
+      await db.update(batchJobsTable).set({ status: "failed", completedAt: new Date() })
+        .where(and(eq(batchJobsTable.id, job.id), eq(batchJobsTable.status, "running")));
+    }).catch(() => retryLog.error({ jobId: job.id }, "Could not record interrupted retry"));
+    res.status(201).json({ jobId: job.id, retryOfId: id, count: targets.length });
+  } catch (error) { retryError(res, error, id); }
 });
 
 // POST /jobs/:id/rerun — Clone a completed/failed job and re-execute it.

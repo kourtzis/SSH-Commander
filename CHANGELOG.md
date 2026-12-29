@@ -12,6 +12,27 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [2.1.0] - 2026-12-29
+
+### Navigation and devices
+
+- Grouped desktop and mobile navigation into Fleet, Automation, Maintenance and role-specific Administration. Dashboard and Alerts remain pinned, Account & Security stays accessible, and waiting-input counts remain visible when sections collapse. Ctrl+K / Cmd+K opens a keyboard-accessible page switcher.
+- Added bookmarkable device overviews at `/routers/:id` with saved reachability and check time, identity, firmware, backups, drift, recent activity and job history scoped to the viewer. Missing observations display as unavailable.
+- Added direct job and backup review, permitted terminal access and admin upgrade planning. Bulk actions carry explicit IDs, not groups. Returning restores the list's filter, sort and selection. Changing the search clears the selection.
+
+### Job retries
+
+- Added **Retry failed** and **Retry unreachable** on finished jobs. Each preview shows inclusions, exclusions and a partial-execution warning. Confirmation checks the original outcomes and current inventory again, reuses saved per-device commands and execution settings, and creates a separate linked job and audit entry.
+- Excluded successful, active, removed, address-changed, already retried and ambiguous targets. Never re-expand the source groups. Duplicate confirmations cannot claim a source task twice.
+- Recorded direct pre-command connection failures separately for manual, scheduled and interactive execution. Do not infer unreachability from logs or old results. Configured connection retries stop after dispatch, including on shell timeouts.
+
+### Upgrade notes
+
+- Added nullable last-check fields on `device_reachability`, a nullable `job_tasks.unreachable` flag and `job_retry_targets`. Docker startup applies the additive schema changes; local installs should run `pnpm --filter @workspace/db run push` before restarting. Existing observations and task history are not rewritten.
+- Added isolated PostgreSQL checks and simulated phone, tablet and desktop flows. Regenerated the API client and validators.
+
+---
+
 ## [2.0.1] - 2026-08-10
 
 Security-hardening patch on top of 2.0.0, produced by a full security pass

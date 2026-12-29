@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, date, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, boolean, timestamp, date, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { routersTable } from "./routers";
 
 // Daily reachability aggregates per device. Each row is one (router, day) pair.
@@ -11,6 +11,8 @@ export const deviceReachabilityTable = pgTable("device_reachability", {
   // rows rather than carrying dead aggregates forever.
   routerId: integer("router_id").notNull().references(() => routersTable.id, { onDelete: "cascade" }),
   day: date("day").notNull(),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  lastReachable: boolean("last_reachable"),
   totalChecks: integer("total_checks").notNull().default(0),
   successCount: integer("success_count").notNull().default(0),
 }, (table) => [

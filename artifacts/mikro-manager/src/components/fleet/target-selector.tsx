@@ -12,7 +12,7 @@ interface TargetSelectorProps {
 }
 
 export function TargetSelector({ selectedRouterIds, selectedGroupIds, onChange }: TargetSelectorProps) {
-  const { data: routers = [] } = useListRouters();
+  const { data: routers = [], isSuccess, isError } = useListRouters();
   const { data: groups = [] } = useListGroups();
   
   const [search, setSearch] = React.useState("");
@@ -29,6 +29,8 @@ export function TargetSelector({ selectedRouterIds, selectedGroupIds, onChange }
     return groups.filter((g: any) => g.name.toLowerCase().includes(q));
   }, [groups, search]);
 
+  const byId = useMemo(() => new Map(routers.map(r => [r.id, r])), [routers]);
+  const missing = selectedRouterIds.filter(id => !byId.has(id));
   const toggleRouter = (id: number) => {
     if (selectedRouterIds.includes(id)) {
       onChange(selectedRouterIds.filter((x: any) => x !== id), selectedGroupIds);
@@ -47,6 +49,17 @@ export function TargetSelector({ selectedRouterIds, selectedGroupIds, onChange }
 
   return (
     <div className="space-y-4 border border-white/10 rounded-md p-4 bg-card/40">
+      {isError && <p role="alert">Device inventory unavailable. Close this dialog and try again.</p>}
+      {isSuccess && selectedRouterIds.length > 0 && <div className="space-y-1 text-sm">
+        <p className="font-medium">Selected devices ({selectedRouterIds.length})</p>
+        <ul className="max-h-28 overflow-auto text-muted-foreground">
+          {selectedRouterIds.map(id => {
+            const device = byId.get(id);
+            return <li key={id} className="break-words">{device ? `${device.name} · ${device.ipAddress}` : `Unavailable device #${id}`}</li>;
+          })}
+        </ul>
+        {missing.length > 0 && <p role="alert">Some devices are unavailable. <button className="underline" onClick={() => onChange(selectedRouterIds.filter(id => byId.has(id)), selectedGroupIds)}>Remove unavailable devices</button></p>}
+      </div>}
       <div className="relative">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input 
@@ -57,7 +70,7 @@ export function TargetSelector({ selectedRouterIds, selectedGroupIds, onChange }
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-4 h-[300px]">
+      <div className="grid grid-cols-1 grid-rows-2 sm:grid-cols-2 sm:grid-rows-1 gap-3 h-[300px]">
         <div className="flex flex-col border border-white/5 rounded-md bg-black/20 overflow-hidden">
           <div className="px-3 py-2 bg-black/40 border-b border-white/5 text-xs font-medium text-muted-foreground flex justify-between">
             <span>Groups</span>

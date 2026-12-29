@@ -228,6 +228,75 @@ paths:
               schema:
                 $ref: "#/components/schemas/Router"
 
+  /routers/{id}/overview:
+    get:
+      operationId: getRouterOverview
+      tags: [routers]
+      summary: Authorized device status and recent activity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      responses:
+        "200":
+          description: Authorized device status and recent activity
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceOverview" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "404": { description: Record unavailable }
+
+  /jobs/{id}/retry-preview:
+    get:
+      operationId: getRetryPreview
+      tags: [jobs]
+      summary: Review original failed tasks without running commands
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      responses:
+        "200":
+          description: Review original failed tasks without running commands
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetryPreview" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "404": { description: Record unavailable }
+        "409": { description: Source or eligible devices changed; review again }
+        "429": { description: Too many requests }
+
+  /jobs/{id}/retry:
+    post:
+      operationId: retryJobSubset
+      tags: [jobs]
+      summary: Confirm a reviewed subset of failed devices
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RetryConfirmation" }
+      responses:
+        "201":
+          description: Confirm a reviewed subset of failed devices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetryReceipt" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "404": { description: Record unavailable }
+        "409": { description: Source or eligible devices changed; review again }
+        "429": { description: Too many requests }
+
   /routers/{id}:
     get:
       operationId: getRouter
@@ -2019,6 +2088,71 @@ components:
         canTerminal:
           type: boolean
 
+    DeviceOverview:
+      type: object
+      required: [id, name, ipAddress, sshPort, vendor, model, osVersion, description, lastFingerprintAt, createdAt, lastCheckAt, reachable, driftedCount, activity]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        ipAddress: { type: string }
+        sshPort: { type: integer }
+        vendor: { type: [string, "null"] }
+        model: { type: [string, "null"] }
+        osVersion: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        lastFingerprintAt: { type: [string, "null"] }
+        createdAt: { type: string }
+        lastCheckAt: { type: [string, "null"] }
+        driftedCount: { type: [integer, "null"] }
+        reachable: { type: [boolean, "null"] }
+        activity:
+          type: array
+          items: { $ref: "#/components/schemas/DeviceActivity" }
+
+    DeviceActivity:
+      type: object
+      required: [kind, recordId, name, status, at]
+      properties:
+        kind: { type: string, enum: [job, backup, drift, upgrade] }
+        recordId: { type: integer }
+        name: { type: string }
+        status: { type: string }
+        at: { type: string }
+
+    RetryPreview:
+      type: object
+      required: [revision, devices]
+      properties:
+        revision: { type: string }
+        devices:
+          type: array
+          items: { $ref: "#/components/schemas/RetryDevice" }
+
+    RetryDevice:
+      type: object
+      required: [taskId, name, address, unreachable, exclusion]
+      properties:
+        taskId: { type: integer }
+        name: { type: string }
+        address: { type: string }
+        unreachable: { type: boolean }
+        exclusion: { type: [string, "null"] }
+
+    RetryConfirmation:
+      type: object
+      required: [revision, mode]
+      properties:
+        revision: { type: string, pattern: '^[0-9a-f]{64}$' }
+        mode: { type: string, enum: [failed, unreachable] }
+
+    RetryReceipt:
+      type: object
+      required: [jobId, retryOfId, count]
+      properties:
+        jobId: { type: integer }
+        retryOfId: { type: integer }
+        count: { type: integer }
+
     Router:
       type: object
       properties:
@@ -2353,6 +2487,10 @@ components:
     BatchJobWithTasks:
       type: object
       properties:
+        retryOfId: { type: integer }
+        retryJobIds:
+          type: array
+          items: { type: integer }
         id:
           type: integer
         name:
@@ -2422,6 +2560,7 @@ components:
     JobTask:
       type: object
       properties:
+        unreachable: { type: [boolean, "null"] }
         id:
           type: integer
         jobId:

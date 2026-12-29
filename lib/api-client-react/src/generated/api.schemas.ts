@@ -79,6 +79,83 @@ export interface UpdateUserRequest {
   canTerminal?: boolean;
 }
 
+export type DeviceActivityKind =
+  (typeof DeviceActivityKind)[keyof typeof DeviceActivityKind];
+
+export const DeviceActivityKind = {
+  job: "job",
+  backup: "backup",
+  drift: "drift",
+  upgrade: "upgrade",
+} as const;
+
+export interface DeviceActivity {
+  kind: DeviceActivityKind;
+  recordId: number;
+  name: string;
+  status: string;
+  at: string;
+}
+
+export interface DeviceOverview {
+  id: number;
+  name: string;
+  ipAddress: string;
+  sshPort: number;
+  /** @nullable */
+  vendor: string | null;
+  /** @nullable */
+  model: string | null;
+  /** @nullable */
+  osVersion: string | null;
+  /** @nullable */
+  description: string | null;
+  /** @nullable */
+  lastFingerprintAt: string | null;
+  createdAt: string;
+  /** @nullable */
+  lastCheckAt: string | null;
+  /** @nullable */
+  driftedCount: number | null;
+  /** @nullable */
+  reachable: boolean | null;
+  activity: DeviceActivity[];
+}
+
+export interface RetryDevice {
+  taskId: number;
+  name: string;
+  address: string;
+  unreachable: boolean;
+  /** @nullable */
+  exclusion: string | null;
+}
+
+export interface RetryPreview {
+  revision: string;
+  devices: RetryDevice[];
+}
+
+export type RetryConfirmationMode =
+  (typeof RetryConfirmationMode)[keyof typeof RetryConfirmationMode];
+
+export const RetryConfirmationMode = {
+  failed: "failed",
+  unreachable: "unreachable",
+} as const;
+
+export interface RetryConfirmation {
+  /** @pattern ^[0-9a-f]{64}$ */
+  revision: string;
+  mode: RetryConfirmationMode;
+}
+
+export interface RetryReceipt {
+  jobId: number;
+  retryOfId: number;
+  count: number;
+}
+
 export interface Router {
   id: number;
   name: string;
@@ -288,6 +365,8 @@ export const JobTaskStatus = {
 } as const;
 
 export interface JobTask {
+  /** @nullable */
+  unreachable?: boolean | null;
   id: number;
   jobId: number;
   routerId: number;
@@ -310,6 +389,8 @@ The SSH session itself succeeded; this flags suspicious output.
 }
 
 export interface BatchJobWithTasks {
+  retryOfId?: number;
+  retryJobIds?: number[];
   id: number;
   name: string;
   scriptCode: string;

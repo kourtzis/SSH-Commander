@@ -5,8 +5,8 @@
 // schedule are admin actions.
 
 import { Router, type IRouter } from "express";
-import { db, configBackupsTable } from "@workspace/db";
-import { and, desc, eq, count } from "drizzle-orm";
+import { db, configBackupsTable, routersTable } from "@workspace/db";
+import { and, desc, eq, count, inArray } from "drizzle-orm";
 import { RunBackupsBody, UpdateBackupSettingsBody } from "@workspace/api-zod";
 import { requireAuth, requireAdminAuth, getCurrentUser } from "../lib/auth.js";
 import { parsePagination } from "../lib/pagination.js";
@@ -69,6 +69,11 @@ router.post("/backups/run", async (req, res) => {
   const targets = await resolveRouterIds(routerIds, groupIds);
   if (targets.length === 0) {
     res.status(400).json({ error: "No routers targeted — pick at least one router or a non-empty group" });
+    return;
+  }
+  const available = await db.select({ id: routersTable.id }).from(routersTable).where(inArray(routersTable.id, targets));
+  if (available.length !== targets.length) {
+    res.status(409).json({ error: "A selected device is no longer available. Review your targets." });
     return;
   }
   void logAudit(req, "backup.run", {

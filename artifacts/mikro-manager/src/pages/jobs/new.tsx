@@ -1,3 +1,4 @@
+import { useDeviceTargets } from "@/components/fleet/device-actions";
 import { useState, useEffect, useMemo } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useListRouters, useListGroups, useListSnippets, useGetJob, useDryRunJob, customFetch, getGetJobQueryKey } from "@workspace/api-client-react";
@@ -91,6 +92,7 @@ export default function NewJob() {
   const params = new URLSearchParams(search);
   const copyFromId = params.get("copyFrom");
   const editId = params.get("edit");
+  const fromDevices = useDeviceTargets();
   const sourceJobId = copyFromId || editId;
   const isEditMode = !!editId;
 
@@ -98,7 +100,7 @@ export default function NewJob() {
   const confirmDialog = useConfirm();
   const { createJob, updateJob } = useJobsMutations();
 
-  const { data: routers = [], isSuccess: routersLoaded } = useListRouters();
+  const { data: routers = [], isSuccess: routersLoaded, isError: inventoryError } = useListRouters();
   const { data: groups = [], isSuccess: groupsLoaded } = useListGroups();
   const { data: snippets = [] } = useListSnippets();
 
@@ -122,6 +124,16 @@ export default function NewJob() {
   const [groupSearch, setGroupSearch] = useState("");
   const [jobMode, setJobMode] = useState<"run" | "schedule">("run");
   const [populated, setPopulated] = useState(false);
+
+  useEffect(() => {
+    if (sourceJobId || populated || !fromDevices.length || !routersLoaded) return;
+    const byId = new Map(routers.map(r => [r.id, r]));
+    setTargets(fromDevices.map(id => {
+      const r = byId.get(id);
+      return { type: "router", id, label: r?.name ?? `Unavailable device #${id}`, sublabel: r?.ipAddress };
+    }));
+    setPopulated(true);
+  }, [sourceJobId, populated, routersLoaded, routers, fromDevices]);
 
   useEffect(() => {
     if (!sourceJob || populated || !routersLoaded || !groupsLoaded) return;
@@ -180,7 +192,12 @@ export default function NewJob() {
     [targets],
   );
 
-  const allRouterIdsForReachability = routers.map(r => r.id);
+  const missingDevices = useMemo(() => {
+    const available = new Set(routers.map(r => r.id));
+    return selectedRouterIds.filter(id => !available.has(id));
+  }, [routers, selectedRouterIds]);
+
+  const allRouterIdsForReachability = fromDevices.length && !sourceJobId ? selectedRouterIds : routers.map(r => r.id);
   const { data: reachability = {}, isFetching: isCheckingReachability } = useReachability(allRouterIdsForReachability);
 
   const { data: resolvedCount = 0, isFetching: isResolvingCount } = useResolvedDeviceCount(
@@ -254,11 +271,13 @@ export default function NewJob() {
       toast({ title: "Missing fields", description: "Please fill in job name, at least one script block, and at least one target.", variant: "destructive" });
       return;
     }
-    // Confirm before firing a "run now" job that will hit a large device set,
-    // since there's no undo once SSH commands start landing on production gear.
-    if (mode === "run" && !isEditMode && targets.length >= 5) {
+    if (missingDevices.length) {
+      toast({ title: "Remove unavailable devices before submitting", variant: "destructive" });
+      return;
+    }
+    if (mode === "run" && !isEditMode && (fromDevices.length || targets.length >= 5 || resolvedCount >= 5)) {
       const ok = await confirmDialog({
-        title: `Run job on ${targets.length} device${targets.length === 1 ? "" : "s"}?`,
+        title: `Run job on ${selectedGroupIds.length ? "the selected devices and groups" : `${selectedRouterIds.length} device${selectedRouterIds.length === 1 ? "" : "s"}`}?`,
         description: "This will execute the script immediately on every selected device. There is no undo.",
         confirmLabel: "Run now",
         variant: "destructive",
@@ -328,6 +347,13 @@ export default function NewJob() {
         </p>
       </div>
 
+      {fromDevices.length > 0 && !sourceJobId && (
+        <div className="rounded-xl border bg-card px-4 py-3 text-sm" role="status">
+          {inventoryError ? "Could not load the selected devices. Return to Devices and try again." :
+            populated ? `${selectedRouterIds.length} ${selectedRouterIds.length === 1 ? "device" : "devices"} selected. Review targets below before starting.` : "Loading selected devices…"}
+          {missingDevices.length > 0 && <p role="alert">Remove unavailable devices from the execution order to continue.</p>}
+        </div>
+      )}
       <Card className="glass-panel">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-xl">

@@ -1,10 +1,14 @@
 import { Client } from "ssh2";
+import { isUnreachable } from "./connection-outcome.js";
 import { stuckPrompts } from "./stuck-prompts.js";
 
 import { sshRegistry } from "./ssh-registry.js";
 
 // Result returned by executeSSHCommand after an SSH session completes
 export interface SSHResult {
+  // Set only on connection failure, before a command can have been sent.
+  connectionFailed?: boolean;
+  unreachable?: boolean;
   success: boolean;
   output: string;
   errorMessage?: string;
@@ -1506,7 +1510,7 @@ async function executeOnce(
     });
   } catch (err: any) {
     log.push(`[${ts()}] ERROR: ${err.message}`);
-    return { success: false, output: "", errorMessage: err.message, connectionLog: log.join("\n") };
+    return { success: false, connectionFailed: true, unreachable: !jumpHost && isUnreachable(err), output: "", errorMessage: err.message, connectionLog: log.join("\n") };
   }
 
   return new Promise<SSHResult>((resolve) => {
@@ -1850,7 +1854,9 @@ export async function executeSSH(
     last = await executeOnce(host, port, username, password, command, options);
     if (last.success) break;
     if (i >= retryCount) break;
-    if (!isRetryableError(last.errorMessage)) break;
+    // A shell timeout or disconnect after dispatch is an uncertain outcome,
+    // not a reason to replay commands automatically.
+    if (!last.connectionFailed || !isRetryableError(last.errorMessage)) break;
     if (backoffMs > 0) await new Promise((r) => setTimeout(r, backoffMs));
   }
   return { ...last, attemptCount: attempts };

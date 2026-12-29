@@ -200,6 +200,78 @@ export const CreateRouterBody = zod.object({
 });
 
 /**
+ * @summary Authorized device status and recent activity
+ */
+export const getRouterOverviewPathIdMax = 2147483647;
+
+export const GetRouterOverviewParams = zod.object({
+  id: zod.coerce.number().min(1).max(getRouterOverviewPathIdMax),
+});
+
+export const GetRouterOverviewResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  ipAddress: zod.string(),
+  sshPort: zod.number(),
+  vendor: zod.string().nullable(),
+  model: zod.string().nullable(),
+  osVersion: zod.string().nullable(),
+  description: zod.string().nullable(),
+  lastFingerprintAt: zod.string().nullable(),
+  createdAt: zod.string(),
+  lastCheckAt: zod.string().nullable(),
+  driftedCount: zod.number().nullable(),
+  reachable: zod.boolean().nullable(),
+  activity: zod.array(
+    zod.object({
+      kind: zod.enum(["job", "backup", "drift", "upgrade"]),
+      recordId: zod.number(),
+      name: zod.string(),
+      status: zod.string(),
+      at: zod.string(),
+    }),
+  ),
+});
+
+/**
+ * @summary Review original failed tasks without running commands
+ */
+export const getRetryPreviewPathIdMax = 2147483647;
+
+export const GetRetryPreviewParams = zod.object({
+  id: zod.coerce.number().min(1).max(getRetryPreviewPathIdMax),
+});
+
+export const GetRetryPreviewResponse = zod.object({
+  revision: zod.string(),
+  devices: zod.array(
+    zod.object({
+      taskId: zod.number(),
+      name: zod.string(),
+      address: zod.string(),
+      unreachable: zod.boolean(),
+      exclusion: zod.string().nullable(),
+    }),
+  ),
+});
+
+/**
+ * @summary Confirm a reviewed subset of failed devices
+ */
+export const retryJobSubsetPathIdMax = 2147483647;
+
+export const RetryJobSubsetParams = zod.object({
+  id: zod.coerce.number().min(1).max(retryJobSubsetPathIdMax),
+});
+
+export const retryJobSubsetBodyRevisionRegExp = new RegExp("^[0-9a-f]{64}$");
+
+export const RetryJobSubsetBody = zod.object({
+  revision: zod.string().regex(retryJobSubsetBodyRevisionRegExp),
+  mode: zod.enum(["failed", "unreachable"]),
+});
+
+/**
  * @summary Get router by ID
  */
 export const GetRouterParams = zod.object({
@@ -589,6 +661,8 @@ export const GetJobParams = zod.object({
 });
 
 export const GetJobResponse = zod.object({
+  retryOfId: zod.number().optional(),
+  retryJobIds: zod.array(zod.number()).optional(),
   id: zod.number(),
   name: zod.string(),
   scriptCode: zod.string(),
@@ -615,6 +689,7 @@ export const GetJobResponse = zod.object({
   completedAt: zod.date().nullish(),
   tasks: zod.array(
     zod.object({
+      unreachable: zod.boolean().nullish(),
       id: zod.number(),
       jobId: zod.number(),
       routerId: zod.number(),

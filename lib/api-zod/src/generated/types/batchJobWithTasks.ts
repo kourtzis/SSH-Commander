@@ -10,6 +10,8 @@ import type { BatchJobWithTasksStatus } from "./batchJobWithTasksStatus";
 import type { JobTask } from "./jobTask";
 
 export interface BatchJobWithTasks {
+  retryOfId?: number;
+  retryJobIds?: number[];
   id: number;
   name: string;
   scriptCode: string;

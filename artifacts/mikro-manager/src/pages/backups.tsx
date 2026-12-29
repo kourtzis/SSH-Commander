@@ -1,3 +1,4 @@
+import { recordParam, useDeviceTargets } from "@/components/fleet/device-actions";
 import { useState, useMemo } from "react";
 import {
   useListBackups,
@@ -40,7 +41,8 @@ export default function Backups() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
 
-  const [routerIdFilter, setRouterIdFilter] = useState<string>("");
+  const initialIds = useDeviceTargets();
+  const [routerIdFilter, setRouterIdFilter] = useState(() => recordParam("device")?.toString() ?? "");
   const [kindFilter, setKindFilter] = useState<string>("");
   
   const { data: routers = [] } = useListRouters();
@@ -62,15 +64,15 @@ export default function Backups() {
   const selection = useSelection(backups.map((b: any) => b.id));
 
   // Run backup modal
-  const [isRunOpen, setIsRunOpen] = useState(false);
-  const [runRouterIds, setRunRouterIds] = useState<number[]>([]);
+  const [isRunOpen, setIsRunOpen] = useState(initialIds.length > 0);
+  const [runRouterIds, setRunRouterIds] = useState<number[]>(initialIds);
   const [runGroupIds, setRunGroupIds] = useState<number[]>([]);
 
   // Settings modal
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   
   // View modal
-  const [viewId, setViewId] = useState<number | null>(null);
+  const [viewId, setViewId] = useState(() => recordParam("backup"));
   const { data: viewBackup, isLoading: isViewLoading } = useGetBackup(viewId || 0, {
     query: { enabled: !!viewId, queryKey: getGetBackupQueryKey(viewId || 0) }
   });
@@ -83,6 +85,10 @@ export default function Backups() {
     { query: { enabled: isDiffOpen && diffIds.length === 2, queryKey: getDiffBackupsQueryKey({ fromId: diffIds[1] || 0, toId: diffIds[0] || 0 }) } }
   );
 
+  const missingTargets = useMemo(() => {
+    const available = new Set(routers.map(r => r.id));
+    return runRouterIds.some(id => !available.has(id));
+  }, [routers, runRouterIds]);
   const handleRun = async () => {
     if (runRouterIds.length === 0 && runGroupIds.length === 0) {
       toast({ title: "Select targets", description: "Choose at least one device or group.", variant: "destructive" });
@@ -295,7 +301,7 @@ export default function Backups() {
             ) : viewBackup ? (
               <div className="flex-1 overflow-y-auto border border-white/10 rounded-md bg-black/60">
                 <pre className="p-4 text-xs font-mono text-muted-foreground whitespace-pre-wrap word-break-all">
-                  {viewBackup.content || "Empty content."}
+                  {viewBackup.status === "failed" ? viewBackup.errorMessage || "Backup failed." : viewBackup.content || "Empty content."}
                 </pre>
               </div>
             ) : (
@@ -356,7 +362,7 @@ export default function Backups() {
           <DialogHeader>
             <DialogTitle>Run On-Demand Backup</DialogTitle>
             <DialogDescription>
-              Immediately fetch config exports from the selected devices.
+              Review the targets. Start Backup will fetch their configuration exports immediately.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
@@ -368,7 +374,7 @@ export default function Backups() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsRunOpen(false)}>Cancel</Button>
-            <Button onClick={handleRun} disabled={runMut.isPending || (runRouterIds.length === 0 && runGroupIds.length === 0)}>
+            <Button onClick={handleRun} disabled={runMut.isPending || missingTargets || (runRouterIds.length === 0 && runGroupIds.length === 0)}>
               {runMut.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               Start Backup
             </Button>

@@ -4,6 +4,7 @@
 
 import { Router, type IRouter } from "express";
 import { logAudit } from "../lib/audit.js";
+import { deviceOverview } from "./device-overview.js";
 import { db, routersTable, deviceReachabilityTable, encryptSecret } from "@workspace/db";
 import { eq, inArray, and, gte, sql } from "drizzle-orm";
 import { CreateRouterBody, UpdateRouterBody } from "@workspace/api-zod";
@@ -14,6 +15,7 @@ import { parsePagination } from "../lib/pagination.js";
 import * as net from "net";
 
 const router: IRouter = Router();
+router.get("/routers/:id/overview", deviceOverview);
 
 // Strip the SSH password from responses to avoid leaking credentials to the frontend
 function sanitizeRouter(r: typeof routersTable.$inferSelect) {

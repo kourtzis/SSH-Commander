@@ -152,6 +152,7 @@ async function executeJobTasks(
             status: "failed",
             output: result.output,
             errorMessage: result.errorMessage,
+            unreachable: result.unreachable ?? false,
             connectionLog: result.connectionLog,
             attemptCount: result.attemptCount,
             completedAt: new Date(),

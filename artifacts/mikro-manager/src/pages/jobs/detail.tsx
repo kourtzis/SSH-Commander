@@ -1,3 +1,4 @@
+import { RetryActions } from "./retry-actions";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams } from "wouter";
 import { useGetJob, getGetJobQueryKey, useGetJobOutputGroups, getGetJobOutputGroupsQueryKey } from "@workspace/api-client-react";
@@ -86,7 +87,11 @@ interface WaitingDevice {
 
 export default function JobDetail() {
   const { id } = useParams<{ id: string }>();
-  const jobId = parseInt(id);
+  return <JobRun key={id} jobId={Number(id)} />;
+}
+
+// A linked retry is a new run. Never carry expanded tasks or pending input across jobs.
+function JobRun({ jobId }: { jobId: number }) {
   const { toast } = useToast();
   const confirmDialog = useConfirm();
   const { cancelJob } = useJobsMutations();
@@ -542,8 +547,8 @@ export default function JobDetail() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold tracking-tight">{job.name}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="min-w-0 break-words text-3xl font-bold tracking-tight">{job.name}</h1>
             <Badge variant={
               job.status === 'running' ? 'default' :
               job.status === 'scheduled' ? 'outline' :
@@ -573,7 +578,7 @@ export default function JobDetail() {
               </Badge>
             )}
           </div>
-          <p className="text-muted-foreground mt-2 flex items-center gap-2 flex-wrap">
+          <div className="text-muted-foreground mt-2 flex items-center gap-2 flex-wrap">
             <Clock className="w-4 h-4" /> Started {formatDate(job.createdAt)}
             {job.completedAt && ` • Finished ${formatDate(job.completedAt)}`}
             {job.autoConfirm && <Badge variant="outline" className="ml-2 text-xs gap-1"><ShieldCheck className="w-3 h-3" />Auto-confirm</Badge>}
@@ -588,7 +593,7 @@ export default function JobDetail() {
                 Retries: {(job as any).retryCount} (back-off {(job as any).retryBackoffSeconds ?? 5}s)
               </Badge>
             )}
-          </p>
+          </div>
         </div>
         
         <div className="flex items-center gap-2">
@@ -602,6 +607,8 @@ export default function JobDetail() {
           )}
         </div>
       </div>
+
+      <RetryActions key={job.id} job={job} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="glass-panel lg:col-span-1">
@@ -932,7 +939,11 @@ export default function JobDetail() {
                 return (
                   <div key={task.id} className={`border-b border-border/50 last:border-b-0 ${isWaiting ? "bg-amber-500/5" : ""}`}>
                     <div
-                      className="flex items-center gap-4 px-6 py-4 cursor-pointer hover:bg-white/5 transition-colors select-none"
+                      className="flex flex-wrap items-center gap-2 px-3 py-4 cursor-pointer hover:bg-white/5 transition-colors select-none sm:gap-4 sm:px-6"
+                      role="button" tabIndex={0} aria-expanded={isExpanded}
+                      onKeyDown={e => {
+                        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleTask(task.id); }
+                      }}
                       onClick={() => toggleTask(task.id)}
                     >
                       <div className="text-muted-foreground shrink-0">
@@ -953,10 +964,10 @@ export default function JobDetail() {
                           {taskStatus === 'needs_attention' && <AlertTriangle className="w-3 h-3 mr-1" />}
                           {taskStatus === 'waiting_input' ? 'Awaiting Input' :
                            taskStatus === 'needs_attention' ? 'Needs Attention' :
-                           taskStatus}
+                           taskStatus === 'failed' && task.unreachable ? 'Unreachable' : taskStatus}
                         </Badge>
                       </div>
-                      <div className="flex-1 min-w-0">
+                      <div className="min-w-0 basis-full break-words sm:flex-1">
                         <span className="font-medium text-sm text-foreground">{task.routerName}</span>
                         <span className="text-xs text-muted-foreground font-mono ml-2">{task.routerIp}</span>
                         {((task as any).attemptCount ?? 1) > 1 && (
@@ -983,7 +994,7 @@ export default function JobDetail() {
                           <span>waiting</span>
                         ) : '-'}
                       </div>
-                      <div className="shrink-0 max-w-xs truncate">
+                      <div className="min-w-0 max-w-full truncate sm:max-w-xs">
                         {task.errorMessage ? (
                           <span className="text-xs text-destructive truncate">{task.errorMessage}</span>
                         ) : (task as any).failureReason ? (

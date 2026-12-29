@@ -72,6 +72,10 @@ router.post("/upgrades", async (req, res) => {
     return;
   }
   const targetRouters = await db.select().from(routersTable).where(inArray(routersTable.id, targets));
+  if (targetRouters.length !== targets.length) {
+    res.status(409).json({ error: "A selected device is no longer available. Review your targets." });
+    return;
+  }
   const name = parsed.data.name?.trim() || `Upgrade ${new Date().toISOString().slice(0, 16).replace("T", " ")}`;
   const preBackup = parsed.data.preBackup ?? true;
 

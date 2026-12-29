@@ -9,6 +9,7 @@
 // endpoint (/jobs/:id/live) subscribes to for real-time updates.
 
 import { Client, type ClientChannel } from "ssh2";
+import { isUnreachable } from "./connection-outcome.js";
 import { EventEmitter } from "events";
 import { db, jobTasksTable, batchJobsTable } from "@workspace/db";
 import { eq, and, inArray } from "drizzle-orm";
@@ -265,7 +266,8 @@ class InteractiveSessionManager {
     // pauses. Now respects the value the operator picked on the New Job
     // page; fall back to 120 if not provided so legacy callers behave as
     // before.
-    timeoutSeconds: number = 120
+    timeoutSeconds: number = 120,
+    savedScripts?: ReadonlyMap<number, string>,
   ): Promise<void> {
     const emitter = new EventEmitter();
     emitter.setMaxListeners(50);
@@ -292,7 +294,7 @@ class InteractiveSessionManager {
 
       // Apply {{TAG}} substitution from the Excel data
       const row = this.findExcelRow(r, excelLookup, i, excelData);
-      const finalScript = applyTagSubstitution(scriptCode, row);
+      const finalScript = savedScripts?.get(r.id) ?? applyTagSubstitution(scriptCode, row);
 
       // Store the resolved script for display in the UI
       await db.update(jobTasksTable)
@@ -433,7 +435,7 @@ class InteractiveSessionManager {
           },
           onError: (err) => {
             log.push(`[${ts()}] ERROR: ${err.message}`);
-            this.finalizeDevice(jobId, taskId, false, err.message);
+            this.finalizeDevice(jobId, taskId, false, err.message, !conn && !router.jumpHost && isUnreachable(err));
           },
         });
         dev.conn = conn;
@@ -698,7 +700,7 @@ class InteractiveSessionManager {
         // shell wiring above. Mirrors the old top-level try/catch behaviour
         // and the now-removed conn.on("error") handler.
         log.push(`[${ts()}] ERROR: ${err?.message ?? err}`);
-        this.finalizeDevice(jobId, taskId, false, err?.message ?? String(err));
+        this.finalizeDevice(jobId, taskId, false, err?.message ?? String(err), !conn && !router.jumpHost && isUnreachable(err));
       }
     })();
   }
@@ -743,7 +745,7 @@ class InteractiveSessionManager {
   }
 
   // Mark a device session as complete/failed, clean up timers, and update the DB
-  private async finalizeDevice(jobId: number, taskId: number, success: boolean, errorMessage?: string): Promise<void> {
+  private async finalizeDevice(jobId: number, taskId: number, success: boolean, errorMessage?: string, unreachable = false): Promise<void> {
     const job = this.jobs.get(jobId);
     const dev = job?.devices.get(taskId);
     if (!dev || dev.resolved) return;
@@ -764,6 +766,7 @@ class InteractiveSessionManager {
 
     // Persist final task state to the database
     const dbUpdate: any = {
+      unreachable,
       status: success ? "success" : "failed",
       output: tidyText(dev.shellBuffer) || null,
       connectionLog: dev.log.join("\n"),

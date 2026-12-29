@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
 
-export function useSelection<T extends number | string>(allIds: T[]) {
-  const [selected, setSelected] = useState<Set<T>>(new Set());
+export function useSelection<T extends number | string>(allIds: T[], initial: T[] = []) {
+  const [selected, setSelected] = useState<Set<T>>(() => new Set(initial));
 
   const toggle = useCallback((id: T) => {
     setSelected(prev => {
@@ -14,15 +14,15 @@ export function useSelection<T extends number | string>(allIds: T[]) {
 
   const toggleAll = useCallback(() => {
     setSelected(prev => {
-      if (prev.size === allIds.length && allIds.length > 0) return new Set();
+      if (allIds.length > 0 && allIds.every(id => prev.has(id))) return new Set();
       return new Set(allIds);
     });
   }, [allIds]);
 
   const clear = useCallback(() => setSelected(new Set()), []);
 
-  const isAllSelected = allIds.length > 0 && selected.size === allIds.length;
-  const isSomeSelected = selected.size > 0 && selected.size < allIds.length;
+  const isAllSelected = allIds.length > 0 && allIds.every(id => selected.has(id));
+  const isSomeSelected = !isAllSelected && allIds.some(id => selected.has(id));
   const count = selected.size;
   const ids = useMemo(() => Array.from(selected), [selected]);
 

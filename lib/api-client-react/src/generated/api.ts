@@ -46,6 +46,7 @@ import type {
   CreateUserRequest,
   CredentialProfile,
   CredentialProfileRequest,
+  DeviceOverview,
   DiffBackupsParams,
   DriftCheckResponse,
   DriftResult,
@@ -76,6 +77,9 @@ import type {
   OutputGroup,
   OutputSearchPage,
   RemoveGroupMemberRequest,
+  RetryConfirmation,
+  RetryPreview,
+  RetryReceipt,
   Router,
   RouterGroup,
   RouterGroupWithMembers,
@@ -972,6 +976,267 @@ export const useCreateRouter = <
   TContext
 > => {
   return useMutation(getCreateRouterMutationOptions(options));
+};
+
+/**
+ * @summary Authorized device status and recent activity
+ */
+export const getGetRouterOverviewUrl = (id: number) => {
+  return `/api/routers/${id}/overview`;
+};
+
+export const getRouterOverview = async (
+  id: number,
+  options?: RequestInit,
+): Promise<DeviceOverview> => {
+  return customFetch<DeviceOverview>(getGetRouterOverviewUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRouterOverviewQueryKey = (id: number) => {
+  return [`/api/routers/${id}/overview`] as const;
+};
+
+export const getGetRouterOverviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRouterOverview>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRouterOverview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetRouterOverviewQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getRouterOverview>>
+  > = ({ signal }) => getRouterOverview(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRouterOverview>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRouterOverviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRouterOverview>>
+>;
+export type GetRouterOverviewQueryError = ErrorType<void>;
+
+/**
+ * @summary Authorized device status and recent activity
+ */
+
+export function useGetRouterOverview<
+  TData = Awaited<ReturnType<typeof getRouterOverview>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRouterOverview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRouterOverviewQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Review original failed tasks without running commands
+ */
+export const getGetRetryPreviewUrl = (id: number) => {
+  return `/api/jobs/${id}/retry-preview`;
+};
+
+export const getRetryPreview = async (
+  id: number,
+  options?: RequestInit,
+): Promise<RetryPreview> => {
+  return customFetch<RetryPreview>(getGetRetryPreviewUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRetryPreviewQueryKey = (id: number) => {
+  return [`/api/jobs/${id}/retry-preview`] as const;
+};
+
+export const getGetRetryPreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRetryPreview>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRetryPreview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetRetryPreviewQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getRetryPreview>>> = ({
+    signal,
+  }) => getRetryPreview(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRetryPreview>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRetryPreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRetryPreview>>
+>;
+export type GetRetryPreviewQueryError = ErrorType<void>;
+
+/**
+ * @summary Review original failed tasks without running commands
+ */
+
+export function useGetRetryPreview<
+  TData = Awaited<ReturnType<typeof getRetryPreview>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRetryPreview>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRetryPreviewQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Confirm a reviewed subset of failed devices
+ */
+export const getRetryJobSubsetUrl = (id: number) => {
+  return `/api/jobs/${id}/retry`;
+};
+
+export const retryJobSubset = async (
+  id: number,
+  retryConfirmation: RetryConfirmation,
+  options?: RequestInit,
+): Promise<RetryReceipt> => {
+  return customFetch<RetryReceipt>(getRetryJobSubsetUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(retryConfirmation),
+  });
+};
+
+export const getRetryJobSubsetMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryJobSubset>>,
+    TError,
+    { id: number; data: BodyType<RetryConfirmation> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retryJobSubset>>,
+  TError,
+  { id: number; data: BodyType<RetryConfirmation> },
+  TContext
+> => {
+  const mutationKey = ["retryJobSubset"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retryJobSubset>>,
+    { id: number; data: BodyType<RetryConfirmation> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return retryJobSubset(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetryJobSubsetMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retryJobSubset>>
+>;
+export type RetryJobSubsetMutationBody = BodyType<RetryConfirmation>;
+export type RetryJobSubsetMutationError = ErrorType<void>;
+
+/**
+ * @summary Confirm a reviewed subset of failed devices
+ */
+export const useRetryJobSubset = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retryJobSubset>>,
+    TError,
+    { id: number; data: BodyType<RetryConfirmation> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retryJobSubset>>,
+  TError,
+  { id: number; data: BodyType<RetryConfirmation> },
+  TContext
+> => {
+  return useMutation(getRetryJobSubsetMutationOptions(options));
 };
 
 /**

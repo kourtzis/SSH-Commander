@@ -8,6 +8,8 @@
 import type { JobTaskStatus } from "./jobTaskStatus";
 
 export interface JobTask {
+  /** @nullable */
+  unreachable?: boolean | null;
   id: number;
   jobId: number;
   routerId: number;

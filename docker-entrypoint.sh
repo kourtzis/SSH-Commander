@@ -94,6 +94,14 @@ const { Client } = require('pg');
       created_at timestamp NOT NULL DEFAULT now()\\
     )\",
     \"CREATE INDEX IF NOT EXISTS idx_saved_views_user_page ON saved_views (user_id, page_key)\",
+    // 2.1.0: last device check and one retry claim per original task
+    \"ALTER TABLE device_reachability ADD COLUMN IF NOT EXISTS last_checked_at timestamptz\",
+    \"ALTER TABLE device_reachability ADD COLUMN IF NOT EXISTS last_reachable boolean\",
+    \"ALTER TABLE job_tasks ADD COLUMN IF NOT EXISTS unreachable boolean\",
+    \"CREATE TABLE IF NOT EXISTS job_retry_targets (source_task_id integer PRIMARY KEY REFERENCES job_tasks(id) ON DELETE CASCADE, source_job_id integer NOT NULL, retry_job_id integer NOT NULL)\",
+    \"CREATE INDEX IF NOT EXISTS idx_retry_source ON job_retry_targets (source_job_id)\",
+    \"CREATE INDEX IF NOT EXISTS idx_retry_child ON job_retry_targets (retry_job_id)\",
+
     // ── 2.0.0: enum types (DO blocks — CREATE TYPE has no IF NOT EXISTS) ──
     \"DO \$\$ BEGIN CREATE TYPE backup_kind AS ENUM ('manual','scheduled','pre_upgrade'); EXCEPTION WHEN duplicate_object THEN NULL; END \$\$\",
     \"DO \$\$ BEGIN CREATE TYPE backup_status AS ENUM ('success','failed'); EXCEPTION WHEN duplicate_object THEN NULL; END \$\$\",

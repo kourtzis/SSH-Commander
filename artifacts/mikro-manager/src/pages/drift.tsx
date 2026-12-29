@@ -1,3 +1,5 @@
+import { useAuth } from "@/contexts/auth-context";
+import { recordParam } from "@/components/fleet/device-actions";
 import { useState, useMemo } from "react";
 import {
   useListGoldenConfigs,
@@ -25,13 +27,14 @@ import { DiffViewer } from "@/components/fleet/diff-viewer";
 import { formatDate } from "@/lib/utils";
 
 export default function Drift() {
+  const admin = useAuth().user?.role === "admin";
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
 
   const { data: configs = [], isLoading: isConfigsLoading } = useListGoldenConfigs();
   
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState(() => recordParam("baseline"));
   
   // Create / Edit modal
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -86,9 +89,9 @@ export default function Drift() {
   const [diffResult, setDiffResult] = useState<any | null>(null);
 
   return (
-    <div className="flex flex-col h-[calc(100vh-6rem)] -m-2 sm:-m-4 md:-m-6 lg:-m-8">
+    <div className="flex flex-col lg:h-[calc(100vh-6rem)] -m-2 sm:-m-4 md:-m-6 lg:-m-8">
       {/* Header */}
-      <div className="px-6 py-5 border-b border-border/50 bg-background/50 backdrop-blur-sm z-10 flex-none flex items-center justify-between">
+      <div className="px-6 py-5 border-b border-border/50 bg-background/50 backdrop-blur-sm z-10 flex-none flex flex-wrap gap-3 items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-3">
             <ShieldCheck className="w-6 h-6 text-primary" />
@@ -96,16 +99,16 @@ export default function Drift() {
           </h1>
           <p className="text-muted-foreground text-sm mt-1">Monitor compliance against baseline configurations per group.</p>
         </div>
-        <Button onClick={openCreate} className="gap-2">
+        {admin && <Button onClick={openCreate} className="gap-2">
           <Plus className="w-4 h-4" /> New Golden Config
-        </Button>
+        </Button>}
       </div>
 
       {/* Main split */}
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0">
         
         {/* Left List */}
-        <div className="w-1/3 border-r border-border/50 flex flex-col bg-card/10">
+        <div className="w-full max-lg:max-h-72 lg:w-1/3 border-r border-border/50 flex flex-col bg-card/10">
           <div className="p-4 border-b border-border/50">
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -125,25 +128,24 @@ export default function Drift() {
                   const isSelected = selectedId === c.id;
                   const isDrifted = c.driftedCount > 0;
                   return (
-                    <button
+                    <div
                       key={c.id}
-                      onClick={() => setSelectedId(c.id)}
-                      className={`w-full text-left p-3 rounded-lg border transition-all ${
+                      className={`relative w-full text-left p-3 rounded-lg border transition-all ${
                         isSelected 
                           ? "bg-primary/10 border-primary/30" 
                           : "bg-transparent border-transparent hover:bg-white/5 hover:border-white/10"
                       }`}
                     >
                       <div className="flex justify-between items-start mb-1">
-                        <span className="font-medium truncate pr-2">{c.name}</span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <Button variant="ghost" size="icon" className="w-6 h-6 h-6 w-6 rounded-md hover:bg-white/10" onClick={(e) => openEdit(c.id, e)}>
+                        <button aria-pressed={isSelected} onClick={() => setSelectedId(c.id)} className="font-medium truncate pr-2 after:absolute after:inset-0">{c.name}</button>
+                        {admin && <div className="relative flex items-center gap-1 shrink-0">
+                          <Button variant="ghost" size="icon" aria-label={`Edit ${c.name}`} className="w-8 h-8 rounded-md hover:bg-white/10" onClick={(e) => openEdit(c.id, e)}>
                             <Edit2 className="w-3 h-3 text-muted-foreground" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="w-6 h-6 rounded-md hover:bg-destructive/10" onClick={(e) => handleDelete(c.id, e)}>
+                          <Button variant="ghost" size="icon" aria-label={`Delete ${c.name}`} className="w-8 h-8 rounded-md hover:bg-destructive/10" onClick={(e) => handleDelete(c.id, e)}>
                             <Trash2 className="w-3 h-3 text-destructive" />
                           </Button>
-                        </div>
+                        </div>}
                       </div>
                       <div className="text-xs text-muted-foreground mb-3 flex items-center gap-1.5">
                         <span className="px-1.5 py-0.5 rounded bg-black/40 border border-white/5">{c.groupName}</span>
@@ -164,7 +166,7 @@ export default function Drift() {
                           )}
                         </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -173,11 +175,11 @@ export default function Drift() {
         </div>
 
         {/* Right Detail */}
-        <div className="w-2/3 flex flex-col bg-background relative">
+        <div className="w-full min-w-0 lg:w-2/3 flex flex-col bg-background relative">
           {selectedConfig ? (
             <>
               <div className="p-6 flex-none border-b border-border/50 bg-card/20">
-                <div className="flex justify-between items-start">
+                <div className="flex flex-wrap gap-3 justify-between items-start">
                   <div>
                     <h2 className="text-xl font-bold">{selectedConfig.name}</h2>
                     <p className="text-sm text-muted-foreground mt-1">
@@ -196,7 +198,7 @@ export default function Drift() {
                 </div>
                 
                 {/* Stats row */}
-                <div className="grid grid-cols-4 gap-4 mt-6">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6">
                   <div className="bg-black/40 border border-white/5 p-3 rounded-lg flex flex-col">
                     <span className="text-xs text-muted-foreground mb-1 uppercase tracking-wider">Devices</span>
                     <span className="text-2xl font-light">{selectedConfig.routerCount}</span>
@@ -227,7 +229,7 @@ export default function Drift() {
                   </div>
                 ) : (
                   <div className="p-6">
-                    <div className="border border-border/50 rounded-lg overflow-hidden bg-card/20">
+                    <div className="border border-border/50 rounded-lg overflow-x-auto bg-card/20">
                       <table className="w-full text-sm">
                         <thead className="text-xs uppercase text-muted-foreground bg-black/40 border-b border-border/50">
                           <tr>

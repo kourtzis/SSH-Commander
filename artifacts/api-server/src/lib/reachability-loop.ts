@@ -62,13 +62,13 @@ async function tick(): Promise<void> {
     // Bounded concurrency probe
     let cursor = 0;
     const workers: Promise<void>[] = [];
-    const results: Array<{ id: number; ok: boolean }> = [];
+    const results: Array<{ id: number; ok: boolean; checkedAt: Date }> = [];
     const worker = async () => {
       while (cursor < routers.length) {
         const idx = cursor++;
         const r = routers[idx];
         const ok = await probe(r.ipAddress, r.sshPort ?? 22);
-        results.push({ id: r.id, ok });
+        results.push({ id: r.id, ok, checkedAt: new Date() });
       }
     };
     for (let i = 0; i < Math.min(MAX_CONCURRENCY, routers.length); i++) workers.push(worker());
@@ -81,7 +81,9 @@ async function tick(): Promise<void> {
       await db
         .insert(deviceReachabilityTable)
         .values(
-          results.map(({ id, ok }) => ({
+          results.map(({ id, ok, checkedAt }) => ({
+            lastCheckedAt: checkedAt,
+            lastReachable: ok,
             routerId: id,
             day: today,
             totalChecks: 1,
@@ -91,6 +93,8 @@ async function tick(): Promise<void> {
         .onConflictDoUpdate({
           target: [deviceReachabilityTable.routerId, deviceReachabilityTable.day],
           set: {
+            lastCheckedAt: sql`EXCLUDED.last_checked_at`,
+            lastReachable: sql`EXCLUDED.last_reachable`,
             totalChecks: sql`${deviceReachabilityTable.totalChecks} + EXCLUDED.${sql.identifier("total_checks")}`,
             successCount: sql`${deviceReachabilityTable.successCount} + EXCLUDED.${sql.identifier("success_count")}`,
           },

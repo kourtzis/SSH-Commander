@@ -1,5 +1,5 @@
-export const APP_VERSION = "2.0.1";
-export const APP_VERSION_DATE = "2026-08-10";
+export const APP_VERSION = "2.1.0";
+export const APP_VERSION_DATE = "2026-12-29";
 
 
 export interface ChangelogSection {
@@ -14,6 +14,28 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "2.1.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Navigation and devices",
+        items: [
+          "The menu groups pages by Fleet, Automation, Maintenance and Administration. Use Ctrl+K or Cmd+K to find a page. Dashboard, Alerts and pending input counts stay easy to find.",
+          "Open a device name for its last reachability check, firmware, backups, configuration drift, job history and recent activity. Bookmark the overview or follow links to the original records.",
+          "Carry the selected devices into job, backup or upgrade review. Terminal and upgrade actions follow your permissions. Return to Devices without losing the current filter and selection.",
+        ],
+      },
+      {
+        title: "Selective retries",
+        items: [
+          "Use Retry failed or Retry unreachable on a finished job to review exactly which devices are included and why others are excluded. Check for partial execution before confirming.",
+          "Each retry creates a linked run with the original per-device commands and settings. Successful devices and new group members are not included. A repeated confirmation cannot submit the same tasks twice.",
+          "Only confirmed connection failures count as unreachable. Automatic connection retries no longer replay commands after a shell disconnect or timeout.",
+        ],
+      },
+    ],
+  },
   {
     version: "2.0.1",
     date: "2026-08-10",

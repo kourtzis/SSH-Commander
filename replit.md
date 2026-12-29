@@ -82,6 +82,8 @@ Every package extends `tsconfig.base.json` which sets `composite: true`. The roo
 - `snippets` — id, name, tags (text[]), code, description, created_at, updated_at; **indexes**: tags (GIN)
 - `batch_jobs` — id, name, script_code, status (pending|running|completed|failed|cancelled|scheduled), target_router_ids[], target_group_ids[], excel_data, auto_confirm, totals, created_by, timestamps; **indexes**: status, created_by, created_at
 - `job_tasks` — id, job_id, router_id, router_name, router_ip, status (pending|running|success|failed|waiting_input), output, error_message, connection_log, resolved_script, prompt_text, timestamps; **indexes**: job_id, router_id, status, (job_id, router_id) composite
+- `job_retry_targets` — one source task per claim; source and child job IDs support authorized history links. `job_tasks.unreachable` is nullable for legacy outcomes.
+- `device_reachability` — daily counters and nullable timestamps and results for the last check.
 - `schedules` — id, name, job_id (template), type (once|interval|daily|weekly|monthly), scheduled_at, interval_minutes, days_of_week[], time_of_day, day_of_month, monthly_mode, nth_week, nth_weekday, next_run_at, last_run_at, enabled, run_count, created_by, created_at; **indexes**: job_id, next_run_at, enabled, created_by
 
 ## SSH Execution
@@ -133,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `2.0.1` (set in root `package.json`, `api-server/package.json`, `mikro-manager/package.json`, `VERSION`, `version.ts`)
+- Current version: `2.1.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v2.1.0: grouped navigation, Ctrl/Cmd+K, bookmarkable device overviews, selection handoff and confirmed selective retries. The overview reads saved signals and filters job activity by owner. New retries must use original task snapshots, not group resolution, with an atomic claim and audit event. A connection retry must never replay a command after dispatch.
 - v1.8.3 fix: docker-entrypoint.sh defensive migration now CREATE TABLE IF NOT EXISTS for `credential_profiles`, `device_reachability`, `saved_views` (+ their indexes) so drizzle-kit push doesn't hit an interactive rename prompt on upgrade from older releases (the prompt was offering to rename `session` → `credential_profiles`, blocking container start). Push also runs with `</dev/null` so any future prompt fails fast instead of hanging.
 - v1.8.2 perf/fix: per-request `getCurrentUser` memoization (Symbol-keyed cache on `req`); CSRF middleware mounted under `/api` instead of globally; new `TRUST_PROXY_HOPS` env var (default 1 dev / 0 prod) for correct `req.ip` behind reverse proxies; credential profile route coerces empty-string integer fields to NULL.
 - v1.8.0 hardening: SSH host-key TOFU pinning (`routers.ssh_host_key_fingerprint` + `makeHostKeyVerifier` in `api-server/src/lib/ssh.ts`), per-user terminal RBAC (`users.can_terminal`), CSRF middleware in `api-server/src/app.ts` requiring `X-Requested-With` on /api non-GET routes (frontend `customFetch` sets this automatically), session regenerate on login.

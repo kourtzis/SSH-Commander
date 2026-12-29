@@ -1,6 +1,8 @@
+import { recordParam, useDeviceTargets } from "@/components/fleet/device-actions";
 import { useState, useMemo } from "react";
 import {
   useGetUpgradeOverview,
+  useListRouters,
   useListUpgradeRuns,
   useCreateUpgradeRun,
   useGetUpgradeRun,
@@ -37,8 +39,9 @@ export default function Upgrades() {
   const { data: overview = [], isLoading: isOverviewLoading } = useGetUpgradeOverview();
   const { data: runs = [], isLoading: isRunsLoading } = useListUpgradeRuns();
   
-  const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const fromDevices = useDeviceTargets();
+  const [selectedRunId, setSelectedRunId] = useState(() => recordParam("run"));
+  const [draft, setDraft] = useState<number[] | null>(user?.role === "admin" && fromDevices.length ? fromDevices : null);
   const [activeTab, setActiveTab] = useState<"runs" | "fleet">("runs");
 
   const { data: selectedRun, isLoading: isRunLoading } = useGetUpgradeRun(selectedRunId || 0, {
@@ -102,9 +105,9 @@ export default function Upgrades() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-6rem)] -m-2 sm:-m-4 md:-m-6 lg:-m-8">
+    <div className="flex flex-col lg:h-[calc(100vh-6rem)] -m-2 sm:-m-4 md:-m-6 lg:-m-8">
       {/* Header */}
-      <div className="px-6 py-5 border-b border-border/50 bg-background/50 backdrop-blur-sm z-10 flex-none flex items-center justify-between">
+      <div className="px-6 py-5 border-b border-border/50 bg-background/50 backdrop-blur-sm z-10 flex-none flex flex-wrap gap-3 items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-3">
             <Rocket className="w-6 h-6 text-primary" />
@@ -112,14 +115,14 @@ export default function Upgrades() {
           </h1>
           <p className="text-muted-foreground text-sm mt-1">Deploy RouterOS firmware updates across the fleet with pre-flight snapshots.</p>
         </div>
-        <Button onClick={() => setIsCreateOpen(true)} className="gap-2">
+        {user?.role === "admin" && <Button onClick={() => setDraft([])} className="gap-2">
           <Plus className="w-4 h-4" /> Start Upgrade Run
-        </Button>
+        </Button>}
       </div>
 
       <div className="flex flex-1 min-h-0">
-        <div className="w-full flex">
-          <div className="w-1/3 border-r border-border/50 flex flex-col bg-card/10">
+        <div className="w-full flex flex-col lg:flex-row">
+          <div className="w-full max-lg:max-h-72 lg:w-1/3 border-r border-border/50 flex flex-col bg-card/10">
             <div className="p-4 border-b border-border/50">
               <div className="flex bg-black/40 rounded-lg p-1 text-muted-foreground text-sm font-medium">
                 <button 
@@ -151,19 +154,18 @@ export default function Upgrades() {
                     {runs.map((run: any) => {
                       const isSelected = selectedRunId === run.id;
                       return (
-                        <button
+                        <div
                           key={run.id}
-                          onClick={() => setSelectedRunId(run.id)}
-                          className={`w-full text-left p-3 rounded-lg border transition-all ${
+                          className={`relative w-full text-left p-3 rounded-lg border transition-all ${
                             isSelected 
                               ? "bg-primary/10 border-primary/30" 
                               : "bg-transparent border-transparent hover:bg-white/5 hover:border-white/10"
                           }`}
                         >
                           <div className="flex justify-between items-start mb-1">
-                            <span className="font-medium truncate pr-2">{run.name}</span>
+                            <button aria-pressed={isSelected} onClick={() => setSelectedRunId(run.id)} className="font-medium truncate pr-2 after:absolute after:inset-0">{run.name}</button>
                             {user?.role === "admin" && run.status !== "running" && (
-                              <Button variant="ghost" size="icon" className="w-6 h-6 rounded-md hover:bg-destructive/10 shrink-0" onClick={(e) => handleDelete(run.id, e)}>
+                              <Button variant="ghost" size="icon" aria-label={`Delete ${run.name}`} className="relative w-8 h-8 rounded-md hover:bg-destructive/10 shrink-0" onClick={(e) => handleDelete(run.id, e)}>
                                 <Trash2 className="w-3 h-3 text-destructive" />
                               </Button>
                             )}
@@ -180,7 +182,7 @@ export default function Upgrades() {
                             {run.failedTasks > 0 && <span className="text-destructive">{run.failedTasks} failed</span>}
                             {run.status === "running" && <span className="text-primary">{run.completedTasks} done</span>}
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -225,13 +227,13 @@ export default function Upgrades() {
             )}
           </div>
 
-          <div className="w-2/3 flex flex-col bg-background relative">
+          <div className="w-full min-w-0 lg:w-2/3 flex flex-col bg-background relative">
             {selectedRun ? (
               <>
                 <div className="p-6 flex-none border-b border-border/50 bg-card/20">
-                  <div className="flex justify-between items-start">
+                  <div className="flex flex-wrap gap-3 justify-between items-start">
                     <div>
-                      <h2 className="text-xl font-bold flex items-center gap-3">
+                      <h2 className="text-xl font-bold flex flex-wrap items-center gap-3">
                         {selectedRun.name}
                         <Badge variant="outline" className={`capitalize ${getStatusColor(selectedRun.status)} border-current bg-current/10`}>
                           {selectedRun.status === "running" && <Loader2 className="w-3 h-3 mr-1 animate-spin inline-block" />}
@@ -242,7 +244,7 @@ export default function Upgrades() {
                         Started at {formatDate(selectedRun.createdAt)} {selectedRun.completedAt ? `• Finished at ${formatDate(selectedRun.completedAt)}` : ''}
                       </p>
                     </div>
-                    {selectedRun.status === "running" && (
+                    {user?.role === "admin" && selectedRun.status === "running" && (
                       <Button variant="destructive" onClick={() => handleCancel(selectedRun.id)} className="gap-2">
                         <StopCircle className="w-4 h-4" /> Cancel Run
                       </Button>
@@ -277,7 +279,7 @@ export default function Upgrades() {
                     <div className="space-y-4">
                       {selectedRun.tasks.map((task: any) => (
                         <div key={task.id} className="border border-white/5 rounded-lg bg-black/20 overflow-hidden group">
-                          <div className="px-4 py-3 flex items-center justify-between bg-black/20 group-hover:bg-white/[0.02] transition-colors">
+                          <div className="px-4 py-3 flex flex-wrap gap-3 items-center justify-between bg-black/20 group-hover:bg-white/[0.02] transition-colors">
                             <div className="flex items-center gap-4">
                               <div className="w-10 flex justify-center">
                                 {task.status === "success" ? <CheckCircle2 className="w-5 h-5 text-emerald-400" /> :
@@ -341,30 +343,26 @@ export default function Upgrades() {
         </div>
       </div>
 
-      <CreateRunModal open={isCreateOpen} onOpenChange={setIsCreateOpen} />
+      {draft && user?.role === "admin" && <CreateRunModal initialIds={draft} onOpenChange={open => { if (!open) setDraft(null); }} />}
     </div>
   );
 }
 
-function CreateRunModal({ open, onOpenChange }: { open: boolean, onOpenChange: (o: boolean) => void }) {
+function CreateRunModal({ initialIds, onOpenChange }: { initialIds: number[], onOpenChange: (o: boolean) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const createMut = useCreateUpgradeRun();
 
   const [name, setName] = useState("");
-  const [routerIds, setRouterIds] = useState<number[]>([]);
+  const [routerIds, setRouterIds] = useState<number[]>(initialIds);
   const [groupIds, setGroupIds] = useState<number[]>([]);
   const [preBackup, setPreBackup] = useState(true);
 
-  // Reset on open
-  useMemo(() => {
-    if (open) {
-      setName("");
-      setRouterIds([]);
-      setGroupIds([]);
-      setPreBackup(true);
-    }
-  }, [open]);
+  const { data: routers = [] } = useListRouters();
+  const missingTargets = useMemo(() => {
+    const available = new Set(routers.map(r => r.id));
+    return routerIds.some(id => !available.has(id));
+  }, [routers, routerIds]);
 
   const handleStart = async () => {
     if (routerIds.length === 0 && groupIds.length === 0) {
@@ -390,12 +388,12 @@ function CreateRunModal({ open, onOpenChange }: { open: boolean, onOpenChange: (
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Start Upgrade Run</DialogTitle>
           <DialogDescription>
-            Schedule a fleet-wide RouterOS update. Devices will download the latest stable firmware, reboot, and verify.
+            Review targets for an immediate RouterOS update. Devices will download the latest stable firmware, reboot, and verify.
           </DialogDescription>
         </DialogHeader>
         <div className="flex-1 overflow-y-auto space-y-6 py-4 pr-1">
@@ -437,7 +435,7 @@ function CreateRunModal({ open, onOpenChange }: { open: boolean, onOpenChange: (
         </div>
         <DialogFooter className="pt-4">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleStart} disabled={createMut.isPending || (routerIds.length === 0 && groupIds.length === 0)}>
+          <Button onClick={handleStart} disabled={createMut.isPending || missingTargets || (routerIds.length === 0 && groupIds.length === 0)}>
             {createMut.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             Confirm & Start Upgrades
           </Button>

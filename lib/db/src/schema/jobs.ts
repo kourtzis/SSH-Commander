@@ -93,6 +93,7 @@ export const jobTasksTable = pgTable("job_tasks", {
   resolvedScript: text("resolved_script"),      // Script after {{TAG}} substitution
   promptText: text("prompt_text"),              // Current interactive prompt text (cleared on resume)
   failureReason: text("failure_reason"),        // For status="needs_attention": which signal word(s) matched + the line containing them
+  unreachable: boolean("unreachable"), // null = historical or unclassified; never infer this from CLI output
   attemptCount: integer("attempt_count").notNull().default(0), // How many SSH attempts were made
   startedAt: timestamp("started_at", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true }),

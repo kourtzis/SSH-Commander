@@ -1,5 +1,7 @@
 # SSH Commander
 
+**Version 2.1.0** · [Release notes](CHANGELOG.md)
+
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
 While built with Mikrotik RouterOS devices in mind, it works with any SSH-enabled device.
@@ -8,10 +10,26 @@ While built with Mikrotik RouterOS devices in mind, it works with any SSH-enable
 
 ## Key Features
 
+### Finding a device or job
+
+Use the **Fleet**, **Automation**, **Maintenance** and admin-only **Administration** sections, or press **Ctrl+K** (**Cmd+K** on macOS) outside an editor to find a page. Dashboard and Alerts are pinned. Account & Security is in the account area. Pending job prompts stay visible even when Automation is collapsed.
+
+1. Open **Fleet → Devices**. Follow a device name to its bookmarkable `/routers/:id` overview. It shows the last recorded SSH-port check, firmware, backups, drift and recent activity, without connecting to the device. Missing results are unavailable, not failures. Operators see only their own jobs; admins see all jobs.
+2. Start a job or backup review, open a terminal if granted, or plan an upgrade as an admin. For multiple devices, select their checkboxes on the Devices page. Review the selected names and addresses before starting. A missing device must be removed or reselected; it is not silently dropped.
+3. Return to the list to continue from your recent filter, sort and selection. Clear the selection with the × control. Changing the search or applying another saved view clears it. Selections are not part of a shared bookmark.
+
+### Retrying part of a job
+
+Open a finished job in **Automation → Batch Jobs**. **Retry failed** includes eligible failures, including connection failures. **Retry unreachable** is limited to confirmed direct connection failures before command execution. An old task without this information is not treated as unreachable. These are different from rerunning the whole job, which can include successful devices and current group members.
+
+- Review the included and excluded devices. Inspect earlier output first: a failed command may already have made changes. Do not repeat a non-idempotent command until you know it is safe.
+- The server rechecks eligibility when you confirm. It excludes successes, warnings, active operations, missing devices, changed addresses, duplicate outcomes, missing or unresolved commands and previously claimed tasks. Selective retry supports up to 5,000 original tasks.
+- The new run uses the original resolved commands, timeout, retry settings and prompt mode with current device credentials. It never recalculates group membership or reassigns spreadsheet rows by the smaller list's position. Follow the job links to review the result. If a retry fails, retry the new failure from its own job.
+
 ### Multi-User Authentication
 SSH Commander supports multiple users with role-based access control. Administrators can create and manage user accounts with two distinct roles:
 - **Admin** — Full access to all features including user management
-- **Operator** — Access to router management, jobs, and scripts
+- **Operator** — View devices, run backups and jobs, access scripts and use terminals when granted. Inventory changes and firmware upgrades require an admin.
 
 Sessions are managed securely with encrypted passwords and cookie-based authentication.
 
@@ -555,6 +573,8 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
+**2.1.0:** Back up the database first. Docker startup adds the last reachability check, connection outcome and retry tracking fields automatically. For a local installation, run `pnpm --filter @workspace/db run push` before starting the new API server. The next scheduled reachability check populates the new fields. Existing tasks keep their original history.
+
 SSH Commander is designed for safe, zero-data-loss upgrades. Your data lives in the PostgreSQL database which is stored in a persistent Docker volume, completely separate from the application container.
 
 > **Upgrading from ≤ 1.13 to 1.14.0?** You **must** set `CREDENTIAL_ENCRYPTION_KEY` (32-byte hex/base64 — see [Required Environment Variables](#required-environment-variables)) before starting the new container. The server refuses to boot in production without it. On first start with the key set, every existing plaintext device password is automatically encrypted in place by the entrypoint script.
@@ -650,6 +670,7 @@ pnpm --filter @workspace/api-spec run codegen
 |--------|------|-------------|
 | `POST` | `/api/auth/login` | User authentication (rate-limited: 10/IP/15min) |
 | `GET` | `/api/routers` | List all routers |
+| `GET` | `/api/routers/:id/overview` | Read device status and authorized recent history |
 | `POST` | `/api/routers/import` | Mass import routers from file data |
 | `POST` | `/api/routers/:id/fingerprint` | Probe device for vendor / model / OS |
 | `POST` | `/api/routers/fingerprint-all` | Bulk vendor/model/OS probe |
@@ -666,6 +687,8 @@ pnpm --filter @workspace/api-spec run codegen
 | `GET/POST/PUT/DELETE` | `/api/credentials` | Credential profile CRUD (admin) |
 | `POST` | `/api/jobs` | Create and run a batch job |
 | `POST` | `/api/jobs/dry-run` | Resolve devices + tag substitution without executing |
+| `GET` | `/api/jobs/:id/retry-preview` | Review original tasks, exclusion reasons, unreachable flags and revision without dispatch |
+| `POST` | `/api/jobs/:id/retry` | Confirm with `mode` (`failed` or `unreachable`) and preview `revision`; 409 means review again |
 | `GET` | `/api/jobs/:id/live` | SSE stream for interactive jobs |
 | `POST` | `/api/jobs/:id/respond` | Send input to waiting devices |
 | `GET` | `/api/jobs/:id/export?format=csv\|txt\|zip` | Export job results |
@@ -686,15 +709,20 @@ The application uses PostgreSQL with [Drizzle ORM](https://orm.drizzle.team/). K
 - **group_routers / group_subgroups** — Many-to-many join tables for group membership
 - **snippets** — Reusable script library with categories
 - **batch_jobs** — Job definitions with status tracking, target lists, execution totals, `timeoutSeconds`, `retryCount`, `retryBackoffSeconds`
-- **job_tasks** — Per-router execution results with output, errors, connection logs, and `attemptCount`
+- **job_tasks** — Per-router execution results with output, errors, connection logs, `attemptCount` and a nullable `unreachable` flag
+- **job_retry_targets** — One claim per original task, linking the original and retry jobs
 - **schedules** — Job scheduling with one-time, interval, daily, weekly, and monthly recurrence types
-- **device_reachability** — Per-device per-day TCP reachability rollups (`totalChecks` / `successCount`) feeding the 30-day uptime % column
+- **device_reachability** — Per-device per-day TCP reachability rollups (`totalChecks` / `successCount`) feeding the 30-day uptime % column, plus `lastCheckedAt` and `lastReachable`
 - **saved_views** — Per-user saved filter / sort / view state per page (devices, jobs, scheduler)
 - **session** — PostgreSQL-backed `express-session` store (managed by `connect-pg-simple`); survives API restarts
 
 ---
 
 ## Development Commands
+
+Run `pnpm run typecheck`, `pnpm --filter @workspace/api-server test` and `pnpm --filter @workspace/mikro-manager test`. The UI tests use a simulated DOM and isolated HTTP fixtures. Browser navigation tests are available separately with `pnpm --filter @workspace/mikro-manager test:navigation`.
+
+The API integration test is opt-in. Use a **disposable** database named `fleet_test` on a local PostgreSQL Unix socket under `/tmp/`. With `DATABASE_URL` pointing only there, push the schema, then run `RUN_ISOLATED_FLEET_TESTS=yes pnpm --filter @workspace/api-server test`. The fixture creates sample records; device execution and alert transports are simulated.
 
 ```bash
 # Install dependencies

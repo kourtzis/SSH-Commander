@@ -1,4 +1,5 @@
-import { useState, useRef, useMemo } from "react";
+import { DeviceActions } from "@/components/fleet/device-actions";
+import { useState, useRef, useMemo, useEffect } from "react";
 import { useListRouters, useImportRouters, useGetRoutersUptime, useFingerprintRouter, useFingerprintAllRouters, useListCredentialProfiles } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import { useRoutersMutations } from "@/hooks/use-mutations";
@@ -181,8 +182,11 @@ export default function Routers() {
   const { toast } = useToast();
   const confirm = useConfirm();
   
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<ActiveSort>({ key: "name", dir: "asc" });
+  const admin = user?.role === "admin";
+  // In-memory and user-scoped. Logout clears the query cache.
+  const [view] = useState(() => queryClient.getQueryData<{search:string; sort:ActiveSort; ids:number[]}>(["device-list-view", user?.id]));
+  const [search, setSearch] = useState(view?.search ?? "");
+  const [sort, setSort] = useState<ActiveSort>(view?.sort ?? { key: "name", dir: "asc" });
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingRouter, setEditingRouter] = useState<number | null>(null);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
@@ -224,7 +228,11 @@ export default function Routers() {
     });
   }, [routers, search, sort]);
 
-  const selection = useSelection(filteredRouters.map(r => r.id));
+  const selection = useSelection(filteredRouters.map(r => r.id), view?.ids);
+  const visibleIds = useMemo(() => filteredRouters.filter(r => selection.selected.has(r.id)).map(r => r.id), [filteredRouters, selection.selected]);
+  useEffect(() => {
+    if (!isLoading && user) queryClient.setQueryData(["device-list-view", user.id], { search, sort, ids: visibleIds });
+  }, [isLoading, queryClient, user, search, sort, visibleIds]);
 
   const handleOpenDialog = (router?: any) => {
     if (router) {
@@ -271,12 +279,12 @@ export default function Routers() {
   };
 
   const handleBulkDelete = async () => {
-    const ok = await confirm({ title: "Delete Devices", description: `Delete ${selection.count} selected device(s)? This action cannot be undone.`, confirmLabel: "Delete All", variant: "destructive" });
+    const ok = await confirm({ title: "Delete Devices", description: `Delete ${visibleIds.length} selected device(s)? This action cannot be undone.`, confirmLabel: "Delete All", variant: "destructive" });
     if (!ok) return;
     setIsBulkDeleting(true);
     try {
-      await Promise.all(selection.ids.map(id => deleteRouter.mutateAsync({ id })));
-      toast({ title: `${selection.count} device(s) deleted` });
+      await Promise.all(visibleIds.map(id => deleteRouter.mutateAsync({ id })));
+      toast({ title: `${visibleIds.length} device(s) deleted` });
       selection.clear();
     } catch (err: any) {
       toast({ title: "Error deleting devices", description: err.message, variant: "destructive" });
@@ -384,7 +392,7 @@ export default function Routers() {
           <h1 className="text-3xl font-bold tracking-tight">Devices</h1>
           <p className="text-muted-foreground mt-1">Manage your SSH-enabled devices for batch jobs.</p>
         </div>
-        <div className="flex gap-2">
+        {admin && <div className="flex flex-wrap gap-2">
           <FingerprintAllButton />
           <Button variant="outline" onClick={openImportDialog} className="gap-2">
             <Upload className="w-4 h-4" /> Import
@@ -392,14 +400,14 @@ export default function Routers() {
           <Button onClick={() => handleOpenDialog()} className="gap-2">
             <Plus className="w-4 h-4" /> Add Device
           </Button>
-        </div>
+        </div>}
       </div>
 
-      <div className="flex items-start gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         <div className="flex-1">
           <FilterSortBar
             searchValue={search}
-            onSearchChange={setSearch}
+            onSearchChange={value => { selection.clear(); setSearch(value); }}
             searchPlaceholder="Search by name, IP, vendor, model, or OS..."
             sortOptions={[
               { key: "name", label: "Name" },
@@ -417,13 +425,16 @@ export default function Routers() {
           pageKey="devices"
           currentState={{ search, sort }}
           onApply={(s: any) => {
+            selection.clear();
             if (typeof s?.search === "string") setSearch(s.search);
             if (s?.sort) setSort(s.sort);
           }}
         />
       </div>
 
-      <SelectionBar count={selection.count} label="devices" onDelete={handleBulkDelete} onClear={selection.clear} isDeleting={isBulkDeleting} />
+      <SelectionBar count={visibleIds.length} label="devices" onDelete={admin ? handleBulkDelete : undefined} onClear={selection.clear} isDeleting={isBulkDeleting}>
+        <DeviceActions ids={visibleIds} compact />
+      </SelectionBar>
 
       <Card className="glass-panel">
         <CardContent className="p-0">
@@ -460,10 +471,9 @@ export default function Routers() {
                   <tr>
                     <th className="px-2 py-3 w-8">
                       <Checkbox
-                        checked={selection.isAllSelected}
+                        checked={selection.isSomeSelected ? "indeterminate" : selection.isAllSelected}
                         onCheckedChange={selection.toggleAll}
                         aria-label="Select all"
-                        {...(selection.isSomeSelected ? { "data-state": "indeterminate" as any } : {})}
                       />
                     </th>
                     <th className="px-3 py-3 font-medium">Name</th>
@@ -496,7 +506,7 @@ export default function Routers() {
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <div className="min-w-0">
-                                <div className="truncate max-w-[180px]">{router.name}</div>
+                                <Link href={`/routers/${router.id}`} className="block truncate max-w-[180px] text-primary underline-offset-4 hover:underline focus-visible:underline">{router.name}</Link>
                                 {router.description && <p className="text-xs text-muted-foreground font-normal mt-0.5 truncate max-w-[180px]">{router.description}</p>}
                               </div>
                             </TooltipTrigger>
@@ -532,15 +542,15 @@ export default function Routers() {
                       <td className="px-3 py-3 text-muted-foreground text-xs whitespace-nowrap">{formatDate(router.createdAt).split(' ')[0]}</td>
                       <td className="px-2 py-3 text-right whitespace-nowrap">
                         <div className="flex justify-end gap-0.5 flex-nowrap">
-                          <FingerprintRowButton routerId={router.id} />
-                          {(user?.role === "admin" || (user as any)?.canTerminal) && (
+                          {admin && <FingerprintRowButton routerId={router.id} />}
+                          {(admin || user?.canTerminal) && (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <Link href={`/routers/${router.id}/terminal`}>
-                                  <Button variant="ghost" size="icon" className="h-7 w-7" data-testid={`terminal-button-${router.id}`}>
+                                <Button asChild variant="ghost" size="icon" className="h-7 w-7" data-testid={`terminal-button-${router.id}`}>
+                                  <Link href={`/routers/${router.id}/terminal`} aria-label={`Open terminal for ${router.name}`}>
                                     <TerminalIcon className="w-3.5 h-3.5" />
-                                  </Button>
-                                </Link>
+                                  </Link>
+                                </Button>
                               </TooltipTrigger>
                               <TooltipContent>Open terminal</TooltipContent>
                             </Tooltip>
@@ -548,12 +558,14 @@ export default function Routers() {
                           {user?.role === "admin" && (
                             <RepinHostKeyButton routerId={router.id} pinnedFingerprint={(router as any).sshHostKeyFingerprint ?? null} />
                           )}
-                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleOpenDialog(router)}>
+                          {admin && <>
+                          <Button aria-label={`Edit ${router.name}`} variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleOpenDialog(router)}>
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(router.id)}>
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10" aria-label={`Delete ${router.name}`} onClick={() => handleDelete(router.id)}>
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
+                          </>}
                         </div>
                       </td>
                     </tr>
