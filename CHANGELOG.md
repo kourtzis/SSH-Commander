@@ -20,6 +20,7 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 - Selecting a different start requires a new preview. Submission rechecks the calendar, Smart Group membership and permissions. A warning does not reserve a device or prevent an acknowledged request.
 - Administrators can pause and cancel another operator’s running change. Cancelling closes waiting prompts and releases their queue slots. Resume and Continue remain requester actions.
 - Configuration runbooks now accept only supported MikroTik RouterOS settings. Removed the Cisco hostname step because it could not run in the available device mode. Standalone jobs and inventory are unchanged.
+- Added simulated checks for a proposal that changes after inspection. A reviewer can reject but not approve it; the requester can withdraw but not release it.
 - No database changes from 3.0.0. Drain active runs before upgrading. Review any earlier Cisco hostname runbooks and withdraw pending requests; these templates cannot run as configuration changes. Refresh open tabs before scheduling.
 
 ---

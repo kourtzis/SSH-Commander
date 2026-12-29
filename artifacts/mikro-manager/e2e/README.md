@@ -29,4 +29,6 @@ pnpm --filter @workspace/mikro-manager test:navigation runbooks.spec.ts --worker
 
 The browser uses the real editor, proposal, change record and approval inbox. Each test starts with fresh in-memory data. A separate reviewer page can approve, but only the requester can confirm release. Recovery must create a new pending request linked to the completed source. The map and list checks follow a proposal into topology, filter a 64-character site, and navigate to a device by keyboard. Only the map itself should scroll horizontally.
 
+The changed-proposal checks first inspect a valid pending or approved request. Reopening it in the same session then returns a simulated HTTP 409. The inbox must remove cached details, explain how to submit a fresh change, and block approval or release. The only allowed decision sent is the reviewer's rejection or the requester's withdrawal. Run just these cases by appending `runbooks.spec.ts -g "a changed proposal"` to `test:navigation`.
+
 All API requests are intercepted before navigation. The simulated release completes immediately; no application server, database, accounts, device credentials or live routers are needed. To run only the original navigation checks, append `navigation.spec.ts` to `test:navigation`.

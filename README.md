@@ -17,6 +17,7 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 ### Runbooks and fleet changes
 
 - **Automation → Runbooks & changes**: select a saved Job Template, bind inventory inputs, choose the pre-check failure path and preview per-device differences. A second person must approve; the requester releases. Track starts in Calendar and outcomes in History.
+- **Changed proposals**: if the snapshot no longer matches, the reviewer can reject the request or the requester can withdraw it. Submit a fresh proposal instead of approving or releasing the old one. See the [simulated checks](artifacts/mikro-manager/e2e/README.md#runbooks-and-topology).
 - **Fleet → Topology**: document sites and links, filter affected devices, and open a device from the keyboard-accessible map or list.
 - **Change records**: inspect batches, compare snapshots, add notes, export a redacted report and plan separately approved recovery.
 - See the [runbook guide](docs/runbooks.md) for supported MikroTik RouterOS settings, role boundaries, validation, an example and upgrade checks. No active discovery, automatic rollback or unrestricted runbook scripts.

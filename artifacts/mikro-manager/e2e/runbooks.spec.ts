@@ -12,14 +12,14 @@ async function signIn(page: Page, api: ReturnType<typeof createTransport>, actor
     if (!pathname.startsWith("/api/")) {
       return request.method() === "GET" ? route.continue() : route.abort();
     }
-    let json;
+    let response;
     try {
-      json = api.respond(actor, request.method(), pathname, request.postDataJSON());
+      response = api.respond(actor, request.method(), pathname, request.postDataJSON());
     } catch (error) {
       await route.abort();
       throw error;
     }
-    await route.fulfill({ json });
+    await route.fulfill(response);
   });
 }
 
@@ -187,8 +187,61 @@ test("save, preview, independently approve and explicitly release a runbook", as
   await expect(page.getByRole("link", { name: "Plan recovery" })).toBeVisible();
 });
 
+for (const actor of ["reviewer", "requester"] as const) {
+  const reviewing = actor === "reviewer";
+  const action = reviewing ? "reject" : "withdraw";
+  test(`a changed proposal lets the ${actor} ${action} but not ${reviewing ? "approve" : "release"}`, async ({
+    page,
+  }) => {
+    const api = createTransport(reviewing ? "pending" : "approved");
+    await signIn(page, api, actor);
+    await page.goto("/governance?tab=approvals&review=7");
+    const start = button(page, reviewing ? "Approve" : "Release approved change");
+    const safe = button(page, reviewing ? "Reject" : "Withdraw");
+    const reason = page.getByRole("textbox", { name: "Decision reason" });
+    const command = page.getByText("/system identity set name=north-new", { exact: true });
+    await expect(command).toBeVisible();
+    if (reviewing) await reason.fill("Checked device");
+    await expect(start).toBeEnabled();
+
+    // Reopen the same request with a warm query cache. The previous good
+    // response must not keep the decision enabled after a 409.
+    await button(page, "Close").press("Enter");
+    await expect(command).toHaveCount(0);
+    api.invalidateSnapshot(7);
+    const inspection = page.waitForResponse("**/api/governance/reviews/7");
+    await button(page, "Inspect change").press("Enter");
+    expect((await inspection).status()).toBe(409);
+    const alert = page.getByRole("main").getByRole("alert");
+    await expect(alert).toBeVisible();
+    await expect(alert).toHaveText(
+      "The snapshot no longer matches. Withdraw or reject this request and submit a fresh change.",
+    );
+    await expect(command).toHaveCount(0);
+    await expect(page.getByText("Proposed configuration", { exact: true })).toHaveCount(0);
+    if (reviewing) await reason.fill("Changed target");
+    await expect(safe).toBeEnabled();
+    await expect(start).toBeDisabled();
+    await start.evaluate((element: HTMLButtonElement) => element.click());
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(api.writes).toEqual([]);
+
+    await safe.press("Enter");
+    await expect(page.getByText(reviewing ? /^rejected\s*$/i : /^withdrawn\s*$/i)).toBeVisible();
+    await expect(start).toHaveCount(0);
+    await expect(safe).toHaveCount(0);
+    expect(api.writes).toEqual([
+      {
+        actor,
+        path: "/api/governance/decision",
+        body: { id: 7, action, reason: reviewing ? "Changed target" : "" },
+      },
+    ]);
+  });
+}
+
 test("recovery preserves evidence and creates a linked record needing a new approval", async ({ page }) => {
-  const api = createTransport(true);
+  const api = createTransport("completed");
   await signIn(page, api, "requester");
   await page.goto("/changes/4");
   await expect(page.getByText("Verification passed", { exact: false })).toBeVisible();
@@ -235,7 +288,7 @@ test("recovery preserves evidence and creates a linked record needing a new appr
 
 for (const view of ["Map", "List"]) {
   test(`topology ${view}: long sites, proposal filtering and keyboard navigation`, async ({ page }) => {
-    const api = createTransport(true);
+    const api = createTransport("completed");
     await signIn(page, api, "requester");
     await page.goto("/changes/4");
     await page.getByText("Reviewed path and differences").press("Enter");

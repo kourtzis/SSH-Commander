@@ -134,10 +134,15 @@ function record(book: BookVersion, input: ChangePreviewInput): ChangeRecord {
   };
 }
 
-function complete(change: ChangeRecord) {
-  change.review = "released";
+function approve(change: ChangeRecord) {
+  change.review = "approved";
   change.reviewer = accounts.reviewer.id;
   change.decided = createdAt;
+}
+
+function complete(change: ChangeRecord) {
+  approve(change);
+  change.review = "released";
   change.released = createdAt;
   change.summary.state = "completed";
   change.devices[0].status = "success";
@@ -146,17 +151,19 @@ function complete(change: ChangeRecord) {
 
 // One in-memory transport per test, shared only by that test's two actors.
 // Advance the review on explicit decisions, never on a read or a preview.
-export function createTransport(completed = false) {
+export function createTransport(initial: "empty" | "pending" | "approved" | "completed" = "empty") {
   const books = [original];
   const changes: ChangeRecord[] = [];
   const writes: { actor: Actor; path: string; body: unknown }[] = [];
-  if (completed) {
+  const stale = new Set<number>();
+  if (initial !== "empty") {
     const previous = record(original, { bookId: original.id, values: { node: "north-new" } });
-    complete(previous);
+    if (initial === "approved") approve(previous);
+    if (initial === "completed") complete(previous);
     changes.push(previous);
   }
 
-  function respond(actor: Actor, method: string, path: string, body?: unknown) {
+  function resolve(actor: Actor, method: string, path: string, body?: unknown) {
     const mine = actor === "requester";
     const change = changes[0];
     const summary = change?.summary;
@@ -262,11 +269,22 @@ export function createTransport(completed = false) {
         return { id: next.summary.id };
       }
       if (change && path === "/api/governance/decision") {
-        const { id, action } = body as ChangeDecision;
+        const { id, action, reason } = body as ChangeDecision;
+        const open = change.review === "pending" || change.review === "approved";
+        const reject =
+          !mine && change.review === "pending" && action === "reject" && reason.trim().length >= 3;
+        if (id === summary.reviewId && open && (reject || (mine && action === "withdraw"))) {
+          change.review = change.summary.state = reject ? "rejected" : "withdrawn";
+          if (reject) {
+            change.reviewer = accounts.reviewer.id;
+            change.decided = createdAt;
+          }
+          return { id };
+        }
+        // A forbidden start must fail the test, even if the UI catches the error.
+        if (stale.has(id)) throw new Error(`Unexpected stale decision: ${action}`);
         if (id === summary.reviewId && !mine && action === "approve" && change.review === "pending") {
-          change.review = "approved";
-          change.reviewer = accounts.reviewer.id;
-          change.decided = createdAt;
+          approve(change);
           return { id };
         }
         if (id === summary.reviewId && mine && action === "release" && change.review === "approved") {
@@ -277,5 +295,15 @@ export function createTransport(completed = false) {
     }
     throw new Error(`Unexpected simulated request: ${actor} ${method} ${path}`);
   }
-  return { respond, writes };
+  function respond(actor: Actor, method: string, path: string, body?: unknown) {
+    const inspection = /^\/api\/governance\/reviews\/(\d+)$/.exec(path);
+    if (method === "GET" && inspection && stale.has(Number(inspection[1]))) {
+      return {
+        status: 409,
+        json: { error: "Targets, change or schedule changed. Withdraw this request and submit it again." },
+      };
+    }
+    return { status: 200, json: resolve(actor, method, path, body) };
+  }
+  return { respond, writes, invalidateSnapshot: (id: number) => stale.add(id) };
 }
