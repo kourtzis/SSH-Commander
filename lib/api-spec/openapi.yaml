@@ -1578,6 +1578,41 @@ paths:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
 
+  /sidebar-pins:
+    get:
+      operationId: getSidebarPins
+      summary: Ordered sidebar pages still permitted for the signed-in account
+      tags: [views]
+      responses:
+        '200':
+          description: Personal pins (no fixed links or custom URLs)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SidebarPins' }
+        '401': { description: Sign in required }
+        '403': { description: Browser session required }
+        '429': { description: Rate limit reached }
+        '503': { description: Pins unavailable }
+    put:
+      operationId: saveSidebarPins
+      summary: Replace this account's pins, or restore default navigation with an empty array
+      tags: [views]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SidebarPins' }
+      responses:
+        '200':
+          description: Saved personal pins
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SidebarPins' }
+        '400': { description: Invalid or duplicate selection }
+        '401': { description: Sign in required }
+        '403': { description: Session or page not permitted }
+        '429': { description: Rate limit reached }
+        '503': { description: Could not save pins }
   /saved-views:
     get:
       operationId: listSavedViews
@@ -4019,6 +4054,19 @@ components:
         description: { type: string }
       required: [name, sshUsername]
 
+    SidebarPage:
+      type: string
+      enum: [devices, topology, groups, firmware, jobs, changes, scheduler, snippets, backups, drift, upgrades, operations, credentials, terminals, users, audit]
+    SidebarPins:
+      type: object
+      required: [viewerId, pins]
+      properties:
+        viewerId: { type: integer, minimum: 1, maximum: 2147483647, description: Must match the browser session }
+        pins:
+          type: array
+          uniqueItems: true
+          maxItems: 5
+          items: { $ref: '#/components/schemas/SidebarPage' }
     SavedView:
       type: object
       properties:

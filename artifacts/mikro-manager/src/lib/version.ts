@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Personal sidebar shortcuts",
+        items: [
+          "Choose Pin pages in the sidebar or phone menu to move up to five permitted pages to the top. Select Edit to reorder or unpin them, then Save pins.",
+          "Your choices follow your account. Pages you lose access to disappear. Fixed links, alert and job counts and the keyboard page switcher stay available.",
+          "Choose Restore defaults, then Save pins to return pages to their usual sections. A failed save leaves your previous menu intact.",
+        ],
+      },
+      {
         title: "First setup checklist",
         items: [
           "Administrators can follow Dashboard links to protect their account, add a device, organize a group and confirm a successful configuration backup.",

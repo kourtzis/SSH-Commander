@@ -269,6 +269,8 @@ export * from "./scheduleCalendarEntry";
 export * from "./scheduleType";
 export * from "./searchJobOutputsParams";
 export * from "./setupVisibility";
+export * from "./sidebarPage";
+export * from "./sidebarPins";
 export * from "./smartFilter";
 export * from "./smartFilterMatch";
 export * from "./smartGroupDraft";

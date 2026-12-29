@@ -9,6 +9,7 @@ async function fixtures(
 ) {
   const createdAt = "2026-01-01T00:00:00.000Z";
   const responses: Record<string, unknown> = {
+    "/api/sidebar-pins": { viewerId: 1, pins: [] },
     "/api/auth/me": {
       id: 1,
       username: `test-${role}`,
@@ -44,6 +45,10 @@ async function fixtures(
   };
   await page.route("**/api/**", (route) => {
     const key = new URL(route.request().url()).pathname;
+    if (key === "/api/sidebar-pins" && route.request().method() === "PUT") {
+      responses[key] = route.request().postDataJSON();
+      return route.fulfill({ json: responses[key] });
+    }
     if (!(key in responses) || route.request().method() !== "GET")
       return route.abort();
     return route.fulfill({ json: responses[key] });
@@ -75,6 +80,36 @@ async function openMenu(page: Page, phone: boolean, useTouch = false) {
   }
   return page.getByRole("navigation", { name: "Main" });
 }
+
+test("keyboard and touch: order pins, reload and restore the menu", async ({page, hasTouch}) => {
+  const phone = usesDrawer(page);
+  await fixtures(page, "operator", 2);
+  await page.goto("/jobs/17");
+  const nav = await openMenu(page, phone, hasTouch);
+  const action = async (name: string) => {
+    const control = page.getByRole("button", {name, exact: true});
+    if (hasTouch) await control.tap();
+    else await control.press("Enter");
+  };
+  await action("Pin pages");
+  await action("Pin Devices");
+  await action("Pin Batch Jobs");
+  await action("Move Batch Jobs up");
+  await expect(page.getByRole("button", {name:"Move Batch Jobs down"})).toBeFocused();
+  await action("Save pins");
+  const pins = nav.getByRole("region", {name: "Personal shortcuts"}).getByRole("link");
+  await expect(pins).toHaveCount(2);
+  await page.reload();
+  await openMenu(page, phone, hasTouch);
+  await expect(pins.first()).toHaveAttribute("href", "/jobs");
+  await expect(pins.first().locator('[title="2 devices waiting for input"]')).toBeVisible();
+  await expect(pins.last()).toHaveAttribute("href", "/routers");
+  await action("Edit pinned pages");
+  await action("Restore defaults");
+  await action("Save pins");
+  await expect(pins).toHaveCount(0);
+  await expect(nav.locator('#nav-Automation a[href="/jobs"]')).toBeVisible();
+});
 
 for (const role of ["admin", "operator"] as const) {
   test(`${role}: role links, keyboard disclosures and bookmarked pages`, async ({

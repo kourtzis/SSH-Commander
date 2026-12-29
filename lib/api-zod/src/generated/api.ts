@@ -3920,6 +3920,114 @@ export const DeleteCredentialProfileResponse = zod.object({
 });
 
 /**
+ * @summary Ordered sidebar pages still permitted for the signed-in account
+ */
+export const getSidebarPinsResponseViewerIdMax = 2147483647;
+
+export const getSidebarPinsResponsePinsMax = 5;
+
+export const GetSidebarPinsResponse = zod.object({
+  viewerId: zod
+    .number()
+    .min(1)
+    .max(getSidebarPinsResponseViewerIdMax)
+    .describe("Must match the browser session"),
+  pins: zod
+    .array(
+      zod.enum([
+        "devices",
+        "topology",
+        "groups",
+        "firmware",
+        "jobs",
+        "changes",
+        "scheduler",
+        "snippets",
+        "backups",
+        "drift",
+        "upgrades",
+        "operations",
+        "credentials",
+        "terminals",
+        "users",
+        "audit",
+      ]),
+    )
+    .max(getSidebarPinsResponsePinsMax),
+});
+
+/**
+ * @summary Replace this account's pins, or restore default navigation with an empty array
+ */
+export const saveSidebarPinsBodyViewerIdMax = 2147483647;
+
+export const saveSidebarPinsBodyPinsMax = 5;
+
+export const SaveSidebarPinsBody = zod.object({
+  viewerId: zod
+    .number()
+    .min(1)
+    .max(saveSidebarPinsBodyViewerIdMax)
+    .describe("Must match the browser session"),
+  pins: zod
+    .array(
+      zod.enum([
+        "devices",
+        "topology",
+        "groups",
+        "firmware",
+        "jobs",
+        "changes",
+        "scheduler",
+        "snippets",
+        "backups",
+        "drift",
+        "upgrades",
+        "operations",
+        "credentials",
+        "terminals",
+        "users",
+        "audit",
+      ]),
+    )
+    .max(saveSidebarPinsBodyPinsMax),
+});
+
+export const saveSidebarPinsResponseViewerIdMax = 2147483647;
+
+export const saveSidebarPinsResponsePinsMax = 5;
+
+export const SaveSidebarPinsResponse = zod.object({
+  viewerId: zod
+    .number()
+    .min(1)
+    .max(saveSidebarPinsResponseViewerIdMax)
+    .describe("Must match the browser session"),
+  pins: zod
+    .array(
+      zod.enum([
+        "devices",
+        "topology",
+        "groups",
+        "firmware",
+        "jobs",
+        "changes",
+        "scheduler",
+        "snippets",
+        "backups",
+        "drift",
+        "upgrades",
+        "operations",
+        "credentials",
+        "terminals",
+        "users",
+        "audit",
+      ]),
+    )
+    .max(saveSidebarPinsResponsePinsMax),
+});
+
+/**
  * @summary List saved views for the current user
  */
 export const ListSavedViewsQueryParams = zod.object({

@@ -14,6 +14,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.5.0] - 2026-12-29
 
+### Personal sidebar shortcuts
+
+- Select **Pin pages** on desktop or mobile to move up to five permitted pages to the top of your menu. Use **Edit** to reorder or unpin pages, then **Save pins**. **Restore defaults → Save pins** clears your shortcuts.
+- Pins follow your account and respect current permissions. Fixed links, unread alerts, waiting-job counts and the keyboard page switcher remain available. A failed save leaves the previous menu intact.
+
 ### First setup checklist
 
 - The administrator Dashboard links to two-factor authentication, the first device, group membership and a successful configuration backup. Returning to Dashboard rechecks saved evidence. Unknown status is distinct from unfinished work.

@@ -145,6 +145,7 @@ import type {
   ScheduleCalendar,
   SearchJobOutputsParams,
   SetupVisibility,
+  SidebarPins,
   SmartFilter,
   SmartGroupDraft,
   Snippet,
@@ -7640,6 +7641,167 @@ export const useDeleteCredentialProfile = <
   TContext
 > => {
   return useMutation(getDeleteCredentialProfileMutationOptions(options));
+};
+
+/**
+ * @summary Ordered sidebar pages still permitted for the signed-in account
+ */
+export const getGetSidebarPinsUrl = () => {
+  return `/api/sidebar-pins`;
+};
+
+export const getSidebarPins = async (
+  options?: RequestInit,
+): Promise<SidebarPins> => {
+  return customFetch<SidebarPins>(getGetSidebarPinsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSidebarPinsQueryKey = () => {
+  return [`/api/sidebar-pins`] as const;
+};
+
+export const getGetSidebarPinsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSidebarPins>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSidebarPins>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSidebarPinsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSidebarPins>>> = ({
+    signal,
+  }) => getSidebarPins({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSidebarPins>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSidebarPinsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSidebarPins>>
+>;
+export type GetSidebarPinsQueryError = ErrorType<void>;
+
+/**
+ * @summary Ordered sidebar pages still permitted for the signed-in account
+ */
+
+export function useGetSidebarPins<
+  TData = Awaited<ReturnType<typeof getSidebarPins>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSidebarPins>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSidebarPinsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Replace this account's pins, or restore default navigation with an empty array
+ */
+export const getSaveSidebarPinsUrl = () => {
+  return `/api/sidebar-pins`;
+};
+
+export const saveSidebarPins = async (
+  sidebarPins: SidebarPins,
+  options?: RequestInit,
+): Promise<SidebarPins> => {
+  return customFetch<SidebarPins>(getSaveSidebarPinsUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(sidebarPins),
+  });
+};
+
+export const getSaveSidebarPinsMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveSidebarPins>>,
+    TError,
+    { data: BodyType<SidebarPins> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveSidebarPins>>,
+  TError,
+  { data: BodyType<SidebarPins> },
+  TContext
+> => {
+  const mutationKey = ["saveSidebarPins"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveSidebarPins>>,
+    { data: BodyType<SidebarPins> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveSidebarPins(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveSidebarPinsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveSidebarPins>>
+>;
+export type SaveSidebarPinsMutationBody = BodyType<SidebarPins>;
+export type SaveSidebarPinsMutationError = ErrorType<void>;
+
+/**
+ * @summary Replace this account's pins, or restore default navigation with an empty array
+ */
+export const useSaveSidebarPins = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveSidebarPins>>,
+    TError,
+    { data: BodyType<SidebarPins> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveSidebarPins>>,
+  TError,
+  { data: BodyType<SidebarPins> },
+  TContext
+> => {
+  return useMutation(getSaveSidebarPinsMutationOptions(options));
 };
 
 /**

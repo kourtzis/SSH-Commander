@@ -100,9 +100,17 @@ Incomplete reads hide the totals. Reset the filters if a group was deleted, or r
 3. Choose all at once, sequential or staged (canary first). Each dispatch handles up to 20 devices. Reaching the cumulative failure count stops the next dispatch. An unsuccessful required backup always stops dispatch. Validation checks failure signals and optional case-sensitive output text. Connection retries apply only to auto-confirm mode. Alerts follow configured alert rules. Pause and cancellation prevent further dispatches; already sent commands may finish. Resume does not approve a Continue gate. There is no rollback.
 4. Schedule once or at an interval of at least five minutes. Start time uses your browser clock. Window boundaries use the chosen IANA time zone and local start weekday, inclusive start and exclusive end. Overnight windows close the next day. Both occurrences of repeated clock minutes are valid; nonexistent minutes never match. Scheduler checks actual dispatch time, not only the planned time. Changed or empty targets and closed windows block new starts. An interrupted rollout is not replayed. Check skipped tasks and verify device state before creating a new run.
 
+### Personal sidebar shortcuts
+
+1. Select **Pin pages** in the sidebar or phone menu. If you already have pins, select **Edit** beside **Pinned pages**.
+2. Choose up to five available pages. Use the up and down arrows to reorder them or the crossed-out pin to unpin one. You can tap the controls or use **Tab** and **Enter** or **Space**.
+3. Choose **Save pins**. Pages move to the top of the menu, below the fixed links, instead of appearing twice. The order follows your account across devices. If saving fails, your previous menu stays in place and you can retry or cancel.
+
+**Restore defaults → Save pins** returns all pages to their usual places. **Cancel** discards only your edits. Dashboard, Alerts, Approvals & compliance and Account & Security stay in their usual locations when available. Fixed links do not count toward the limit. Only pages you can access are shown. The editor is absent when no pages are eligible. A pin never grants access, and pages disappear when your permissions no longer allow them.
+
 ### Finding a device or job
 
-Use the **Fleet**, **Automation**, **Maintenance** and admin-only **Administration** sections, or press **Ctrl+K** (**Cmd+K** on macOS) outside an editor to find a page. Dashboard and Alerts are pinned. Account & Security is in the account area. Pending job prompts stay visible even when Automation is collapsed.
+Use the **Fleet**, **Automation**, **Maintenance** and admin-only **Administration** sections, or press **Ctrl+K** (**Cmd+K** on macOS) outside an editor to find a page. The switcher includes pinned pages. The waiting count follows **Batch Jobs** when pinned; otherwise it appears on **Automation** when that section is collapsed.
 
 1. Open **Fleet → Devices**. Follow a device name to its bookmarkable `/routers/:id` overview. It shows the last recorded SSH-port check, firmware, backups, drift and recent activity, without connecting to the device. Missing results are unavailable, not failures. Operators see only their own jobs; admins see all jobs.
 2. Start a job or backup review, open a terminal if granted, or plan an upgrade as an admin. For multiple devices, select their checkboxes on the Devices page. Review the selected names and addresses before starting. A missing device must be removed or reselected; it is not silently dropped.
@@ -845,7 +853,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.5.0:** Update the web app and API together and refresh open tabs. The optional [first setup checklist](#first-setup-checklist) uses the existing settings store. No schema change or fleet reconfiguration is required for the checklist.
+**3.5.0:** Update the web app and API together and refresh open tabs. The optional [first setup checklist](#first-setup-checklist) and [personal sidebar shortcuts](#personal-sidebar-shortcuts) use the existing settings store. Neither requires a schema change or fleet reconfiguration.
 
 **3.4.0:** Update the web app and API together and refresh open tabs. [Device import](#review-device-imports) clients should handle per-row statuses and skipped counts instead of relying on an echoed name. No inventory migration or cleanup is required.
 
@@ -955,6 +963,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+`GET /api/sidebar-pins` returns the current browser session’s `viewerId` and permitted page IDs in order. `PUT /api/sidebar-pins` replaces the list, for example `{"viewerId":1,"pins":["devices","jobs"]}`. The ID must match the session. Use `[]` for `pins` to restore defaults. Both routes require a browser session, not an API token. The server accepts up to five distinct permitted page IDs, not URLs or fixed links.
 
 `GET /api/fleet/setup` returns the signed-in administrator’s checklist visibility and four evidence flags. Group membership may be `null` (unknown). `PUT /api/fleet/setup` accepts only `viewerId` (must match the session) and `visible` (boolean). Neither route accepts API tokens or operator accounts.
 

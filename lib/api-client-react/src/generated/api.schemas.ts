@@ -1677,6 +1677,38 @@ export interface CredentialProfileRequest {
   description?: string;
 }
 
+export type SidebarPage = (typeof SidebarPage)[keyof typeof SidebarPage];
+
+export const SidebarPage = {
+  devices: "devices",
+  topology: "topology",
+  groups: "groups",
+  firmware: "firmware",
+  jobs: "jobs",
+  changes: "changes",
+  scheduler: "scheduler",
+  snippets: "snippets",
+  backups: "backups",
+  drift: "drift",
+  upgrades: "upgrades",
+  operations: "operations",
+  credentials: "credentials",
+  terminals: "terminals",
+  users: "users",
+  audit: "audit",
+} as const;
+
+export interface SidebarPins {
+  /**
+   * Must match the browser session
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  viewerId: number;
+  /** @maxItems 5 */
+  pins: SidebarPage[];
+}
+
 export type SavedViewViewState = { [key: string]: unknown };
 
 export interface SavedView {

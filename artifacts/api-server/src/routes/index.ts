@@ -22,6 +22,7 @@ import backupsRouter from "./backups.js";
 import goldenRouter from "./golden.js";
 import upgradesRouter from "./upgrades.js";
 import firmwareInventoryRouter from "./firmware-inventory.js";
+import sidebarPinsRouter from "./sidebar-pins.js";
 import alertsRouter from "./alerts.js";
 import auditRouter from "./audit.js";
 import tokensRouter from "./tokens.js";
@@ -34,6 +35,7 @@ router.use(healthRouter);     // GET /api/health
 router.use(authRouter);       // POST /api/auth/login, /logout, /totp/*, GET /api/auth/me
 router.use(tokensRouter);
 router.use(firmwareInventoryRouter); // Explicit view-only projection, including scoped users.
+router.use(sidebarPinsRouter); // Session-only personal preferences, including scoped users.
 router.use(scopedGuard);
 router.use(operationsRouter);
 router.use(fleetRouter);
