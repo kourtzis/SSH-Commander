@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.7.0** · [Release notes](CHANGELOG.md)
+**Version 3.7.1** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -929,6 +929,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 > **If the app looks empty, stop.** A different Compose project can attach a new, empty volume while the original data still exists. Check the project, `db` volume mount and matching `.env` before making changes. Do not reinstall, activate a restore, delete volumes in Docker Desktop or run `docker compose down -v`.
 
 ### Release-specific upgrade notes
+
+**3.7.1:** Refresh open tabs to load the new developer credit. No database, API or configuration changes from 3.7.0. When upgrading from an earlier version, follow the 3.7.0 notes too.
 
 **3.7.0:** Update the API and web app together and reload open tabs for [filtered CSV export](#export-a-filtered-audit-log) and [compliance exception deadlines](#review-compliance-exception-deadlines). No audit or policy migration, retention change or manual recheck is required for these views. Keep the Windows scripts together. [Scheduled database backups](docs/windows.md#schedule-database-backups) require an explicit Enable step; pulling or installing this release never registers a task.
 

@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.7.0";
+export const APP_VERSION = "3.7.1";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,26 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.7.1",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Developer credit",
+        items: [
+          "The credit now reads Developed by beside the full ITSF International logo on the sign-in and verification screens and in the sidebar. The logo follows your light or dark theme.",
+        ],
+      },
+      {
+        title: "Earlier changes missing from these notes",
+        items: [
+          "3.2.0: Added the ITSF International credit to the sign-in and verification screens and the sidebar.",
+          "3.1.3: Approval inspection now distinguishes an expired sign-in, missing access, a changed proposal and a temporary failure. Retry inspection repeats the check without submitting a decision.",
+          "3.1.0: Keyboard focus moves to each new runbook step and returns to the original control after a confirmation closes. Long device and site names wrap or scroll in Topology and change previews.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.7.0",
     date: "2026-12-29",

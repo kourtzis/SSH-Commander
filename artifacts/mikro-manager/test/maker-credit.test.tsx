@@ -24,7 +24,9 @@ function checkCredit(file: string) {
   const link = document.querySelector<HTMLAnchorElement>('a[href="https://itsf.tech"]')!;
   const image = link.querySelector('img')!;
   expect(image.src.endsWith(`/images/itsf/ITSF-${file}.svg`)).toBe(true);
-  expect([link.textContent, image.alt].filter(Boolean).join(' ')).toBe('Made by ITSF International');
+  // The name appears only in the logo artwork and its alternative text.
+  expect(link.textContent).toBe('Developed by');
+  expect(image.alt).toBe('ITSF International');
   expect(link.tabIndex).toBe(0);
   link.focus();
   expect(document.activeElement).toBe(link);
@@ -55,11 +57,11 @@ for (const theme of ['dark', 'light']) {
         await vi.waitFor(() => expect(document.querySelector('[aria-label="Open menu"]')).toBeTruthy());
         document.querySelector<HTMLButtonElement>('[aria-label="Open menu"]')!.click();
       }
-      await vi.waitFor(() => checkCredit(`Symbol${suffix}`));
-      expect(document.querySelector('nav')).toBeTruthy();
+      await vi.waitFor(() => expect(document.querySelector('nav')).toBeTruthy());
+      checkCredit(`International${suffix}`);
       expect(document.body.textContent).toContain('Sign Out');
       document.querySelector<HTMLButtonElement>('[data-testid="theme-toggle"]')!.click();
-      await vi.waitFor(() => checkCredit(suffix ? 'Symbol' : 'Symbol-Inverse'));
+      await vi.waitFor(() => checkCredit(suffix ? 'International' : 'International-Inverse'));
     });
   }
 }

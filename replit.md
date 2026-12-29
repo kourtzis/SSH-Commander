@@ -135,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `3.7.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `3.7.1` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.7.1: The ITSF credit reads "Developed by" beside the full International logo on sign-in, verification and the sidebar. Use the Inverse artwork in the dark theme. Keep the company name in the image alternative text, not as separate visible text.
 - v3.7.0: Serialize drift publication, edits and retirement on the live baseline. Archive the latest verdict per device before changing a revision or removing a group. Never infer a legacy result's revision from the current definition. Keep encrypted snapshots and raw patches out of responses and logs. Use `BASELINES_TEST_DB` only with a disposable socket-only `baselines_test` database.
 - v3.7.0: Exception deadlines require an administrator browser session. Use a read-only snapshot of current policy definitions and current membership. Never run the approval sweep or policy evaluation for this report. Keep expiry independent of evidence freshness and retain prior checks. Use `DEADLINES_TEST_DB` only with a disposable socket-only `deadlines_test` database.
 - v3.7.0: Keep audit filters and inclusive timestamp boundaries identical for the list, preview and CSV. Never serialize list rows into the export. Require a current administrator browser session, a matching ordered ID set at the cutoff and a committed audit record before sending the file. Use `AUDIT_TEST_DB` only with a disposable socket-only `audit_test` database.

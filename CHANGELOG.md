@@ -12,6 +12,21 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.7.1] - 2026-12-29
+
+### Developer credit
+
+- The credit now reads **Developed by** beside the full ITSF International logo on the sign-in and verification screens and in the sidebar. The sidebar previously showed the small symbol with the company name as text. The logo follows the light or dark theme and still links to itsf.tech.
+- No database, API or configuration changes from 3.7.0.
+
+### Earlier changes missing from these notes
+
+- **3.2.0:** Added the ITSF International credit to the sign-in and verification screens and the sidebar.
+- **3.1.3:** Approval inspection now distinguishes an expired sign-in, missing access, a changed proposal and a temporary failure. **Retry inspection** repeats the check without submitting a decision. If the requester loses access, the proposal is reported as changed.
+- **3.1.0:** Keyboard focus moves to each new runbook step and returns to the original control after a confirmation closes. Long device and site names wrap or scroll in Topology and change previews.
+
+---
+
 ## [3.7.0] - 2026-12-29
 
 ### Configuration baseline revision history
