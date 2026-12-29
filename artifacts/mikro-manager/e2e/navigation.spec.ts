@@ -1,0 +1,172 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// The real router and sidebar run against isolated data. No account, server
+// session, background job, or connection to a network device is required.
+async function fixtures(
+  page: Page,
+  role: "operator" | "admin",
+  waiting: number,
+) {
+  const createdAt = "2026-01-01T00:00:00.000Z";
+  const responses: Record<string, unknown> = {
+    "/api/auth/me": {
+      id: 1,
+      username: `test-${role}`,
+      role,
+      canTerminal: true,
+      createdAt,
+    },
+    "/api/tasks/parked": Array.from({ length: waiting }, (_, i) => ({
+      taskId: i + 1,
+    })),
+    "/api/routers": [
+      {
+        id: 42,
+        name: "Example router",
+        sshUsername: "operator",
+        ipAddress: "192.0.2.42",
+        sshPort: 22,
+      },
+    ],
+    "/api/jobs/17": {
+      id: 17,
+      name: "Example job",
+      status: "completed",
+      createdAt,
+      completedAt: createdAt,
+      autoConfirm: true,
+      tasks: [],
+      totalTasks: 0,
+      completedTasks: 0,
+      failedTasks: 0,
+      scriptCode: "",
+    },
+  };
+  await page.route("**/api/**", (route) => {
+    const key = new URL(route.request().url()).pathname;
+    if (!(key in responses) || route.request().method() !== "GET")
+      return route.abort();
+    return route.fulfill({ json: responses[key] });
+  });
+  await page.route("https://fonts.**", (route) => route.abort());
+}
+
+async function openMenu(page: Page, phone: boolean) {
+  const trigger = page.getByRole("button", { name: /^Open menu/ });
+  if (phone) {
+    await trigger.press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: "Main navigation" }),
+    ).toBeVisible();
+  } else {
+    await expect(
+      page.getByRole("complementary").getByRole("navigation", { name: "Main" }),
+    ).toBeVisible();
+    await expect(trigger).toBeHidden();
+  }
+  return page.getByRole("navigation", { name: "Main" });
+}
+
+for (const role of ["admin", "operator"] as const) {
+  test(`${role}: role links, keyboard disclosures and bookmarked pages`, async ({
+    page,
+  }, info) => {
+    const phone = info.project.name === "phone";
+    await fixtures(page, role, 3);
+    await page.goto("/routers/42/terminal");
+    await expect(
+      page.getByRole("heading", { name: /Example router/ }),
+    ).toBeVisible();
+    if (phone)
+      await expect(
+        page.getByRole("button", { name: /Open menu, 3 waiting/ }),
+      ).toBeVisible();
+    const nav = await openMenu(page, phone);
+    const link = (name: string) => nav.getByRole("link", { name, exact: true });
+    for (const name of ["Dashboard", "Alerts", "Devices", "Groups"])
+      await expect(link(name)).toBeVisible();
+    await expect(nav.locator("[aria-current]")).toHaveAttribute(
+      "href",
+      "/routers",
+    );
+    await expect(
+      page.getByRole("link", { name: "Account & Security" }),
+    ).toHaveAttribute("href", "/security");
+    const admin = nav.getByRole("button", { name: /Administration/ });
+    if (role === "admin") {
+      await admin.press("Enter");
+      for (const name of ["Credentials", "Terminals", "Users", "Audit Log"])
+        await expect(link(name)).toBeVisible();
+    } else {
+      await expect(admin).toHaveCount(0);
+      await expect(
+        nav.locator(
+          'a:is([href="/credentials"],[href="/admin/terminals"],[href="/users"],[href="/audit"])',
+        ),
+      ).toHaveCount(0);
+    }
+    const automation = nav.getByRole("button", { name: /Automation/ });
+    const jobs = nav.getByRole("link", { name: /Batch Jobs/ });
+    const badge = '[title="3 devices waiting for input"]';
+    await expect(jobs.locator(badge)).toBeVisible();
+    await automation.press("Space");
+    await expect(automation).toBeFocused();
+    await expect(automation).toHaveAttribute("aria-expanded", "false");
+    await expect(automation.locator(badge)).toBeVisible();
+    await expect(jobs).toBeHidden();
+    await page.keyboard.press("Enter");
+    await expect(automation).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(jobs).toBeFocused();
+    await expect(jobs.locator(badge)).toBeVisible();
+    await automation.press("Space");
+    await nav.getByRole("button", { name: /Fleet/ }).press("Enter");
+    await expect(link("Devices")).toBeHidden();
+
+    // Deep links must reveal their own section even after an explicit collapse.
+    await page.goto("/jobs/17");
+    await expect(
+      page.getByRole("heading", { name: "Example job" }),
+    ).toBeVisible();
+    await openMenu(page, phone);
+    await expect(automation).toHaveAttribute("aria-expanded", "true");
+    await expect(nav.locator("[aria-current]")).toHaveAttribute(
+      "href",
+      "/jobs",
+    );
+    await expect(jobs.locator(badge)).toBeVisible();
+    await expect(link("Devices")).toBeHidden();
+    await page.goto("/routers/42/terminal");
+    await openMenu(page, phone);
+    await expect(link("Devices")).toHaveAttribute("aria-current", "location");
+  });
+
+  test(`${role}: drawer traps focus and Escape returns it`, async ({
+    page,
+  }, info) => {
+    test.skip(
+      info.project.name !== "phone",
+      "Persistent sidebar at tablet and desktop widths",
+    );
+    await fixtures(page, role, 0);
+    await page.goto("/routers/42/terminal");
+    const trigger = page.getByRole("button", {
+      name: "Open menu",
+      exact: true,
+    });
+    await expect(trigger).toBeVisible();
+    const nav = await openMenu(page, true);
+    await expect(nav.locator('[title$="waiting for input"]')).toHaveCount(0);
+    const drawer = page.getByRole("dialog", { name: "Main navigation" });
+    const first = drawer.getByRole("button", { name: /View changelog/ });
+    const last = drawer.getByRole("button", { name: "Close", exact: true });
+    await expect(first).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(last).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+}
