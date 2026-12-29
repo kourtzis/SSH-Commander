@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
-import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { Switch, Route, useLocation, useSearch } from "wouter";
+import { JobNavigationRouter } from "@/contexts/job-navigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -89,7 +90,11 @@ const ProtectedRouters = () => <ProtectedRoute component={Routers} />;
 const ProtectedGroups = () => <ProtectedRoute component={Groups} />;
 const ProtectedSnippets = () => <ProtectedRoute component={Snippets} />;
 const ProtectedJobsList = () => <ProtectedRoute component={JobsList} />;
-const ProtectedNewJob = () => <ProtectedRoute component={NewJob} />;
+function ProtectedNewJob() {
+  const { user } = useAuth();
+  const search = useSearch();
+  return <ProtectedRoute key={`${user?.id}:${user?.accessRevision}:${search}`} component={NewJob} />;
+}
 const ProtectedTemplates = () => <ProtectedRoute component={Templates} />;
 const ProtectedJobDetail = () => <ProtectedRoute component={JobDetail} />;
 const ProtectedSchedulerList = () => <ProtectedRoute component={SchedulerList} />;
@@ -155,9 +160,9 @@ function App() {
           <ThemeProvider>
           <AuthProvider>
             <ConfirmProvider>
-              <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+              <JobNavigationRouter>
                 <Router />
-              </WouterRouter>
+              </JobNavigationRouter>
               <Toaster />
             </ConfirmProvider>
           </AuthProvider>

@@ -14,6 +14,8 @@ interface ConfirmOptions {
   title: string;
   description?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
+  fallbackFocus?: HTMLElement | null;
   variant?: "default" | "destructive";
 }
 
@@ -39,10 +41,16 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const returnFocus = useRef<HTMLElement | null>(null);
 
   const confirm = useCallback((options: ConfirmOptions): Promise<boolean> => {
+    // A browser Back while a confirmation is active must not replace its
+    // resolver or turn an in-flight run confirmation into a discard.
+    if (resolveRef.current) return Promise.resolve(false);
     return new Promise((resolve) => {
       returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       resolveRef.current = resolve;
-      setState({ ...options, open: true });
+      const { fallbackFocus, ...dialog } = options;
+      if (fallbackFocus?.isConnected && (!returnFocus.current || returnFocus.current === document.body ||
+          returnFocus.current.closest('[role="dialog"]'))) returnFocus.current = fallbackFocus;
+      setState({ ...dialog, open: true });
     });
   }, []);
 
@@ -59,9 +67,11 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             // Programmatic confirmations have no Radix Trigger to restore.
-            if (returnFocus.current?.isConnected) {
+            const target = returnFocus.current;
+            returnFocus.current = null;
+            if (target?.isConnected) {
               event.preventDefault();
-              returnFocus.current.focus();
+              target.focus();
             }
           }}
         >
@@ -72,7 +82,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             )}
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => handleClose(false)}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel onClick={() => handleClose(false)}>{state.cancelLabel ?? "Cancel"}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => handleClose(true)}
               className={state.variant === "destructive" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}

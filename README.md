@@ -116,6 +116,14 @@ Use the **Fleet**, **Automation**, **Maintenance** and admin-only **Administrati
 2. Start a job or backup review, open a terminal if granted, or plan an upgrade as an admin. For multiple devices, select their checkboxes on the Devices page. Review the selected names and addresses before starting. A missing device must be removed or reselected; it is not silently dropped.
 3. Return to the list to continue from your recent filter, sort and selection. Clear the selection with the × control. Changing the search or applying another saved view clears it. Selections are not part of a shared bookmark.
 
+### Leaving an unfinished batch job
+
+If you change a job and choose another page, use the page switcher, go Back within SSH Commander or select **Sign Out**, the app asks whether to discard your changes. **Stay** or **Escape** keeps the editor open with your script, target selections, execution order, spreadsheet mapping and settings. **Discard** continues to the requested page without saving, scheduling or running a job. **Discard and sign out** also signs you out.
+
+Opening a new, copied or scheduled job, arriving with devices already selected, searching for targets and opening a preview do not count as edits. A failed validation or save leaves your changes protected. A successful submission continues to the job, approval or scheduling page without a warning. **Plan rollout** passes eligible settings directly to the template editor in memory, not through browser history. It is unavailable while spreadsheet data is loaded.
+
+For reloads, closed tabs and navigation away from the site, the browser controls the wording and may suppress the warning, especially on mobile. This is **not autosave**. The warning does not store a draft in your browser or recover work after a crash, session expiry or access change.
+
 ### Retrying part of a job
 
 Open a finished job in **Automation → Batch Jobs**. **Retry failed** includes eligible failures, including connection failures. **Retry unreachable** is limited to confirmed direct connection failures before command execution. An old task without this information is not treated as unreachable. These are different from rerunning the whole job, which can include successful devices and current group members.
@@ -853,7 +861,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.5.0:** Update the web app and API together and refresh open tabs. The optional [first setup checklist](#first-setup-checklist) and [personal sidebar shortcuts](#personal-sidebar-shortcuts) use the existing settings store. Neither requires a schema change or fleet reconfiguration.
+**3.5.0:** Update the web app and API together and refresh open tabs after finishing any open jobs. The optional [first setup checklist](#first-setup-checklist) and [personal sidebar shortcuts](#personal-sidebar-shortcuts) use the existing settings store. The [unsaved job warning](#leaving-an-unfinished-batch-job) runs in the browser. None requires a schema change or fleet reconfiguration.
 
 **3.4.0:** Update the web app and API together and refresh open tabs. [Device import](#review-device-imports) clients should handle per-row statuses and skipped counts instead of relying on an echoed name. No inventory migration or cleanup is required.
 

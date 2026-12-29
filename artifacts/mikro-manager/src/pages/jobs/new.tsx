@@ -1,5 +1,6 @@
 import { useDeviceTargets } from "@/components/fleet/device-actions";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useJobExit } from "@/contexts/job-navigation";
 import { useLocation, useSearch } from "wouter";
 import { useListRouters, useListGroups, useListSnippets, useGetJob, useDryRunJob, customFetch, getGetJobQueryKey } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
@@ -86,6 +87,36 @@ interface TargetEntry {
   sublabel?: string;
 }
 
+// The clean baseline only references the original immutable field values.
+// Ignore presentation details such as device labels, reachability and block keys.
+interface JobFields {
+  name: string;
+  scriptBlocks: ScriptBlock[];
+  targets: TargetEntry[];
+  excelData: any[];
+  autoConfirm: boolean;
+  timeoutSeconds: number;
+  retryCount: number;
+  retryBackoffSeconds: number;
+}
+
+function isModified(initial: JobFields, current: JobFields) {
+  return initial.name !== current.name ||
+    initial.autoConfirm !== current.autoConfirm ||
+    initial.timeoutSeconds !== current.timeoutSeconds ||
+    initial.retryCount !== current.retryCount ||
+    initial.retryBackoffSeconds !== current.retryBackoffSeconds ||
+    initial.targets.length !== current.targets.length ||
+    initial.targets.some(({id, type}, i) => current.targets[i].id !== id || current.targets[i].type !== type) ||
+    initial.scriptBlocks.length !== current.scriptBlocks.length ||
+    initial.scriptBlocks.some(({type, snippetId, code}, i) => {
+      const block = current.scriptBlocks[i];
+      return block.type !== type || block.snippetId !== snippetId || block.code !== code;
+    }) ||
+    initial.excelData.length !== current.excelData.length ||
+    (initial.excelData.length > 0 && initial.excelData !== current.excelData);
+}
+
 export default function NewJob() {
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -101,10 +132,10 @@ export default function NewJob() {
   const { createJob, updateJob } = useJobsMutations();
 
   const { data: routers = [], isSuccess: routersLoaded, isError: inventoryError } = useListRouters();
-  const { data: groups = [], isSuccess: groupsLoaded } = useListGroups();
+  const { data: groups = [], isSuccess: groupsLoaded, isError: groupError } = useListGroups();
   const { data: snippets = [] } = useListSnippets();
 
-  const { data: sourceJob } = useGetJob(sourceJobId ? parseInt(sourceJobId) : 0, {
+  const { data: sourceJob, isError: sourceError } = useGetJob(sourceJobId ? parseInt(sourceJobId) : 0, {
     query: { queryKey: getGetJobQueryKey(sourceJobId ? parseInt(sourceJobId) : 0), enabled: !!sourceJobId },
   });
 
@@ -124,38 +155,27 @@ export default function NewJob() {
   const [groupSearch, setGroupSearch] = useState("");
   const [jobMode, setJobMode] = useState<"run" | "schedule">("run");
   const [populated, setPopulated] = useState(false);
+  const fields = {name, scriptBlocks, targets, excelData, autoConfirm, timeoutSeconds, retryCount, retryBackoffSeconds};
+  const [initial, setInitial] = useState<JobFields>(() => fields);
+  const [readingFile, setReadingFile] = useState(false);
+  const finish = useJobExit(readingFile || isModified(initial, fields), isSubmitting);
+  const submitting = useRef(false);
 
   useEffect(() => {
     if (sourceJobId || populated || !fromDevices.length || !routersLoaded) return;
     const byId = new Map(routers.map(r => [r.id, r]));
-    setTargets(fromDevices.map(id => {
+    const selected = fromDevices.map((id): TargetEntry => {
       const r = byId.get(id);
       return { type: "router", id, label: r?.name ?? `Unavailable device #${id}`, sublabel: r?.ipAddress };
-    }));
+    });
+    setTargets(selected);
+    setInitial(previous => ({...previous, targets: selected}));
     setPopulated(true);
   }, [sourceJobId, populated, routersLoaded, routers, fromDevices]);
 
   useEffect(() => {
     if (!sourceJob || populated || !routersLoaded || !groupsLoaded) return;
     setPopulated(true);
-
-    setName(copyFromId ? `${sourceJob.name} (copy)` : sourceJob.name);
-
-    if (sourceJob.scriptCode) {
-      setScriptBlocks([{
-        instanceId: `imported-${Date.now()}`,
-        type: "code",
-        code: sourceJob.scriptCode,
-      }]);
-    }
-
-    if (sourceJob.status === "scheduled") {
-      setJobMode("schedule");
-    }
-    setAutoConfirm(sourceJob.autoConfirm);
-    if (sourceJob.timeoutSeconds) setTimeoutSeconds(sourceJob.timeoutSeconds);
-    if (typeof sourceJob.retryCount === "number") setRetryCount(sourceJob.retryCount);
-    if (typeof sourceJob.retryBackoffSeconds === "number") setRetryBackoffSeconds(sourceJob.retryBackoffSeconds);
 
     const newTargets: TargetEntry[] = [];
     if (sourceJob.targetRouterIds) {
@@ -170,11 +190,26 @@ export default function NewJob() {
         if (g) newTargets.push({ type: "group", id: g.id, label: g.name });
       }
     }
-    setTargets(newTargets);
-
-    if (sourceJob.excelData && Array.isArray(sourceJob.excelData)) {
-      setExcelData(sourceJob.excelData as any[]);
-    }
+    const loaded: JobFields = {
+      name: copyFromId ? `${sourceJob.name} (copy)` : sourceJob.name,
+      scriptBlocks: sourceJob.scriptCode ? [{instanceId: "imported", type: "code", code: sourceJob.scriptCode}] : [],
+      targets: newTargets,
+      excelData: Array.isArray(sourceJob.excelData) ? sourceJob.excelData : [],
+      autoConfirm: sourceJob.autoConfirm,
+      timeoutSeconds: sourceJob.timeoutSeconds || 30,
+      retryCount: sourceJob.retryCount ?? 0,
+      retryBackoffSeconds: sourceJob.retryBackoffSeconds ?? 5,
+    };
+    setInitial(loaded);
+    setName(loaded.name);
+    setScriptBlocks(loaded.scriptBlocks);
+    setTargets(loaded.targets);
+    setExcelData(loaded.excelData);
+    setAutoConfirm(loaded.autoConfirm);
+    setTimeoutSeconds(loaded.timeoutSeconds);
+    setRetryCount(loaded.retryCount);
+    setRetryBackoffSeconds(loaded.retryBackoffSeconds);
+    if (sourceJob.status === "scheduled") setJobMode("schedule");
   }, [sourceJob, populated, routers, groups, routersLoaded, groupsLoaded, copyFromId]);
 
   // Sort + memoize so the array reference is stable when the contents are
@@ -224,6 +259,7 @@ export default function NewJob() {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setReadingFile(true);
     try {
       const isCSV = file.name.toLowerCase().endsWith(".csv");
       const ExcelJSModule = (await import("exceljs")).default;
@@ -263,10 +299,13 @@ export default function NewJob() {
       toast({ title: "Data loaded", description: `Loaded ${formattedData.length} rows from file.` });
     } catch {
       toast({ title: "Error parsing file", variant: "destructive" });
+    } finally {
+      setReadingFile(false);
     }
   };
 
   const handleSubmit = async (mode: "run" | "schedule") => {
+    if (submitting.current || readingFile) return;
     if (!name || !combinedScript || targets.length === 0) {
       toast({ title: "Missing fields", description: "Please fill in job name, at least one script block, and at least one target.", variant: "destructive" });
       return;
@@ -284,6 +323,7 @@ export default function NewJob() {
       });
       if (!ok) return;
     }
+    submitting.current = true;
     setJobMode(mode);
     setIsSubmitting(true);
     try {
@@ -304,6 +344,7 @@ export default function NewJob() {
             retryBackoffSeconds,
           },
         });
+        if (!finish()) return;
         toast({ title: "Job updated successfully!" });
         setLocation(`/jobs/${jobId}`);
       } else {
@@ -322,6 +363,7 @@ export default function NewJob() {
           },
         });
 
+        if (!finish()) return;
         if (mode === "schedule") {
           toast({ title: "Job template saved! Now configure the schedule." });
           setLocation(`/scheduler/new?jobId=${res.id}`);
@@ -331,13 +373,27 @@ export default function NewJob() {
         }
       }
     } catch (e: any) {
+      submitting.current = false;
       toast({ title: isEditMode ? "Failed to update job" : "Failed to start job", description: e.message, variant: "destructive" });
       setIsSubmitting(false);
     }
   };
 
+  // Do not let late source data silently overwrite typing or a selection.
+  if (!populated && (sourceJobId || fromDevices.length)) {
+    const failed = inventoryError || (sourceJobId && (sourceError || groupError));
+    return failed ? (
+      <div role="alert" className="space-y-3">
+        <p>{sourceJobId ? "Could not load the original job or its targets." : "Could not load the selected devices."}</p>
+        <Button variant="outline" onClick={() => setLocation(sourceJobId ? "/jobs" : "/routers")}>
+          {sourceJobId ? "Return to Batch Jobs" : "Return to Devices"}
+        </Button>
+      </div>
+    ) : <p role="status">{sourceJobId ? "Loading job…" : "Loading selected devices…"}</p>;
+  }
+
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-20">
+    <div className="max-w-4xl mx-auto space-y-6 pb-20" inert={isSubmitting}>
       <div>
         <h1 className="text-3xl font-bold tracking-tight">
           {isEditMode ? "Edit Batch Job" : copyFromId ? "Copy Batch Job" : "Create Batch Job"}
@@ -348,7 +404,10 @@ export default function NewJob() {
       </div>
 
       {!isEditMode && <div className="flex flex-wrap gap-2 items-center text-sm text-muted-foreground">
-        <Button variant="outline" disabled={!!excelData.length} onClick={()=>setLocation("/jobs/templates", {state:{templateDraft:{name,scriptCode:combinedScript,targetRouterIds:selectedRouterIds,targetGroupIds:selectedGroupIds,autoConfirm,timeoutSeconds,retryCount,retryBackoffSeconds}}})}>Plan rollout</Button>
+        <Button variant="outline" disabled={!!excelData.length || readingFile} onClick={() => {
+          if (finish({name, scriptCode:combinedScript, targetRouterIds:selectedRouterIds, targetGroupIds:selectedGroupIds,
+            autoConfirm, timeoutSeconds, retryCount, retryBackoffSeconds})) setLocation("/jobs/templates");
+        }}>Plan rollout</Button>
         {excelData.length?"Remove spreadsheet data to use typed inputs.":"Use these settings to create a reusable template."}
       </div>}
       {fromDevices.length > 0 && !sourceJobId && (
@@ -564,19 +623,22 @@ export default function NewJob() {
             <input
               type="file"
               accept=".csv,.xlsx,.xls"
+              disabled={readingFile}
+              aria-label="Upload spreadsheet"
               onChange={handleFileUpload}
               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
             />
             <Upload className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
             <p className="font-medium">Click or drag file to upload</p>
             <p className="text-xs text-muted-foreground mt-1">Supports .csv, .xlsx</p>
+            {readingFile && <p role="status">Reading spreadsheet…</p>}
           </div>
 
           {excelData.length > 0 && (
             <div className="mt-4">
               <div className="flex justify-between items-center mb-2">
                 <span className="text-sm font-medium text-emerald-400">Data Loaded ({excelData.length} rows)</span>
-                <Button variant="ghost" size="sm" onClick={() => setExcelData([])} className="h-8 text-destructive">Clear Data</Button>
+                <Button variant="ghost" size="sm" disabled={readingFile} onClick={() => setExcelData([])} className="h-8 text-destructive">Clear Data</Button>
               </div>
               <div className="overflow-x-auto rounded-xl border border-white/5">
                 <table className="w-full text-xs text-left">
@@ -698,7 +760,7 @@ export default function NewJob() {
                   toast({ title: "Preview failed", description: String(err?.message || err), variant: "destructive" });
                 }
               }}
-              disabled={dryRunMut.isPending || (selectedRouterIds.length === 0 && selectedGroupIds.length === 0)}
+              disabled={readingFile || dryRunMut.isPending || (selectedRouterIds.length === 0 && selectedGroupIds.length === 0)}
               className="text-lg gap-2"
               data-testid="preview-button"
             >
@@ -708,7 +770,7 @@ export default function NewJob() {
               <Button
                 size="lg"
                 onClick={() => handleSubmit("schedule")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readingFile}
                 className="text-lg gap-2 shadow-[0_0_20px_rgba(45,212,191,0.3)]"
               >
                 {isSubmitting ? "Saving..." : <><Clock className="w-5 h-5" /> Save Changes</>}
@@ -719,7 +781,7 @@ export default function NewJob() {
                   size="lg"
                   variant="outline"
                   onClick={() => handleSubmit("schedule")}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readingFile}
                   className="text-lg gap-2"
                 >
                   {isSubmitting && jobMode === "schedule"
@@ -730,7 +792,7 @@ export default function NewJob() {
                 <Button
                   size="lg"
                   onClick={() => handleSubmit("run")}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readingFile}
                   className="text-lg gap-2 shadow-[0_0_20px_rgba(45,212,191,0.3)]"
                 >
                   {isSubmitting && jobMode === "run"
@@ -745,7 +807,7 @@ export default function NewJob() {
       </Card>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+        <DialogContent aria-describedby={undefined} className="max-w-4xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Eye className="w-5 h-5 text-primary" /> Preview ({previewData.length} device{previewData.length !== 1 ? "s" : ""})

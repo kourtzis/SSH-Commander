@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Unsaved batch job warning",
+        items: [
+          "When leaving a modified job, going Back or signing out, choose Stay to keep editing or Discard to leave without saving or running the job.",
+          "A preview or failed save keeps your edits protected. A successful submission continues without prompting. Plan rollout transfers settings in memory, not browser history.",
+          "Reloads and tab closes use the browser’s warning where supported. Drafts are not autosaved.",
+        ],
+      },
+      {
         title: "Personal sidebar shortcuts",
         items: [
           "Choose Pin pages in the sidebar or phone menu to move up to five permitted pages to the top. Select Edit to reorder or unpin them, then Save pins.",

@@ -19,6 +19,7 @@ import {
 import { ScriptBuilder, buildCombinedScript, type ScriptBlock } from "@/components/script-builder";
 import { TargetSelector } from "@/components/fleet/target-selector";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useTemplateHandoff } from "@/contexts/job-navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Settings, windowLabel, selectClass } from "./rollout-settings";
@@ -300,8 +301,9 @@ function Review({ row, onBack }: { row: JobBlueprintRecord; onBack: () => void }
 }
 export default function Templates() {
   const { data: rows = [], isLoading, isError, refetch } = useListJobTemplates();
+  const handoff = useTemplateHandoff();
   const [draft, setDraft] = useState<BlueprintDraft | undefined>(() =>
-    history.state?.templateDraft ? { definition: { ...empty, ...history.state.templateDraft } } : undefined,
+    handoff ? { definition: { ...empty, ...handoff } } : undefined,
   );
   const [review, setReview] = useState<JobBlueprintRecord>(),
     [error, setError] = useState("");

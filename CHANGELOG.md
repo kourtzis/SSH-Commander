@@ -14,6 +14,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.5.0] - 2026-12-29
 
+### Unsaved batch job warning
+
+- Choose **Stay** to keep editing or **Discard** to continue without saving or starting a job. The warning covers in-app navigation, Back and sign-out, including the restricted operator form. Reloads and tab closes use the browser's warning where supported.
+- Copied jobs and preselected devices start clean. Previews and failed saves keep edits protected; successful submissions continue without prompting. **Plan rollout** transfers settings in memory instead of saving script text in browser history. No autosave or crash recovery.
+
 ### Personal sidebar shortcuts
 
 - Select **Pin pages** on desktop or mobile to move up to five permitted pages to the top of your menu. Use **Edit** to reorder or unpin pages, then **Save pins**. **Restore defaults → Save pins** clears your shortcuts.

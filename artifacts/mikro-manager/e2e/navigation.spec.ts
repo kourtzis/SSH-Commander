@@ -10,6 +10,10 @@ async function fixtures(
   const createdAt = "2026-01-01T00:00:00.000Z";
   const responses: Record<string, unknown> = {
     "/api/sidebar-pins": { viewerId: 1, pins: [] },
+    "/api/jobs": [],
+    "/api/groups": [],
+    "/api/snippets": [],
+    "/api/fleet/inbox": {items: [], unread: 0},
     "/api/auth/me": {
       id: 1,
       username: `test-${role}`,
@@ -45,6 +49,8 @@ async function fixtures(
   };
   await page.route("**/api/**", (route) => {
     const key = new URL(route.request().url()).pathname;
+    if (key === "/api/routers/check-reachability") return route.fulfill({json:{}});
+    if (key === "/api/jobs/resolve-count") return route.fulfill({json:{count:1}});
     if (key === "/api/sidebar-pins" && route.request().method() === "PUT") {
       responses[key] = route.request().postDataJSON();
       return route.fulfill({ json: responses[key] });
@@ -80,6 +86,29 @@ async function openMenu(page: Page, phone: boolean, useTouch = false) {
   }
   return page.getByRole("navigation", { name: "Main" });
 }
+
+test("Stay preserves job edits, and Back discards only after confirmation", async ({page}) => {
+  await fixtures(page, "operator", 0);
+  await page.goto("/jobs");
+  await page.getByRole("link",{name:"New Job",exact:true}).click();
+  const field = page.getByPlaceholder("e.g. Firmware Update Q3");
+  await field.fill("Sample draft");
+  const target = page.getByRole("checkbox", {name:/Example router/});
+  await target.check();
+  await field.focus();
+  await page.evaluate(() => history.back());
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByRole("button", {name:"Stay"})).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Sample draft");
+  await expect(target).toBeChecked();
+  await page.evaluate(() => history.back());
+  await dialog.getByRole("button", {name:"Discard", exact:true}).click();
+  await expect(page).toHaveURL("/jobs");
+  await expect(page.getByRole("link",{name:"New Job",exact:true})).toBeVisible();
+});
 
 test("keyboard and touch: order pins, reload and restore the menu", async ({page, hasTouch}) => {
   const phone = usesDrawer(page);

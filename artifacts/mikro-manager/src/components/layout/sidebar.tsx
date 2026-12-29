@@ -5,6 +5,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { SidebarNav, SecurityLink, WaitingBadge } from "./sidebar-nav";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
+import { useJobAwareSignOut } from "@/contexts/job-navigation";
 import { playAttentionSound } from "@/lib/attention-sound";
 import { LogOut, Menu, Moon, Sun } from "lucide-react";
 import { APP_VERSION } from "@/lib/version";
@@ -14,7 +15,8 @@ import { MakerCredit } from "@/components/maker-credit";
 
 export function AppSidebar() {
   const [location] = useLocation();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
+  const logout = useJobAwareSignOut();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const mobile = useIsMobile();

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/contexts/auth-context";
+import { useJobExit } from "@/contexts/job-navigation";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DeviceHealthPanel } from "@/components/fleet/device-health";
 import { GovernanceSummary } from "@/components/governance/summary";
@@ -34,6 +35,10 @@ export default function ScopedFleet() {
     retry: false,
   });
   const run = user?.scopeOps?.includes("run");
+  const [originalTargets] = useState(selected);
+  const changed = !!name || !!script || selected.length !== originalTargets.length ||
+    selected.some((device, i) => device !== originalTargets[i]);
+  const finish = useJobExit(path === "/jobs/new" && !!run && changed, busy);
   const id = Number(path.split("/")[2]);
   const jobs = useQuery({
     queryKey: ["myRuns", user?.id, user?.accessRevision],
@@ -86,7 +91,7 @@ export default function ScopedFleet() {
         targetGroupIds: [],
         autoConfirm: true,
       });
-      navigate(job.status === "pending" ? "/governance" : `/jobs/${job.id}`);
+      if (finish()) navigate(job.status === "pending" ? "/governance" : `/jobs/${job.id}`);
     } catch {
       message("Could not submit this job. Check permissions and targets.");
     } finally {
@@ -95,7 +100,7 @@ export default function ScopedFleet() {
   }
   if (path === "/jobs/new" && run)
     return (
-      <div className="grid gap-4">
+      <div className="grid gap-4" inert={busy}>
         <h1 className="text-2xl font-semibold">New assigned job</h1>
         <label>
           Job name
