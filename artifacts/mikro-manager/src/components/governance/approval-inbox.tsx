@@ -313,6 +313,12 @@ export function ApprovalInbox({
           ? r.canReview && r.state === "pending"
           : ["approved", "pending"].includes(r.state)),
   );
+  // A linked request may be far below newer entries. Keep the existing
+  // inspection and decision checks, but put that row in view on arrival.
+  if (initial && selected === initial && filter === "all" && inspected) {
+    rows.splice(rows.indexOf(inspected), 1);
+    rows.unshift(inspected);
+  }
   return (
     <div className="space-y-4 text-sm">
       {user?.role === "admin" && <Requirements current={settings} key={JSON.stringify(settings)} />}

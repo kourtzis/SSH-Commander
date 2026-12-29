@@ -75,6 +75,7 @@ import type {
   FleetSummary,
   GetChangeCalendarParams,
   GetGroupsCounts200,
+  GetMyNextActionsParams,
   GetRouterUptimeParams,
   GetRoutersUptime200,
   GetScheduleCalendarParams,
@@ -109,6 +110,7 @@ import type {
   OperationsPage,
   OutputGroup,
   OutputSearchPage,
+  PersonalActionPage,
   PolicyFinding,
   PolicyRequest,
   Proposal,
@@ -1294,6 +1296,103 @@ export function useGetGovernance<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetGovernanceQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Personal review, release and change follow-ups, earliest deadline first
+ */
+export const getGetMyNextActionsUrl = (params?: GetMyNextActionsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/governance/actions?${stringifiedParams}`
+    : `/api/governance/actions`;
+};
+
+export const getMyNextActions = async (
+  params?: GetMyNextActionsParams,
+  options?: RequestInit,
+): Promise<PersonalActionPage> => {
+  return customFetch<PersonalActionPage>(getGetMyNextActionsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMyNextActionsQueryKey = (
+  params?: GetMyNextActionsParams,
+) => {
+  return [`/api/governance/actions`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetMyNextActionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMyNextActions>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetMyNextActionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getMyNextActions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetMyNextActionsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMyNextActions>>
+  > = ({ signal }) => getMyNextActions(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMyNextActions>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMyNextActionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMyNextActions>>
+>;
+export type GetMyNextActionsQueryError = ErrorType<void>;
+
+/**
+ * @summary Personal review, release and change follow-ups, earliest deadline first
+ */
+
+export function useGetMyNextActions<
+  TData = Awaited<ReturnType<typeof getMyNextActions>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetMyNextActionsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getMyNextActions>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMyNextActionsQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

@@ -136,6 +136,7 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 ## Versioning
 
 - Current version: `3.2.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.2.0: Personal dashboard actions are a read-only, permission-filtered projection. Apply all-target permissions before counts and pagination. Never run the inbox expiry sweep, inspect commands or start work from a dashboard read.
 - v3.2.0: Compute monthly change counts and chronological pages using the same authorized local-date selection. Focus links locate the actual page of an authorized request. Do not derive calendar counts from History.
 - v3.1.3: A local deadline blocks approval and release immediately but must never change review state. Let the server confirm expiry on the next inbox read.
 - v3.1.2: Keep the first decision exclusive before the next render and through the inbox refresh. Simulate slow replies without delaying request recording.

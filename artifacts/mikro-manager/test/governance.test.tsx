@@ -58,6 +58,7 @@ for (const [width, role] of [
     );
     const scoped = role === "operator";
     let approved = false,
+      openedRunbooks = false,
       grants: any[] | null = null;
     const assigned = [{ ...routers[0], operations: ["view", "compliance", "review"] }];
     vi.stubGlobal("fetch", async (path: string, opts?: RequestInit) => {
@@ -79,6 +80,25 @@ for (const [width, role] of [
         return Response.json({ groups: [], devices: assigned, grants: body.grants ?? grants });
       }
       if (key === "/api/routers") return Response.json(assigned);
+      if (key.startsWith("/api/orchestration")) openedRunbooks = true;
+      if (key === "/api/governance/actions")
+        return Response.json({
+          page: 1,
+          pages: 1,
+          attention: 1,
+          checked: 1,
+          total: approved ? 0 : 1,
+          items: approved
+            ? []
+            : [
+                {
+                  id: 3,
+                  action: "review",
+                  subject: "job",
+                  expiresAt: new Date(Date.now() + 3600000).toISOString(),
+                },
+              ],
+        });
       if (key === "/api/governance")
         return Response.json({
           settings: { jobs: true, upgrades: true, hours: 24 },
@@ -117,11 +137,20 @@ for (const [width, role] of [
       return Response.json([]);
     });
     history.replaceState(null, "", scoped ? "/" : "/users");
-    const { default: App } = await import("../src/App");
+    const [{ default: App }] = await Promise.all([
+      import("../src/App"),
+      import("../src/pages/governance"),
+      scoped ? import("../src/pages/scoped-fleet") : import("../src/pages/users"),
+    ]);
     root = createRoot(document.body.appendChild(document.createElement("div")));
     root.render(<App />);
     if (scoped) {
       await wait(() => expect(text()).toContain("1 assigned devices"));
+      await wait(() => expect(text()).toContain("My next actions (1)"));
+      expect(text()).toContain("Review request");
+      expect(text()).toContain("Expires");
+      expect(text()).toContain("Policy findings: 1 need attention");
+      expect(openedRunbooks).toBe(false);
       expect(text()).not.toContain("New job");
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
       await wait(() => expect(document.querySelector("[role=dialog]")?.textContent).toContain("Approvals"));
@@ -139,8 +168,14 @@ for (const [width, role] of [
       expect(grants).toEqual([]);
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     }
-    history.pushState(null, "", "/governance");
-    await wait(() => button("Inspect change").click());
+    if (scoped) {
+      const link = document.querySelector<HTMLAnchorElement>('main section[aria-labelledby="next-actions-title"] li a')!;
+      expect(link.getAttribute("href")).toBe("/governance?tab=approvals&review=3");
+      link.click();
+    } else {
+      history.pushState(null, "", "/governance");
+      await wait(() => button("Inspect change").click());
+    }
     await wait(() => expect(text()).toContain("show fixture"));
     expect(button("Approve").disabled).toBe(true);
     const input = document.querySelector<HTMLInputElement>('input[placeholder^="Explain your decision"]')!;
@@ -155,5 +190,11 @@ for (const [width, role] of [
     button("Findings").click();
     await wait(() => expect(text()).toContain("No backup available"));
     expect(text().includes("Manage access")).toBe(!scoped);
-  }, 20000);
+    if (scoped) {
+      history.pushState(null, "", "/");
+      await wait(() => expect(text()).toContain("No actions need your attention"));
+      expect(text()).not.toContain("Review request");
+      expect(openedRunbooks).toBe(false);
+    }
+  }, 90000);
 }

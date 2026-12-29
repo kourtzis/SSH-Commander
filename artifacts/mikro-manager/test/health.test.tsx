@@ -72,6 +72,28 @@ for (const [width, role] of [
         key = url.pathname;
       const write = opts?.method === "PUT" ? JSON.parse(String(opts.body)) : null;
       if (key === "/api/auth/me") return Response.json({ id: 1, username: "test", role, createdAt });
+      if (key === "/api/governance/actions") {
+        const page = Number(url.searchParams.get("page"));
+        const expiresAt = new Date(Date.now() + 3600000).toISOString();
+        return Response.json({
+          page,
+          pages: 2,
+          total: 6,
+          checked: 4,
+          attention: 1,
+          nextExpiry: expiresAt,
+          items:
+            page === 1
+              ? [
+                  { id: 4, action: "release", subject: "job", expiresAt },
+                  { id: 4, action: "held", subject: "change" },
+                  { id: 8, action: "paused", subject: "change" },
+                  { id: 9, action: "held", subject: "change" },
+                  { id: 10, action: "paused", subject: "change" },
+                ]
+              : [{ id: 16, action: "paused", subject: "change" }],
+        });
+      }
       if (key === "/api/fleet/preferences") {
         preferences = write;
         return Response.json(preferences);
@@ -134,10 +156,34 @@ for (const [width, role] of [
       return Response.json([]);
     });
     history.replaceState(null, "", "/");
-    const { default: App } = await import("../src/App");
+    // Keep cold transforms outside the per-interaction wait budget.
+    const [{ default: App }] = await Promise.all([
+      import("../src/App"),
+      import("../src/pages/dashboard"),
+      import("../src/pages/alerts"),
+      import("../src/pages/device-overview"),
+    ]);
     root = createRoot(document.body.appendChild(document.createElement("div")));
     root.render(<App />);
     await wait(() => expect(text()).toContain("Needs Attention"));
+    await wait(() => expect(text()).toContain("My next actions (6)"));
+    const panel = document.querySelector('main section[aria-labelledby="next-actions-title"]')!;
+    expect(panel.querySelectorAll("li a")).toHaveLength(5);
+    const release = panel.querySelector("li a")!;
+    expect(release.getAttribute("href")).toBe("/governance?tab=approvals&review=4");
+    expect(release.textContent).toContain("approved request for release");
+    const held = panel.querySelector<HTMLAnchorElement>('a[href="/changes/4"]')!;
+    held.focus();
+    expect(document.activeElement).toBe(held);
+    expect(held.textContent).toContain("held change");
+    expect(panel.querySelector('a[href="/changes/8"]')?.textContent).toContain("paused change");
+    expect(panel.querySelector('a[href="/governance?tab=findings"]')?.textContent).toContain("4 checked");
+    expect(panel.querySelector("li button")).toBeNull();
+    button("Next").click();
+    await wait(() => expect(text()).toContain("Page 2 of 2"));
+    expect(panel.querySelector('a[href="/changes/16"]')).not.toBeNull();
+    expect(button("Next").disabled).toBe(true);
+    expect(text()).toContain("Needs Attention");
     const period = document.querySelector<HTMLSelectElement>('[aria-label="Dashboard time range"]')!;
     period.value = "14";
     period.dispatchEvent(new Event("change", { bubbles: true }));
@@ -172,5 +218,5 @@ for (const [width, role] of [
       button("Save monitoring").click();
       await wait(() => expect(text()).toContain("waiting for first reading"));
     }
-  }, 18000);
+  }, 90000);
 }

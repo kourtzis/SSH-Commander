@@ -1,4 +1,5 @@
 import { it, expect, vi } from "vitest";
+import { checkNextActions } from "./next-actions-cases.js";
 import { eq, sql } from "drizzle-orm";
 import express from "express";
 import type { AddressInfo } from "node:net";
@@ -103,6 +104,7 @@ it.skipIf(!process.env.GOVERNANCE_TEST_DB)(
       return { status: res.status, data: (await res.json()) as any };
     };
     try {
+      await checkNextActions(api, (id) => { who = id; }, admin.id, owner.id, checker.id, a.id, c.id);
       const grant = (userId: number, ops: string[], save = true) =>
         api("governance/access", {
           userId,
@@ -423,5 +425,5 @@ it.skipIf(!process.env.GOVERNANCE_TEST_DB)(
       vi.unstubAllEnvs();
     }
   },
-  30000,
+  120000,
 );

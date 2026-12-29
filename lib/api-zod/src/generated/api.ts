@@ -1026,6 +1026,50 @@ export const GetGovernanceResponse = zod.object({
   ),
 });
 
+/**
+ * @summary Personal review, release and change follow-ups, earliest deadline first
+ */
+export const getMyNextActionsQueryPageMax = 2147483647;
+
+export const GetMyNextActionsQueryParams = zod.object({
+  page: zod.coerce.number().min(1).max(getMyNextActionsQueryPageMax).optional(),
+});
+
+export const getMyNextActionsResponseItemsMax = 5;
+
+export const getMyNextActionsResponseTotalMin = 0;
+
+export const getMyNextActionsResponseCheckedMin = 0;
+
+export const getMyNextActionsResponseAttentionMin = 0;
+
+export const GetMyNextActionsResponse = zod.object({
+  items: zod
+    .array(
+      zod.object({
+        id: zod
+          .number()
+          .min(1)
+          .describe(
+            "Approval request ID for review or release; change record ID otherwise",
+          ),
+        action: zod.enum(["review", "release", "held", "paused"]),
+        subject: zod.enum(["job", "upgrade", "change"]),
+        expiresAt: zod.string().optional(),
+      }),
+    )
+    .max(getMyNextActionsResponseItemsMax),
+  total: zod.number().min(getMyNextActionsResponseTotalMin),
+  page: zod.number().min(1),
+  pages: zod.number().min(1),
+  nextExpiry: zod
+    .string()
+    .optional()
+    .describe("Earliest active deadline across all pages"),
+  checked: zod.number().min(getMyNextActionsResponseCheckedMin),
+  attention: zod.number().min(getMyNextActionsResponseAttentionMin),
+});
+
 export const GetPolicyHistoryResponseItem = zod.object({
   id: zod.number().optional(),
   policyId: zod.number().optional(),

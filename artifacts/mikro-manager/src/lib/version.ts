@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "My next actions",
+        items: [
+          "Dashboard and My fleet show requests for your review, your approvals to check for release, and your held or paused changes.",
+          "Browse five actions per page, nearest deadline first. Links open the approval or change record without starting work.",
+        ],
+      },
+      {
         title: "Complete change calendar",
         items: [
           "Calendar counts every visible request starting on each local date, even when History has more than 30 records.",

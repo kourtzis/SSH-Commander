@@ -5,6 +5,53 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+export type PersonalActionAction =
+  (typeof PersonalActionAction)[keyof typeof PersonalActionAction];
+
+export const PersonalActionAction = {
+  review: "review",
+  release: "release",
+  held: "held",
+  paused: "paused",
+} as const;
+
+export type PersonalActionSubject =
+  (typeof PersonalActionSubject)[keyof typeof PersonalActionSubject];
+
+export const PersonalActionSubject = {
+  job: "job",
+  upgrade: "upgrade",
+  change: "change",
+} as const;
+
+export interface PersonalAction {
+  /**
+   * Approval request ID for review or release; change record ID otherwise
+   * @minimum 1
+   */
+  id: number;
+  action: PersonalActionAction;
+  subject: PersonalActionSubject;
+  expiresAt?: string;
+}
+
+export interface PersonalActionPage {
+  /** @maxItems 5 */
+  items: PersonalAction[];
+  /** @minimum 0 */
+  total: number;
+  /** @minimum 1 */
+  page: number;
+  /** @minimum 1 */
+  pages: number;
+  /** Earliest active deadline across all pages */
+  nextExpiry?: string;
+  /** @minimum 0 */
+  checked: number;
+  /** @minimum 0 */
+  attention: number;
+}
+
 export type BookBindingSource =
   (typeof BookBindingSource)[keyof typeof BookBindingSource];
 
@@ -2096,6 +2143,14 @@ export type ManageOperations200 = {
   archive?: number;
   purge?: number;
   revision?: string;
+};
+
+export type GetMyNextActionsParams = {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  page?: number;
 };
 
 export type ListFleetIssuesParams = {

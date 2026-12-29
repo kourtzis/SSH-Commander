@@ -14,6 +14,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.2.0] - 2026-12-29
 
+### My next actions
+
+- Dashboard and My fleet replace the open-approval count with personal reviews, approved requests to check for release, and the owner's held or paused changes. Policy findings and fleet health remain separate.
+- Browse five actions at a time, nearest deadline first. Expired requests disappear from the list, and access restrictions apply to both results and totals.
+- Links open the relevant approval or change record. All decisions and execution controls stay on their original pages.
+
 ### Complete change calendar
 
 - Calendar counts every visible request starting on each local date, even when History has more than 30 records. Counts and results use the viewer’s time zone across month boundaries and clock changes.

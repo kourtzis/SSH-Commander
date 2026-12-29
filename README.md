@@ -10,6 +10,12 @@ While built with Mikrotik RouterOS devices in mind, it works with any SSH-enable
 
 ## Key Features
 
+### My next actions
+
+The **Dashboard** and **My fleet** show requests that need your independent review, your approved requests to check for release, and your own held or paused changes. The nearest approval deadline appears first, in local time. Browse five items per page; the total includes all your authorized actions, regardless of the dashboard time range or History page.
+
+Select a request to inspect it in **Approvals & compliance**, or a change to open its record. These links don't approve, release, retry or resume anything. The destination still checks permissions, evidence, expiry and maintenance windows. Scoped accounts see eligible approvals for their assigned devices, never full change records. If the summary fails to load, select **Retry**; an unavailable summary is not an empty list.
+
 ### Maintenance window overlap warnings
 
 In **Automation → Runbooks & changes**, select a local start before previewing. Review the shared devices and use **View on calendar** to inspect a scheduled request without leaving the draft. The check covers your visible scheduled runbooks, not recurring Batch Jobs. It is advisory; device reservations still come from the queue. See [how intervals are compared](docs/runbooks.md#check-for-scheduling-conflicts).
@@ -621,7 +627,7 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
-**3.2.0:** Update the API and web app together and refresh open tabs to load the new calendar. No database or schedule changes are required.
+**3.2.0:** Update the API and web app together and refresh open tabs to load the complete calendar and personal dashboard actions. No database or schedule changes are required.
 
 **3.1.3:** Refresh open tabs for live approval deadlines. No database changes.
 
@@ -723,6 +729,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+`GET /api/governance/actions?page=1` requires a browser session. It returns up to five personal actions, authorized totals, the next approval expiry when available, and current policy counts. It does not make decisions or run the expiry sweep.
 
 For `POST /api/orchestration/preview`, omit `due` for now or send an ISO timestamp with an offset. The response includes visible `overlaps`, `plannedEnd`, `overlapMore` and `overlapToken` for a valid start. Return the same due time, fingerprint and overlap token on `/api/orchestration/submit`. If the server responds with 409 for a changed calendar, preview again.
 

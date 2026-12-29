@@ -18,6 +18,9 @@ import { logAudit } from "../lib/audit.js";
 import { inbox, decide, inspect } from "../lib/governance/reviews.js";
 import { activePolicy, checkPolicy, definition, evaluate, results } from "../lib/governance/compliance.js";
 import { PolicyError } from "../lib/rollout-policy.js";
+import { GetMyNextActionsQueryParams, GetMyNextActionsResponse } from "@workspace/api-zod";
+import { childLogger } from "../lib/logger.js";
+import { myNextActions } from "../lib/governance/next-actions.js";
 const router: IRouter = Router();
 const parse = <T>(schema: z.ZodType<T>, body: unknown) => {
   const r = schema.safeParse(body);
@@ -51,6 +54,28 @@ router.get("/governance", async (req, res) => {
   const definitions =
     user.role === "admin" ? await db.select().from(policies).orderBy(desc(policies.id)) : [];
   res.json({ reviews, settings, findings, policies: definitions });
+});
+router.get("/governance/actions", async (req, res): Promise<void> => {
+  if ((req as any).apiTokenAuth) throw denied();
+  const parsed = GetMyNextActionsQueryParams.strict().safeParse(req.query);
+  if (
+    !parsed.success ||
+    (req.query.page !== undefined &&
+      (typeof req.query.page !== "string" || !/^[1-9]\d{0,9}$/.test(req.query.page)))
+  ) {
+    throw new PolicyError("Invalid action page.", 400);
+  }
+  try {
+    const data = await myNextActions(await access(await signed(req)), parsed.data.page ?? 1);
+    res.json(GetMyNextActionsResponse.parse(data));
+  } catch (error) {
+    if (error instanceof PolicyError) throw error;
+    childLogger("next-actions").error(
+      { type: error instanceof Error ? error.name : "unknown" },
+      "Action summary failed",
+    );
+    res.status(500).json({ error: "Could not load your next actions. Try again." });
+  }
 });
 router.get("/governance/history", async (req, res) => {
   res.json(await results(await access(await signed(req)), true));
