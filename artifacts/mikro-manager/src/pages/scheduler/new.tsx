@@ -58,7 +58,7 @@ export default function NewSchedule() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
-  const scheduledJobs = jobs.filter(j => j.status === "scheduled");
+  const scheduledJobs = jobs.filter(j => j.status === "scheduled" && (!j.rollout || j.id === Number(jobId)));
 
   // Hydrate form from the loaded schedule (edit mode only, runs once)
   useEffect(() => {

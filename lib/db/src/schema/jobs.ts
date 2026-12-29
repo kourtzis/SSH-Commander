@@ -4,7 +4,7 @@ import {
   text,
   integer,
   timestamp,
-  json,
+  json, jsonb, uniqueIndex,
   pgEnum,
   boolean,
   index,
@@ -37,6 +37,7 @@ export const taskStatusEnum = pgEnum("task_status", [
   "failed",
   "waiting_input",
   "needs_attention",
+  "skipped",
 ]);
 
 // A batch job — runs a script across one or more routers.
@@ -47,6 +48,8 @@ export const batchJobsTable = pgTable("batch_jobs", {
   name: text("name").notNull(),
   scriptCode: text("script_code").notNull(),   // SSH commands to execute (may contain {{TAG}} variables)
   status: jobStatusEnum("status").notNull().default("pending"),
+  rollout: jsonb("rollout"),
+  launchKey: text("launch_key"),
   targetRouterIds: json("target_router_ids").$type<number[]>().notNull().default([]),  // Directly selected routers
   targetGroupIds: json("target_group_ids").$type<number[]>().notNull().default([]),    // Selected groups (resolved at runtime)
   excelData: json("excel_data").$type<Record<string, string>[]>(),  // Per-router variable rows from CSV/Excel upload
@@ -65,6 +68,7 @@ export const batchJobsTable = pgTable("batch_jobs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp("completed_at", { withTimezone: true }),       // Set when all tasks finish
 }, (table) => [
+  uniqueIndex("uq_batch_launch_key").on(table.launchKey),
   index("idx_batch_jobs_status").on(table.status),
   index("idx_batch_jobs_created_by").on(table.createdBy),
   index("idx_batch_jobs_created_at").on(table.createdAt),

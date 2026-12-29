@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 2.1.0** · [Release notes](CHANGELOG.md)
+**Version 2.2.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -9,6 +9,13 @@ While built with Mikrotik RouterOS devices in mind, it works with any SSH-enable
 ---
 
 ## Key Features
+
+### Smart Groups and staged rollouts
+
+1. In **Device Groups**, preview rules using **all** or **any**. Admins can save, edit and delete shared Smart Groups. These groups can be children of manual groups but cannot contain manual members or children. Text matching ignores case. Reachability uses the last recorded check, drift matches any out-of-sync comparison and backup age uses elapsed 24-hour periods since the latest successful capture (including unchanged captures). Missing data only matches `?` or Unknown. No rule initiates a network scan.
+2. Open **Batch Jobs → Job Templates** or **Plan rollout** in New Job. Add snippets or code and type `{{variable}}` to declare a number, boolean, IP or single text token. Do not use secrets: resolved commands are part of job history. Use normal jobs for spreadsheet inputs. Preview the actual order and script before confirming. Edits and retirement leave past jobs and saved schedules intact. Disable a schedule separately in Scheduler.
+3. Choose all at once, sequential or staged (canary first). Each dispatch handles up to 20 devices. Reaching the cumulative failure count stops the next dispatch. An unsuccessful required backup always stops dispatch. Validation checks failure signals and optional case-sensitive output text. Connection retries apply only to auto-confirm mode. Alerts follow configured alert rules. Pause and cancellation prevent further dispatches; already sent commands may finish. Resume does not approve a Continue gate. There is no rollback.
+4. Schedule once or at an interval of at least five minutes. Start time uses your browser clock. Window boundaries use the chosen IANA time zone and local start weekday, inclusive start and exclusive end. Overnight windows close the next day. Both occurrences of repeated clock minutes are valid; nonexistent minutes never match. Scheduler checks actual dispatch time, not only the planned time. Changed or empty targets and closed windows block new starts. An interrupted rollout is not replayed. Check skipped tasks and verify device state before creating a new run.
 
 ### Finding a device or job
 
@@ -573,6 +580,8 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
+**2.2.0:** Back up PostgreSQL and finish active runs before upgrading. Docker startup applies additive changes for Smart Groups, templates, rollout snapshots and skipped tasks. For a local installation run `pnpm --filter @workspace/db run push` before restarting. Existing schedules are not converted.
+
 **2.1.0:** Back up the database first. Docker startup adds the last reachability check, connection outcome and retry tracking fields automatically. For a local installation, run `pnpm --filter @workspace/db run push` before starting the new API server. The next scheduled reachability check populates the new fields. Existing tasks keep their original history.
 
 SSH Commander is designed for safe, zero-data-loss upgrades. Your data lives in the PostgreSQL database which is stored in a persistent Docker volume, completely separate from the application container.
@@ -653,6 +662,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+Automation: `POST /api/smart-groups/preview`, `POST /api/smart-groups`, `GET/POST /api/job-templates`, `DELETE /api/job-templates/:id`, `POST /api/job-templates/:id/preview`, `POST /api/job-templates/:id/start` and `POST /api/jobs/:id/rollout`. Launch requires the preview fingerprint, input values, revision and a unique request ID. Controls require the displayed batch number.
 
 The API follows the OpenAPI 3.1 specification located at `lib/api-spec/openapi.yaml`. Client code is auto-generated using [Orval](https://orval.dev/), producing:
 - **Type-safe React Query hooks** for the frontend

@@ -6,8 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BatchJobStatus } from "./batchJobStatus";
+import type { RolloutStatus } from "./rolloutStatus";
 
 export interface BatchJob {
+  rollout?: RolloutStatus;
   id: number;
   name: string;
   scriptCode: string;

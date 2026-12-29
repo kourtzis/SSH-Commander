@@ -45,6 +45,7 @@ async function loadPlan(tx: Transaction, id: number, actor: Actor, lock: boolean
     .from(jobs)
     .where(and(eq(jobs.id, id), visible(actor)));
   const [source] = await (lock ? sourceQuery.for("update") : sourceQuery);
+  if (source?.rollout) throw new RetryConflict("Preview a new run from Job Templates.");
   if (!source || !["completed", "failed"].includes(source.status)) {
     throw new RetryConflict("Only finished jobs can be retried.");
   }

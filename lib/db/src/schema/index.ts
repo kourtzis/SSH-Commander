@@ -3,6 +3,7 @@ export * from "./routers";
 export * from "./groups";
 export * from "./snippets";
 export * from "./jobs";
+export * from "./job_templates";
 export * from "./job_retry_targets";
 export * from "./schedules";
 export * from "./credential_profiles";

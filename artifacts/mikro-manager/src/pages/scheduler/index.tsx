@@ -1,3 +1,4 @@
+import {windowLabel} from "../jobs/rollout-settings";
 import { useState, useMemo } from "react";
 import { useListSchedules, useListJobs } from "@workspace/api-client-react";
 import { useSchedulesMutations } from "@/hooks/use-mutations";
@@ -249,12 +250,12 @@ export default function SchedulerList() {
             return (
               <Card key={s.id} className="glass-panel">
                 <CardContent className="py-4">
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="text-primary">{typeIcon(s.type)}</div>
                       <div className="min-w-0">
                         <div className="font-medium truncate">{s.name}</div>
-                        <div className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
+                        <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-2 mt-0.5">
                           <span>{formatScheduleType(s.type, s)}</span>
                           <span className="text-white/20">|</span>
                           <span>Job: {job?.name ?? `#${s.jobId}`}</span>
@@ -265,6 +266,8 @@ export default function SchedulerList() {
                             </>
                           )}
                         </div>
+                        {job?.rollout&&<p className="text-sm mt-1">{windowLabel(job.rollout.settings.window)}</p>}
+                        {s.lastOutcome&&<p className="text-sm mt-1">{s.lastOutcome}</p>}
                         {s.nextRunAt && (
                           <div className="text-xs text-primary/70 mt-0.5">
                             Next: {new Date(s.nextRunAt).toLocaleString()}

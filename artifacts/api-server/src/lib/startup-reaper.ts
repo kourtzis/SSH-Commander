@@ -18,7 +18,7 @@
 // genuine unrecoverable orphan and is correctly failed here.
 
 import { db, batchJobsTable, jobTasksTable, upgradeRunsTable, upgradeTasksTable } from "@workspace/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { childLogger } from "./logger.js";
 
 const log = childLogger("startup-reaper");
@@ -27,6 +27,8 @@ const INTERRUPTED = "Interrupted by server restart";
 
 export async function reapOrphanedJobs(): Promise<void> {
   try {
+    // No task that has not been dispatched should be reported as an uncertain failure.
+    await db.execute(sql`update job_tasks t set status='skipped', completed_at=now(),error_message='Not dispatched before restart' from batch_jobs j where j.id=t.job_id and j.rollout is not null and j.status='running' and t.status='pending'`);
     // 1. Fail orphaned per-router tasks (pending/running/waiting_input).
     const failedTasks = await db
       .update(jobTasksTable)
@@ -39,6 +41,10 @@ export async function reapOrphanedJobs(): Promise<void> {
       .where(inArray(jobTasksTable.status, ["pending", "running", "waiting_input"]))
       .returning({ id: jobTasksTable.id });
 
+    await db.execute(sql`update batch_jobs j set rollout=rollout || jsonb_build_object('phase','interrupted','paused',false,'events',(rollout->'events') || jsonb_build_array('Interrupted by restart; verify before retrying')),
+      failed_tasks=(select count(*) from job_tasks t where t.job_id=j.id and status='failed'),
+      completed_tasks=(select count(*) from job_tasks t where t.job_id=j.id and status='success')
+      where j.rollout is not null and j.status='running'`);
     // 2. Fail the parent jobs that were still running. Recurring schedule
     //    templates stay "scheduled" and are untouched.
     const failedJobs = await db

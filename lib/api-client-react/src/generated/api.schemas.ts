@@ -228,7 +228,260 @@ export interface ImportRoutersResponse {
   results: ImportRouterResult[];
 }
 
+export type SmartRuleField =
+  (typeof SmartRuleField)[keyof typeof SmartRuleField];
+
+export const SmartRuleField = {
+  model: "model",
+  vendor: "vendor",
+  osVersion: "osVersion",
+  reachable: "reachable",
+  backupOlderDays: "backupOlderDays",
+  drift: "drift",
+} as const;
+
+export interface SmartRule {
+  field: SmartRuleField;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  value: string;
+}
+
+export type SmartFilterMatch =
+  (typeof SmartFilterMatch)[keyof typeof SmartFilterMatch];
+
+export const SmartFilterMatch = {
+  all: "all",
+  any: "any",
+} as const;
+
+export interface SmartFilter {
+  match: SmartFilterMatch;
+  /**
+   * @minItems 1
+   * @maxItems 12
+   */
+  rules: SmartRule[];
+}
+
+export interface SmartGroupDraft {
+  /** @minimum 1 */
+  id?: number;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  /** @maxLength 500 */
+  description?: string;
+  smartRules: SmartFilter;
+}
+
+export interface TargetDevice {
+  id: number;
+  name: string;
+  ipAddress: string;
+}
+
+export interface TargetPreview {
+  devices: TargetDevice[];
+  fingerprint: string;
+  script?: string;
+  windowOpen?: boolean;
+}
+
+export type JobVariableKind =
+  (typeof JobVariableKind)[keyof typeof JobVariableKind];
+
+export const JobVariableKind = {
+  text: "text",
+  number: "number",
+  boolean: "boolean",
+  ip: "ip",
+} as const;
+
+export interface JobVariable {
+  /** @pattern ^[A-Za-z][A-Za-z0-9_]{0,39}$ */
+  name: string;
+  kind: JobVariableKind;
+}
+
+export interface MaintenanceWindow {
+  /** @maxLength 80 */
+  zone: string;
+  /**
+   * @minItems 1
+   * @maxItems 7
+   */
+  days: number[];
+  /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
+  start: string;
+  /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
+  end: string;
+}
+
+export type RolloutSettingsStrategy =
+  (typeof RolloutSettingsStrategy)[keyof typeof RolloutSettingsStrategy];
+
+export const RolloutSettingsStrategy = {
+  parallel: "parallel",
+  sequential: "sequential",
+  staged: "staged",
+} as const;
+
+export type RolloutSettingsNotify =
+  (typeof RolloutSettingsNotify)[keyof typeof RolloutSettingsNotify];
+
+export const RolloutSettingsNotify = {
+  all: "all",
+  failures: "failures",
+  none: "none",
+} as const;
+
+export interface RolloutSettings {
+  strategy: RolloutSettingsStrategy;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  canary: number;
+  /**
+   * @minimum 1
+   * @maximum 250
+   */
+  batchSize: number;
+  /**
+   * @minimum 0
+   * @maximum 86400
+   */
+  delaySeconds: number;
+  /**
+   * @minimum 1
+   * @maximum 5000
+   */
+  stopAt: number;
+  requireContinue: boolean;
+  preBackup: boolean;
+  /** @maxLength 250 */
+  validateContains: string;
+  notify: RolloutSettingsNotify;
+  window?: MaintenanceWindow;
+}
+
+export interface JobBlueprint {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /**
+   * @minLength 1
+   * @maxLength 32000
+   */
+  scriptCode: string;
+  /** @maxItems 30 */
+  inputs: JobVariable[];
+  /** @maxItems 5000 */
+  targetRouterIds: number[];
+  /** @maxItems 100 */
+  targetGroupIds: number[];
+  autoConfirm: boolean;
+  /**
+   * @minimum 1
+   * @maximum 3600
+   */
+  timeoutSeconds: number;
+  /**
+   * @minimum 0
+   * @maximum 10
+   */
+  retryCount: number;
+  /**
+   * @minimum 0
+   * @maximum 300
+   */
+  retryBackoffSeconds: number;
+  settings: RolloutSettings;
+}
+
+export interface BlueprintDraft {
+  /** @minimum 1 */
+  id?: number;
+  /** @minimum 1 */
+  revision?: number;
+  definition: JobBlueprint;
+}
+
+export interface JobBlueprintRecord {
+  id: number;
+  revision: number;
+  definition: JobBlueprint;
+}
+
+export type TemplateInputValues = { [key: string]: string };
+
+export interface TemplateInput {
+  /** @minimum 1 */
+  revision: number;
+  values: TemplateInputValues;
+}
+
+export type LaunchTemplateValues = { [key: string]: string };
+
+export interface LaunchTemplate {
+  /** @minimum 1 */
+  revision: number;
+  values: LaunchTemplateValues;
+  /** @pattern ^[0-9a-f]{64}$ */
+  fingerprint: string;
+  requestId: string;
+  scheduledAt?: string;
+  /**
+   * @minimum 5
+   * @maximum 525600
+   */
+  intervalMinutes?: number;
+}
+
+export interface RolloutStatus {
+  templateId: number;
+  revision: number;
+  settings: RolloutSettings;
+  fingerprint: string;
+  batch: number;
+  batches: number;
+  phase: string;
+  paused: boolean;
+  cancelled: boolean;
+  readyAt?: string;
+  events: string[];
+}
+
+export type RolloutControlAction =
+  (typeof RolloutControlAction)[keyof typeof RolloutControlAction];
+
+export const RolloutControlAction = {
+  pause: "pause",
+  resume: "resume",
+  continue: "continue",
+  cancel: "cancel",
+} as const;
+
+export interface RolloutControl {
+  action: RolloutControlAction;
+  /** @minimum 0 */
+  batch: number;
+}
+
+export interface AutomationReceipt {
+  id: number;
+  scheduleId?: number;
+}
+
 export interface RouterGroup {
+  smartRules?: SmartFilter;
   id: number;
   name: string;
   description?: string;
@@ -237,6 +490,7 @@ export interface RouterGroup {
 }
 
 export interface RouterGroupWithMembers {
+  smartRules?: SmartFilter;
   id: number;
   name: string;
   description?: string;
@@ -321,6 +575,7 @@ export const BatchJobStatus = {
 } as const;
 
 export interface BatchJob {
+  rollout?: RolloutStatus;
   id: number;
   name: string;
   scriptCode: string;
@@ -362,6 +617,7 @@ export const JobTaskStatus = {
   failed: "failed",
   waiting_input: "waiting_input",
   needs_attention: "needs_attention",
+  skipped: "skipped",
 } as const;
 
 export interface JobTask {
@@ -389,6 +645,7 @@ The SSH session itself succeeded; this flags suspicious output.
 }
 
 export interface BatchJobWithTasks {
+  rollout?: RolloutStatus;
   retryOfId?: number;
   retryJobIds?: number[];
   id: number;
@@ -454,6 +711,7 @@ export const ScheduleType = {
 } as const;
 
 export interface Schedule {
+  lastOutcome?: string;
   id: number;
   name: string;
   jobId: number;

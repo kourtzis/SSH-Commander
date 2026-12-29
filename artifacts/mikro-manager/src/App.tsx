@@ -17,6 +17,7 @@ const Groups = React.lazy(() => import("@/pages/groups"));
 const Snippets = React.lazy(() => import("@/pages/snippets"));
 const JobsList = React.lazy(() => import("@/pages/jobs/index"));
 const NewJob = React.lazy(() => import("@/pages/jobs/new"));
+const Templates = React.lazy(() => import("@/pages/jobs/templates"));
 const JobDetail = React.lazy(() => import("@/pages/jobs/detail"));
 const Users = React.lazy(() => import("@/pages/users"));
 const SchedulerList = React.lazy(() => import("@/pages/scheduler/index"));
@@ -81,6 +82,7 @@ const ProtectedGroups = () => <ProtectedRoute component={Groups} />;
 const ProtectedSnippets = () => <ProtectedRoute component={Snippets} />;
 const ProtectedJobsList = () => <ProtectedRoute component={JobsList} />;
 const ProtectedNewJob = () => <ProtectedRoute component={NewJob} />;
+const ProtectedTemplates = () => <ProtectedRoute component={Templates} />;
 const ProtectedJobDetail = () => <ProtectedRoute component={JobDetail} />;
 const ProtectedSchedulerList = () => <ProtectedRoute component={SchedulerList} />;
 const ProtectedNewSchedule = () => <ProtectedRoute component={NewSchedule} />;
@@ -107,6 +109,7 @@ function Router() {
         <Route path="/snippets" component={ProtectedSnippets} />
         <Route path="/jobs" component={ProtectedJobsList} />
         <Route path="/jobs/new" component={ProtectedNewJob} />
+        <Route path="/jobs/templates" component={ProtectedTemplates} />
         <Route path="/jobs/:id" component={ProtectedJobDetail} />
         <Route path="/scheduler" component={ProtectedSchedulerList} />
         <Route path="/scheduler/new" component={ProtectedNewSchedule} />

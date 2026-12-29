@@ -4,6 +4,10 @@
 // targets a group, resolveRouterIds() walks the tree to collect all routers.
 
 import { Router, type IRouter } from "express";
+import { inventoryFacts, validRules, members } from "../lib/smart-groups.js";
+import { SaveSmartGroupBody } from "@workspace/api-zod";
+import { isNotNull } from "drizzle-orm";
+import rateLimit from "express-rate-limit";
 import { logAudit } from "../lib/audit.js";
 import { db, routerGroupsTable, groupRoutersTable, groupSubgroupsTable, routersTable } from "@workspace/db";
 import { eq, and, inArray, sql } from "drizzle-orm";
@@ -24,6 +28,29 @@ const MoveGroupBody = z.object({
 
 const router: IRouter = Router();
 
+router.post("/smart-groups/preview", rateLimit({windowMs:60000, limit:60}), async (req,res)=>{
+  requireAuth(req);
+  if(!validRules(req.body)){res.status(400).json({error:"Check the rule values."});return;}
+  res.json({devices:members(req.body,await inventoryFacts()),fingerprint:""});
+});
+
+// Only administrators can change shared membership, including membership
+// used by other operators' recurring runs. All inventory readers can preview.
+router.post("/smart-groups", async (req,res)=>{
+  await requireAdminAuth(req);
+  const parsed=SaveSmartGroupBody.safeParse(req.body);
+  if(!parsed.success || !parsed.data.name.trim() || !validRules(parsed.data.smartRules) || (parsed.data.id && !Number.isSafeInteger(parsed.data.id))){res.status(400).json({error:"Check the name and rule values."});return;}
+  const {id,...data}=parsed.data;
+  const [group]=id?await db.update(routerGroupsTable).set(data).where(and(eq(routerGroupsTable.id,id),isNotNull(routerGroupsTable.smartRules))).returning():await db.insert(routerGroupsTable).values(data).returning();
+  if(!group){res.status(404).json({error:"Smart group unavailable"});return;}
+  void logAudit(req,id?"group.update":"group.create",{resourceType:"group",resourceId:group.id,resourceName:group.name});
+  res.json(group);
+});
+async function smartParent(id:number|null|undefined){
+  if(!id) return false;
+  const [row]=await db.select({rules:routerGroupsTable.smartRules}).from(routerGroupsTable).where(eq(routerGroupsTable.id,id));
+  return !!row?.rules;
+}
 router.get("/groups", async (req, res) => {
   requireAuth(req);
   const groups = await db.select().from(routerGroupsTable).orderBy(routerGroupsTable.name);
@@ -51,6 +78,11 @@ router.get("/groups-counts", async (req, res) => {
     if (!counts[row.groupId]) counts[row.groupId] = { subgroups: 0, devices: 0 };
     counts[row.groupId].devices = row.count;
   }
+  const smart=await db.select().from(routerGroupsTable).where(isNotNull(routerGroupsTable.smartRules));
+  if(smart.length){
+    const facts=await inventoryFacts();
+    for(const g of smart)counts[g.id]={devices:members(g.smartRules,facts).length,subgroups:0};
+  }
   res.json(counts);
 });
 
@@ -62,6 +94,7 @@ router.post("/groups", async (req, res) => {
     res.status(400).json({ error: "Invalid request body" });
     return;
   }
+  if(await smartParent(parsed.data.parentId)){res.status(400).json({error:"Smart groups cannot contain subgroups"});return;}
   const [newGroup] = await db
     .insert(routerGroupsTable)
     .values(parsed.data)
@@ -103,6 +136,7 @@ router.get("/groups/:id", async (req, res) => {
       .where(eq(routerGroupsTable.parentId, id)),
   ]);
 
+  if(group.smartRules)for(const {id:routerId} of members(group.smartRules,await inventoryFacts()))groupRouterLinks.push({routerId});
   const childIds = new Set([
     ...subgroupLinks.map(s => s.childGroupId),
     ...parentIdChildren.map(c => c.id),
@@ -144,6 +178,7 @@ router.put("/groups/:id", async (req, res) => {
     res.status(400).json({ error: "Invalid request body" });
     return;
   }
+  if(parsed.data.parentId===id || await smartParent(parsed.data.parentId)){res.status(400).json({error:"Invalid parent group"});return;}
   const updates: Record<string, any> = {};
   if (parsed.data.name !== undefined) updates.name = parsed.data.name;
   if (parsed.data.description !== undefined) updates.description = parsed.data.description;
@@ -187,6 +222,7 @@ router.put("/groups/:id/move", async (req, res) => {
 
   if (newParentId !== null) {
     const [targetParent] = await db.select().from(routerGroupsTable).where(eq(routerGroupsTable.id, newParentId)).limit(1);
+    if(targetParent?.smartRules){res.status(400).json({error:"Smart groups cannot contain subgroups"});return;}
     if (!targetParent) { res.status(404).json({ error: "Target parent group not found" }); return; }
 
     // Walk descendants of the group being moved to prevent circular references
@@ -262,6 +298,7 @@ router.post("/groups/:id/members", async (req, res) => {
     res.status(400).json({ error: "Invalid request body" });
     return;
   }
+  if(await smartParent(groupId)){res.status(400).json({error:"Smart membership is computed from rules"});return;}
   const { type, memberId } = parsed.data;
   if (type === "router") {
     await db
@@ -317,6 +354,7 @@ router.delete("/groups/:id/members", async (req, res) => {
     res.status(400).json({ error: "Invalid request body" });
     return;
   }
+  if(await smartParent(groupId)){res.status(400).json({error:"Smart membership is computed from rules"});return;}
   const { type, memberId } = parsed.data;
   if (type === "router") {
     await db

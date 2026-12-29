@@ -13,7 +13,7 @@ interface TargetSelectorProps {
 
 export function TargetSelector({ selectedRouterIds, selectedGroupIds, onChange }: TargetSelectorProps) {
   const { data: routers = [], isSuccess, isError } = useListRouters();
-  const { data: groups = [] } = useListGroups();
+  const { data: groups = [], isSuccess: groupsLoaded } = useListGroups();
   
   const [search, setSearch] = React.useState("");
 
@@ -30,6 +30,7 @@ export function TargetSelector({ selectedRouterIds, selectedGroupIds, onChange }
   }, [groups, search]);
 
   const byId = useMemo(() => new Map(routers.map(r => [r.id, r])), [routers]);
+  const missingGroups = groupsLoaded ? selectedGroupIds.filter(id=>!groups.some(g=>g.id===id)) : [];
   const missing = selectedRouterIds.filter(id => !byId.has(id));
   const toggleRouter = (id: number) => {
     if (selectedRouterIds.includes(id)) {
@@ -60,9 +61,11 @@ export function TargetSelector({ selectedRouterIds, selectedGroupIds, onChange }
         </ul>
         {missing.length > 0 && <p role="alert">Some devices are unavailable. <button className="underline" onClick={() => onChange(selectedRouterIds.filter(id => byId.has(id)), selectedGroupIds)}>Remove unavailable devices</button></p>}
       </div>}
+      {missingGroups.length>0&&<p role="alert">Some groups are unavailable. <button className="underline" onClick={()=>onChange(selectedRouterIds,selectedGroupIds.filter(id=>!missingGroups.includes(id)))}>Remove unavailable groups</button></p>}
       <div className="relative">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input 
+          aria-label="Search devices or groups"
           placeholder="Search devices or groups..." 
           className="pl-9" 
           value={search}
@@ -86,7 +89,7 @@ export function TargetSelector({ selectedRouterIds, selectedGroupIds, onChange }
                     onCheckedChange={() => toggleGroup(g.id)}
                   />
                   <Folder className="w-4 h-4 text-primary/70 shrink-0" />
-                  <span className="text-sm truncate">{g.name}</span>
+                  <span className="text-sm truncate">{g.name}{g.smartRules ? " · Smart" : ""}</span>
                 </label>
               ))}
             </div>

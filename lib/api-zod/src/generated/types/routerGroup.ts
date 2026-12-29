@@ -5,8 +5,10 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+import type { SmartFilter } from "./smartFilter";
 
 export interface RouterGroup {
+  smartRules?: SmartFilter;
   id: number;
   name: string;
   description?: string;

@@ -1,4 +1,6 @@
 import { Router, type IRouter, type Request } from "express";
+import {windowOpen} from "../lib/rollout-policy.js";
+import type {RolloutStatus} from "@workspace/api-zod";
 import { logAudit } from "../lib/audit.js";
 import { db, schedulesTable, batchJobsTable } from "@workspace/db";
 import { eq, sql, and } from "drizzle-orm";
@@ -56,7 +58,8 @@ router.get("/schedules", async (req, res) => {
   res.json(schedules);
 });
 
-router.get("/schedules/:id", async (req, res) => {
+router.get("/schedules/:id", async (req, res, next) => {
+  if(req.params.id==="calendar"){next();return;}
   const id = parseInt(req.params.id);
   const { schedule } = await requireScheduleAccess(req, id);
   res.json(schedule);
@@ -157,7 +160,7 @@ router.post("/schedules", async (req, res) => {
     return;
   }
 
-  if (job.status !== "scheduled") {
+  if (job.rollout || job.status !== "scheduled") {
     res.status(400).json({ error: "Only jobs saved with 'Schedule' mode can be used as templates" });
     return;
   }
@@ -229,7 +232,7 @@ router.post("/schedules", async (req, res) => {
 router.put("/schedules/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   // 1.14.0: ownership-checked. Admin overrides via the requireScheduleAccess helper.
-  await requireScheduleAccess(req, id);
+  const { user } = await requireScheduleAccess(req, id);
   const {
     name,
     enabled,
@@ -256,6 +259,10 @@ router.put("/schedules/:id", async (req, res) => {
     return;
   }
 
+  if(jobId!==undefined && jobId!==existing.jobId){
+    const [snapshot]=await db.select({rollout:batchJobsTable.rollout}).from(batchJobsTable).where(eq(batchJobsTable.id,existing.jobId));
+    if(user.role!=="admin" || snapshot?.rollout){res.status(409).json({error:"Create a new rollout schedule to change the job"});return;}
+  }
   // If a new job is provided, ensure it exists and is a scheduled-template job
   if (jobId !== undefined && jobId !== existing.jobId) {
     const [job] = await db.select().from(batchJobsTable).where(eq(batchJobsTable.id, jobId)).limit(1);
@@ -263,7 +270,7 @@ router.put("/schedules/:id", async (req, res) => {
       res.status(404).json({ error: "Job not found" });
       return;
     }
-    if (job.status !== "scheduled") {
+    if (job.rollout || job.status !== "scheduled") {
       res.status(400).json({ error: "Only jobs saved with 'Schedule' mode can be used as templates" });
       return;
     }
@@ -390,21 +397,25 @@ router.get("/schedules/calendar", async (req, res) => {
   const monthStart = new Date(year, month - 1, 1, 0, 0, 0, 0);
   const monthEnd = new Date(year, month, 1, 0, 0, 0, 0); // exclusive
 
-  const schedules = await db.select().from(schedulesTable).where(eq(schedulesTable.enabled, true));
-  const jobs = await db.select({ id: batchJobsTable.id, name: batchJobsTable.name }).from(batchJobsTable);
-  const jobMap = new Map(jobs.map((j) => [j.id, j.name]));
+  const actor=await getCurrentUser(req);
+  if(!actor){res.status(401).json({error:"Unauthorized"});return;}
+  const schedules = await db.select().from(schedulesTable).where(and(eq(schedulesTable.enabled, true),actor.role==='admin'?undefined:eq(schedulesTable.createdBy,actor.id)));
+  const jobs = await db.select({ id: batchJobsTable.id, name: batchJobsTable.name,rollout:batchJobsTable.rollout }).from(batchJobsTable);
+  const jobMap = new Map(jobs.map((j) => [j.id, j]));
 
   type Entry = { scheduleId: number; scheduleName: string; jobName: string; datetime: string };
   const entries: Entry[] = [];
 
   for (const s of schedules) {
-    const jobName = jobMap.get(s.jobId) ?? `Job #${s.jobId}`;
+    const snapshot=jobMap.get(s.jobId);
+    const w=(snapshot?.rollout as RolloutStatus | undefined)?.settings.window;
+    const name=snapshot?.name??`Job #${s.jobId}`;
     const push = (d: Date) => {
       if (d >= monthStart && d < monthEnd) {
         entries.push({
           scheduleId: s.id,
           scheduleName: s.name,
-          jobName,
+          jobName:w?`${name} · ${windowOpen(w,d)?"Allowed":"Outside window"} · ${w.start}–${w.end} ${w.zone}`:name,
           datetime: d.toISOString(),
         });
       }

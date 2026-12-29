@@ -1,4 +1,4 @@
-export const APP_VERSION = "2.1.0";
+export const APP_VERSION = "2.2.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,21 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "2.2.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Smart Groups and staged rollouts",
+        items: [
+          "Combine model, vendor, OS, reachability, backup age and drift filters. Preview membership before saving a shared Smart Group.",
+          "Create, duplicate, edit and retire personal job templates with typed inputs. Preview the resolved script and devices before starting or scheduling a revision.",
+          "Run in parallel, sequentially or in canary batches. Require backups, validate output, set a failure threshold and pause, resume, continue or cancel from job details.",
+          "Set time-zone-aware maintenance windows. Scheduler shows skipped starts and the calendar respects job ownership. A changed target set requires a fresh review.",
+        ],
+      },
+    ],
+  },
   {
     version: "2.1.0",
     date: "2026-12-29",

@@ -38,6 +38,7 @@ export const schedulesTable = pgTable("schedules", {
   nthWeek: integer("nth_week"),
   nthWeekday: integer("nth_weekday"),
   nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+  lastOutcome: text("last_outcome"),
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   enabled: boolean("enabled").notNull().default(true),
   runCount: integer("run_count").notNull().default(0),

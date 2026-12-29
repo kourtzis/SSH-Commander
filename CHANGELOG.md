@@ -12,6 +12,18 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [2.2.0] - 2026-12-29
+
+### Smart Groups and staged rollouts
+
+- Combine model, vendor, OS, reachability, backup age and drift filters. Preview membership before saving a shared Smart Group.
+- Create, duplicate, edit and retire personal job templates with typed inputs. Preview the resolved script and devices before starting or scheduling a revision.
+- Run in parallel, sequentially or in canary batches. Require backups, validate output, set a failure threshold and pause, resume, continue or cancel from job details.
+- Set time-zone-aware maintenance windows. Scheduler shows skipped starts and the calendar respects job ownership. A changed target set requires a fresh review.
+- Back up PostgreSQL and finish active runs before upgrading. Docker startup applies additive changes for Smart Groups, templates, rollout snapshots and skipped tasks. For a local installation run `pnpm --filter @workspace/db run push` before restarting. Existing schedules are not converted.
+
+---
+
 ## [2.1.0] - 2026-12-29
 
 ### Navigation and devices

@@ -30,6 +30,7 @@ import type {
   ApiTokenInput,
   AuditPage,
   AuthResponse,
+  AutomationReceipt,
   BackupDiff,
   BackupPage,
   BackupRunInput,
@@ -37,6 +38,7 @@ import type {
   BackupSettings,
   BatchJob,
   BatchJobWithTasks,
+  BlueprintDraft,
   ConfigBackup,
   CreateGroupRequest,
   CreateJobRequest,
@@ -65,6 +67,8 @@ import type {
   HealthStatus,
   ImportRoutersRequest,
   ImportRoutersResponse,
+  JobBlueprintRecord,
+  LaunchTemplate,
   ListAlertEventsParams,
   ListApiTokensParams,
   ListAuditLogParams,
@@ -80,6 +84,7 @@ import type {
   RetryConfirmation,
   RetryPreview,
   RetryReceipt,
+  RolloutControl,
   Router,
   RouterGroup,
   RouterGroupWithMembers,
@@ -89,7 +94,11 @@ import type {
   Schedule,
   ScheduleCalendarEntry,
   SearchJobOutputsParams,
+  SmartFilter,
+  SmartGroupDraft,
   Snippet,
+  TargetPreview,
+  TemplateInput,
   TotpCodeInput,
   TotpConfirmResult,
   TotpDisableInput,
@@ -1579,6 +1588,684 @@ export const useImportRouters = <
   TContext
 > => {
   return useMutation(getImportRoutersMutationOptions(options));
+};
+
+/**
+ * @summary Preview live membership
+ */
+export const getPreviewSmartGroupUrl = () => {
+  return `/api/smart-groups/preview`;
+};
+
+export const previewSmartGroup = async (
+  smartFilter: SmartFilter,
+  options?: RequestInit,
+): Promise<TargetPreview> => {
+  return customFetch<TargetPreview>(getPreviewSmartGroupUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(smartFilter),
+  });
+};
+
+export const getPreviewSmartGroupMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewSmartGroup>>,
+    TError,
+    { data: BodyType<SmartFilter> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewSmartGroup>>,
+  TError,
+  { data: BodyType<SmartFilter> },
+  TContext
+> => {
+  const mutationKey = ["previewSmartGroup"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewSmartGroup>>,
+    { data: BodyType<SmartFilter> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewSmartGroup(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewSmartGroupMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewSmartGroup>>
+>;
+export type PreviewSmartGroupMutationBody = BodyType<SmartFilter>;
+export type PreviewSmartGroupMutationError = ErrorType<void>;
+
+/**
+ * @summary Preview live membership
+ */
+export const usePreviewSmartGroup = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewSmartGroup>>,
+    TError,
+    { data: BodyType<SmartFilter> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewSmartGroup>>,
+  TError,
+  { data: BodyType<SmartFilter> },
+  TContext
+> => {
+  return useMutation(getPreviewSmartGroupMutationOptions(options));
+};
+
+/**
+ * @summary Create or edit a shared smart group
+ */
+export const getSaveSmartGroupUrl = () => {
+  return `/api/smart-groups`;
+};
+
+export const saveSmartGroup = async (
+  smartGroupDraft: SmartGroupDraft,
+  options?: RequestInit,
+): Promise<RouterGroup> => {
+  return customFetch<RouterGroup>(getSaveSmartGroupUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(smartGroupDraft),
+  });
+};
+
+export const getSaveSmartGroupMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveSmartGroup>>,
+    TError,
+    { data: BodyType<SmartGroupDraft> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveSmartGroup>>,
+  TError,
+  { data: BodyType<SmartGroupDraft> },
+  TContext
+> => {
+  const mutationKey = ["saveSmartGroup"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveSmartGroup>>,
+    { data: BodyType<SmartGroupDraft> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveSmartGroup(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveSmartGroupMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveSmartGroup>>
+>;
+export type SaveSmartGroupMutationBody = BodyType<SmartGroupDraft>;
+export type SaveSmartGroupMutationError = ErrorType<void>;
+
+/**
+ * @summary Create or edit a shared smart group
+ */
+export const useSaveSmartGroup = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveSmartGroup>>,
+    TError,
+    { data: BodyType<SmartGroupDraft> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveSmartGroup>>,
+  TError,
+  { data: BodyType<SmartGroupDraft> },
+  TContext
+> => {
+  return useMutation(getSaveSmartGroupMutationOptions(options));
+};
+
+/**
+ * @summary List reusable jobs
+ */
+export const getListJobTemplatesUrl = () => {
+  return `/api/job-templates`;
+};
+
+export const listJobTemplates = async (
+  options?: RequestInit,
+): Promise<JobBlueprintRecord[]> => {
+  return customFetch<JobBlueprintRecord[]>(getListJobTemplatesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListJobTemplatesQueryKey = () => {
+  return [`/api/job-templates`] as const;
+};
+
+export const getListJobTemplatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listJobTemplates>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listJobTemplates>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListJobTemplatesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listJobTemplates>>
+  > = ({ signal }) => listJobTemplates({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listJobTemplates>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListJobTemplatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listJobTemplates>>
+>;
+export type ListJobTemplatesQueryError = ErrorType<void>;
+
+/**
+ * @summary List reusable jobs
+ */
+
+export function useListJobTemplates<
+  TData = Awaited<ReturnType<typeof listJobTemplates>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listJobTemplates>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListJobTemplatesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Save a new template or revision
+ */
+export const getSaveJobTemplateUrl = () => {
+  return `/api/job-templates`;
+};
+
+export const saveJobTemplate = async (
+  blueprintDraft: BlueprintDraft,
+  options?: RequestInit,
+): Promise<JobBlueprintRecord> => {
+  return customFetch<JobBlueprintRecord>(getSaveJobTemplateUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(blueprintDraft),
+  });
+};
+
+export const getSaveJobTemplateMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveJobTemplate>>,
+    TError,
+    { data: BodyType<BlueprintDraft> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveJobTemplate>>,
+  TError,
+  { data: BodyType<BlueprintDraft> },
+  TContext
+> => {
+  const mutationKey = ["saveJobTemplate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveJobTemplate>>,
+    { data: BodyType<BlueprintDraft> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveJobTemplate(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveJobTemplateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveJobTemplate>>
+>;
+export type SaveJobTemplateMutationBody = BodyType<BlueprintDraft>;
+export type SaveJobTemplateMutationError = ErrorType<void>;
+
+/**
+ * @summary Save a new template or revision
+ */
+export const useSaveJobTemplate = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveJobTemplate>>,
+    TError,
+    { data: BodyType<BlueprintDraft> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveJobTemplate>>,
+  TError,
+  { data: BodyType<BlueprintDraft> },
+  TContext
+> => {
+  return useMutation(getSaveJobTemplateMutationOptions(options));
+};
+
+/**
+ * @summary Retire a reusable template
+ */
+export const getRetireJobTemplateUrl = (id: number) => {
+  return `/api/job-templates/${id}`;
+};
+
+export const retireJobTemplate = async (
+  id: number,
+  options?: RequestInit,
+): Promise<AutomationReceipt> => {
+  return customFetch<AutomationReceipt>(getRetireJobTemplateUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getRetireJobTemplateMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retireJobTemplate>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof retireJobTemplate>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["retireJobTemplate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof retireJobTemplate>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return retireJobTemplate(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RetireJobTemplateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof retireJobTemplate>>
+>;
+
+export type RetireJobTemplateMutationError = ErrorType<void>;
+
+/**
+ * @summary Retire a reusable template
+ */
+export const useRetireJobTemplate = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof retireJobTemplate>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof retireJobTemplate>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getRetireJobTemplateMutationOptions(options));
+};
+
+/**
+ * @summary Validate inputs and resolve targets
+ */
+export const getPreviewTemplateRunUrl = (id: number) => {
+  return `/api/job-templates/${id}/preview`;
+};
+
+export const previewTemplateRun = async (
+  id: number,
+  templateInput: TemplateInput,
+  options?: RequestInit,
+): Promise<TargetPreview> => {
+  return customFetch<TargetPreview>(getPreviewTemplateRunUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(templateInput),
+  });
+};
+
+export const getPreviewTemplateRunMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewTemplateRun>>,
+    TError,
+    { id: number; data: BodyType<TemplateInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewTemplateRun>>,
+  TError,
+  { id: number; data: BodyType<TemplateInput> },
+  TContext
+> => {
+  const mutationKey = ["previewTemplateRun"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewTemplateRun>>,
+    { id: number; data: BodyType<TemplateInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return previewTemplateRun(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewTemplateRunMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewTemplateRun>>
+>;
+export type PreviewTemplateRunMutationBody = BodyType<TemplateInput>;
+export type PreviewTemplateRunMutationError = ErrorType<void>;
+
+/**
+ * @summary Validate inputs and resolve targets
+ */
+export const usePreviewTemplateRun = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewTemplateRun>>,
+    TError,
+    { id: number; data: BodyType<TemplateInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewTemplateRun>>,
+  TError,
+  { id: number; data: BodyType<TemplateInput> },
+  TContext
+> => {
+  return useMutation(getPreviewTemplateRunMutationOptions(options));
+};
+
+/**
+ * @summary Confirm a run or a schedule
+ */
+export const getStartTemplateRunUrl = (id: number) => {
+  return `/api/job-templates/${id}/start`;
+};
+
+export const startTemplateRun = async (
+  id: number,
+  launchTemplate: LaunchTemplate,
+  options?: RequestInit,
+): Promise<AutomationReceipt> => {
+  return customFetch<AutomationReceipt>(getStartTemplateRunUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(launchTemplate),
+  });
+};
+
+export const getStartTemplateRunMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startTemplateRun>>,
+    TError,
+    { id: number; data: BodyType<LaunchTemplate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startTemplateRun>>,
+  TError,
+  { id: number; data: BodyType<LaunchTemplate> },
+  TContext
+> => {
+  const mutationKey = ["startTemplateRun"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startTemplateRun>>,
+    { id: number; data: BodyType<LaunchTemplate> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return startTemplateRun(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartTemplateRunMutationResult = NonNullable<
+  Awaited<ReturnType<typeof startTemplateRun>>
+>;
+export type StartTemplateRunMutationBody = BodyType<LaunchTemplate>;
+export type StartTemplateRunMutationError = ErrorType<void>;
+
+/**
+ * @summary Confirm a run or a schedule
+ */
+export const useStartTemplateRun = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startTemplateRun>>,
+    TError,
+    { id: number; data: BodyType<LaunchTemplate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof startTemplateRun>>,
+  TError,
+  { id: number; data: BodyType<LaunchTemplate> },
+  TContext
+> => {
+  return useMutation(getStartTemplateRunMutationOptions(options));
+};
+
+/**
+ * @summary Pause resume approve or cancel a rollout
+ */
+export const getControlRolloutUrl = (id: number) => {
+  return `/api/jobs/${id}/rollout`;
+};
+
+export const controlRollout = async (
+  id: number,
+  rolloutControl: RolloutControl,
+  options?: RequestInit,
+): Promise<AutomationReceipt> => {
+  return customFetch<AutomationReceipt>(getControlRolloutUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(rolloutControl),
+  });
+};
+
+export const getControlRolloutMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof controlRollout>>,
+    TError,
+    { id: number; data: BodyType<RolloutControl> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof controlRollout>>,
+  TError,
+  { id: number; data: BodyType<RolloutControl> },
+  TContext
+> => {
+  const mutationKey = ["controlRollout"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof controlRollout>>,
+    { id: number; data: BodyType<RolloutControl> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return controlRollout(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ControlRolloutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof controlRollout>>
+>;
+export type ControlRolloutMutationBody = BodyType<RolloutControl>;
+export type ControlRolloutMutationError = ErrorType<void>;
+
+/**
+ * @summary Pause resume approve or cancel a rollout
+ */
+export const useControlRollout = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof controlRollout>>,
+    TError,
+    { id: number; data: BodyType<RolloutControl> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof controlRollout>>,
+  TError,
+  { id: number; data: BodyType<RolloutControl> },
+  TContext
+> => {
+  return useMutation(getControlRolloutMutationOptions(options));
 };
 
 /**

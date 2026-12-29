@@ -368,9 +368,668 @@ export const ImportRoutersResponse = zod.object({
 });
 
 /**
+ * @summary Preview live membership
+ */
+export const previewSmartGroupBodyRulesItemValueMax = 100;
+
+export const previewSmartGroupBodyRulesMax = 12;
+
+export const PreviewSmartGroupBody = zod.object({
+  match: zod.enum(["all", "any"]),
+  rules: zod
+    .array(
+      zod.object({
+        field: zod.enum([
+          "model",
+          "vendor",
+          "osVersion",
+          "reachable",
+          "backupOlderDays",
+          "drift",
+        ]),
+        value: zod.string().min(1).max(previewSmartGroupBodyRulesItemValueMax),
+      }),
+    )
+    .min(1)
+    .max(previewSmartGroupBodyRulesMax),
+});
+
+export const PreviewSmartGroupResponse = zod.object({
+  devices: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      ipAddress: zod.string(),
+    }),
+  ),
+  fingerprint: zod.string(),
+  script: zod.string().optional(),
+  windowOpen: zod.boolean().optional(),
+});
+
+/**
+ * @summary Create or edit a shared smart group
+ */
+
+export const saveSmartGroupBodyNameMax = 100;
+
+export const saveSmartGroupBodyDescriptionMax = 500;
+
+export const saveSmartGroupBodySmartRulesRulesItemValueMax = 100;
+
+export const saveSmartGroupBodySmartRulesRulesMax = 12;
+
+export const SaveSmartGroupBody = zod.object({
+  id: zod.number().min(1).optional(),
+  name: zod.string().min(1).max(saveSmartGroupBodyNameMax),
+  description: zod.string().max(saveSmartGroupBodyDescriptionMax).optional(),
+  smartRules: zod.object({
+    match: zod.enum(["all", "any"]),
+    rules: zod
+      .array(
+        zod.object({
+          field: zod.enum([
+            "model",
+            "vendor",
+            "osVersion",
+            "reachable",
+            "backupOlderDays",
+            "drift",
+          ]),
+          value: zod
+            .string()
+            .min(1)
+            .max(saveSmartGroupBodySmartRulesRulesItemValueMax),
+        }),
+      )
+      .min(1)
+      .max(saveSmartGroupBodySmartRulesRulesMax),
+  }),
+});
+
+export const saveSmartGroupResponseSmartRulesRulesItemValueMax = 100;
+
+export const saveSmartGroupResponseSmartRulesRulesMax = 12;
+
+export const SaveSmartGroupResponse = zod.object({
+  smartRules: zod
+    .object({
+      match: zod.enum(["all", "any"]),
+      rules: zod
+        .array(
+          zod.object({
+            field: zod.enum([
+              "model",
+              "vendor",
+              "osVersion",
+              "reachable",
+              "backupOlderDays",
+              "drift",
+            ]),
+            value: zod
+              .string()
+              .min(1)
+              .max(saveSmartGroupResponseSmartRulesRulesItemValueMax),
+          }),
+        )
+        .min(1)
+        .max(saveSmartGroupResponseSmartRulesRulesMax),
+    })
+    .optional(),
+  id: zod.number(),
+  name: zod.string(),
+  description: zod.string().optional(),
+  parentId: zod.number().nullish(),
+  createdAt: zod.date(),
+});
+
+/**
+ * @summary List reusable jobs
+ */
+export const listJobTemplatesResponseDefinitionNameMax = 120;
+
+export const listJobTemplatesResponseDefinitionScriptCodeMax = 32000;
+
+export const listJobTemplatesResponseDefinitionInputsItemNameRegExp =
+  new RegExp("^[A-Za-z][A-Za-z0-9_]{0,39}$");
+export const listJobTemplatesResponseDefinitionInputsMax = 30;
+
+export const listJobTemplatesResponseDefinitionTargetRouterIdsMax = 5000;
+
+export const listJobTemplatesResponseDefinitionTargetGroupIdsMax = 100;
+
+export const listJobTemplatesResponseDefinitionTimeoutSecondsMax = 3600;
+
+export const listJobTemplatesResponseDefinitionRetryCountMin = 0;
+export const listJobTemplatesResponseDefinitionRetryCountMax = 10;
+
+export const listJobTemplatesResponseDefinitionRetryBackoffSecondsMin = 0;
+export const listJobTemplatesResponseDefinitionRetryBackoffSecondsMax = 300;
+
+export const listJobTemplatesResponseDefinitionSettingsCanaryMax = 100;
+
+export const listJobTemplatesResponseDefinitionSettingsBatchSizeMax = 250;
+
+export const listJobTemplatesResponseDefinitionSettingsDelaySecondsMin = 0;
+export const listJobTemplatesResponseDefinitionSettingsDelaySecondsMax = 86400;
+
+export const listJobTemplatesResponseDefinitionSettingsStopAtMax = 5000;
+
+export const listJobTemplatesResponseDefinitionSettingsValidateContainsMax = 250;
+
+export const listJobTemplatesResponseDefinitionSettingsWindowZoneMax = 80;
+
+export const listJobTemplatesResponseDefinitionSettingsWindowDaysItemMin = 0;
+export const listJobTemplatesResponseDefinitionSettingsWindowDaysItemMax = 6;
+
+export const listJobTemplatesResponseDefinitionSettingsWindowDaysMax = 7;
+
+export const listJobTemplatesResponseDefinitionSettingsWindowStartRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+export const listJobTemplatesResponseDefinitionSettingsWindowEndRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+
+export const ListJobTemplatesResponseItem = zod.object({
+  id: zod.number(),
+  revision: zod.number(),
+  definition: zod.object({
+    name: zod.string().min(1).max(listJobTemplatesResponseDefinitionNameMax),
+    scriptCode: zod
+      .string()
+      .min(1)
+      .max(listJobTemplatesResponseDefinitionScriptCodeMax),
+    inputs: zod
+      .array(
+        zod.object({
+          name: zod
+            .string()
+            .regex(listJobTemplatesResponseDefinitionInputsItemNameRegExp),
+          kind: zod.enum(["text", "number", "boolean", "ip"]),
+        }),
+      )
+      .max(listJobTemplatesResponseDefinitionInputsMax),
+    targetRouterIds: zod
+      .array(zod.number().min(1))
+      .max(listJobTemplatesResponseDefinitionTargetRouterIdsMax),
+    targetGroupIds: zod
+      .array(zod.number().min(1))
+      .max(listJobTemplatesResponseDefinitionTargetGroupIdsMax),
+    autoConfirm: zod.boolean(),
+    timeoutSeconds: zod
+      .number()
+      .min(1)
+      .max(listJobTemplatesResponseDefinitionTimeoutSecondsMax),
+    retryCount: zod
+      .number()
+      .min(listJobTemplatesResponseDefinitionRetryCountMin)
+      .max(listJobTemplatesResponseDefinitionRetryCountMax),
+    retryBackoffSeconds: zod
+      .number()
+      .min(listJobTemplatesResponseDefinitionRetryBackoffSecondsMin)
+      .max(listJobTemplatesResponseDefinitionRetryBackoffSecondsMax),
+    settings: zod.object({
+      strategy: zod.enum(["parallel", "sequential", "staged"]),
+      canary: zod
+        .number()
+        .min(1)
+        .max(listJobTemplatesResponseDefinitionSettingsCanaryMax),
+      batchSize: zod
+        .number()
+        .min(1)
+        .max(listJobTemplatesResponseDefinitionSettingsBatchSizeMax),
+      delaySeconds: zod
+        .number()
+        .min(listJobTemplatesResponseDefinitionSettingsDelaySecondsMin)
+        .max(listJobTemplatesResponseDefinitionSettingsDelaySecondsMax),
+      stopAt: zod
+        .number()
+        .min(1)
+        .max(listJobTemplatesResponseDefinitionSettingsStopAtMax),
+      requireContinue: zod.boolean(),
+      preBackup: zod.boolean(),
+      validateContains: zod
+        .string()
+        .max(listJobTemplatesResponseDefinitionSettingsValidateContainsMax),
+      notify: zod.enum(["all", "failures", "none"]),
+      window: zod
+        .object({
+          zone: zod
+            .string()
+            .max(listJobTemplatesResponseDefinitionSettingsWindowZoneMax),
+          days: zod
+            .array(
+              zod
+                .number()
+                .min(
+                  listJobTemplatesResponseDefinitionSettingsWindowDaysItemMin,
+                )
+                .max(
+                  listJobTemplatesResponseDefinitionSettingsWindowDaysItemMax,
+                ),
+            )
+            .min(1)
+            .max(listJobTemplatesResponseDefinitionSettingsWindowDaysMax),
+          start: zod
+            .string()
+            .regex(listJobTemplatesResponseDefinitionSettingsWindowStartRegExp),
+          end: zod
+            .string()
+            .regex(listJobTemplatesResponseDefinitionSettingsWindowEndRegExp),
+        })
+        .optional(),
+    }),
+  }),
+});
+export const ListJobTemplatesResponse = zod.array(ListJobTemplatesResponseItem);
+
+/**
+ * @summary Save a new template or revision
+ */
+
+export const saveJobTemplateBodyDefinitionNameMax = 120;
+
+export const saveJobTemplateBodyDefinitionScriptCodeMax = 32000;
+
+export const saveJobTemplateBodyDefinitionInputsItemNameRegExp = new RegExp(
+  "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+);
+export const saveJobTemplateBodyDefinitionInputsMax = 30;
+
+export const saveJobTemplateBodyDefinitionTargetRouterIdsMax = 5000;
+
+export const saveJobTemplateBodyDefinitionTargetGroupIdsMax = 100;
+
+export const saveJobTemplateBodyDefinitionTimeoutSecondsMax = 3600;
+
+export const saveJobTemplateBodyDefinitionRetryCountMin = 0;
+export const saveJobTemplateBodyDefinitionRetryCountMax = 10;
+
+export const saveJobTemplateBodyDefinitionRetryBackoffSecondsMin = 0;
+export const saveJobTemplateBodyDefinitionRetryBackoffSecondsMax = 300;
+
+export const saveJobTemplateBodyDefinitionSettingsCanaryMax = 100;
+
+export const saveJobTemplateBodyDefinitionSettingsBatchSizeMax = 250;
+
+export const saveJobTemplateBodyDefinitionSettingsDelaySecondsMin = 0;
+export const saveJobTemplateBodyDefinitionSettingsDelaySecondsMax = 86400;
+
+export const saveJobTemplateBodyDefinitionSettingsStopAtMax = 5000;
+
+export const saveJobTemplateBodyDefinitionSettingsValidateContainsMax = 250;
+
+export const saveJobTemplateBodyDefinitionSettingsWindowZoneMax = 80;
+
+export const saveJobTemplateBodyDefinitionSettingsWindowDaysItemMin = 0;
+export const saveJobTemplateBodyDefinitionSettingsWindowDaysItemMax = 6;
+
+export const saveJobTemplateBodyDefinitionSettingsWindowDaysMax = 7;
+
+export const saveJobTemplateBodyDefinitionSettingsWindowStartRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+export const saveJobTemplateBodyDefinitionSettingsWindowEndRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+
+export const SaveJobTemplateBody = zod.object({
+  id: zod.number().min(1).optional(),
+  revision: zod.number().min(1).optional(),
+  definition: zod.object({
+    name: zod.string().min(1).max(saveJobTemplateBodyDefinitionNameMax),
+    scriptCode: zod
+      .string()
+      .min(1)
+      .max(saveJobTemplateBodyDefinitionScriptCodeMax),
+    inputs: zod
+      .array(
+        zod.object({
+          name: zod
+            .string()
+            .regex(saveJobTemplateBodyDefinitionInputsItemNameRegExp),
+          kind: zod.enum(["text", "number", "boolean", "ip"]),
+        }),
+      )
+      .max(saveJobTemplateBodyDefinitionInputsMax),
+    targetRouterIds: zod
+      .array(zod.number().min(1))
+      .max(saveJobTemplateBodyDefinitionTargetRouterIdsMax),
+    targetGroupIds: zod
+      .array(zod.number().min(1))
+      .max(saveJobTemplateBodyDefinitionTargetGroupIdsMax),
+    autoConfirm: zod.boolean(),
+    timeoutSeconds: zod
+      .number()
+      .min(1)
+      .max(saveJobTemplateBodyDefinitionTimeoutSecondsMax),
+    retryCount: zod
+      .number()
+      .min(saveJobTemplateBodyDefinitionRetryCountMin)
+      .max(saveJobTemplateBodyDefinitionRetryCountMax),
+    retryBackoffSeconds: zod
+      .number()
+      .min(saveJobTemplateBodyDefinitionRetryBackoffSecondsMin)
+      .max(saveJobTemplateBodyDefinitionRetryBackoffSecondsMax),
+    settings: zod.object({
+      strategy: zod.enum(["parallel", "sequential", "staged"]),
+      canary: zod
+        .number()
+        .min(1)
+        .max(saveJobTemplateBodyDefinitionSettingsCanaryMax),
+      batchSize: zod
+        .number()
+        .min(1)
+        .max(saveJobTemplateBodyDefinitionSettingsBatchSizeMax),
+      delaySeconds: zod
+        .number()
+        .min(saveJobTemplateBodyDefinitionSettingsDelaySecondsMin)
+        .max(saveJobTemplateBodyDefinitionSettingsDelaySecondsMax),
+      stopAt: zod
+        .number()
+        .min(1)
+        .max(saveJobTemplateBodyDefinitionSettingsStopAtMax),
+      requireContinue: zod.boolean(),
+      preBackup: zod.boolean(),
+      validateContains: zod
+        .string()
+        .max(saveJobTemplateBodyDefinitionSettingsValidateContainsMax),
+      notify: zod.enum(["all", "failures", "none"]),
+      window: zod
+        .object({
+          zone: zod
+            .string()
+            .max(saveJobTemplateBodyDefinitionSettingsWindowZoneMax),
+          days: zod
+            .array(
+              zod
+                .number()
+                .min(saveJobTemplateBodyDefinitionSettingsWindowDaysItemMin)
+                .max(saveJobTemplateBodyDefinitionSettingsWindowDaysItemMax),
+            )
+            .min(1)
+            .max(saveJobTemplateBodyDefinitionSettingsWindowDaysMax),
+          start: zod
+            .string()
+            .regex(saveJobTemplateBodyDefinitionSettingsWindowStartRegExp),
+          end: zod
+            .string()
+            .regex(saveJobTemplateBodyDefinitionSettingsWindowEndRegExp),
+        })
+        .optional(),
+    }),
+  }),
+});
+
+export const saveJobTemplateResponseDefinitionNameMax = 120;
+
+export const saveJobTemplateResponseDefinitionScriptCodeMax = 32000;
+
+export const saveJobTemplateResponseDefinitionInputsItemNameRegExp = new RegExp(
+  "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+);
+export const saveJobTemplateResponseDefinitionInputsMax = 30;
+
+export const saveJobTemplateResponseDefinitionTargetRouterIdsMax = 5000;
+
+export const saveJobTemplateResponseDefinitionTargetGroupIdsMax = 100;
+
+export const saveJobTemplateResponseDefinitionTimeoutSecondsMax = 3600;
+
+export const saveJobTemplateResponseDefinitionRetryCountMin = 0;
+export const saveJobTemplateResponseDefinitionRetryCountMax = 10;
+
+export const saveJobTemplateResponseDefinitionRetryBackoffSecondsMin = 0;
+export const saveJobTemplateResponseDefinitionRetryBackoffSecondsMax = 300;
+
+export const saveJobTemplateResponseDefinitionSettingsCanaryMax = 100;
+
+export const saveJobTemplateResponseDefinitionSettingsBatchSizeMax = 250;
+
+export const saveJobTemplateResponseDefinitionSettingsDelaySecondsMin = 0;
+export const saveJobTemplateResponseDefinitionSettingsDelaySecondsMax = 86400;
+
+export const saveJobTemplateResponseDefinitionSettingsStopAtMax = 5000;
+
+export const saveJobTemplateResponseDefinitionSettingsValidateContainsMax = 250;
+
+export const saveJobTemplateResponseDefinitionSettingsWindowZoneMax = 80;
+
+export const saveJobTemplateResponseDefinitionSettingsWindowDaysItemMin = 0;
+export const saveJobTemplateResponseDefinitionSettingsWindowDaysItemMax = 6;
+
+export const saveJobTemplateResponseDefinitionSettingsWindowDaysMax = 7;
+
+export const saveJobTemplateResponseDefinitionSettingsWindowStartRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+export const saveJobTemplateResponseDefinitionSettingsWindowEndRegExp =
+  new RegExp("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+
+export const SaveJobTemplateResponse = zod.object({
+  id: zod.number(),
+  revision: zod.number(),
+  definition: zod.object({
+    name: zod.string().min(1).max(saveJobTemplateResponseDefinitionNameMax),
+    scriptCode: zod
+      .string()
+      .min(1)
+      .max(saveJobTemplateResponseDefinitionScriptCodeMax),
+    inputs: zod
+      .array(
+        zod.object({
+          name: zod
+            .string()
+            .regex(saveJobTemplateResponseDefinitionInputsItemNameRegExp),
+          kind: zod.enum(["text", "number", "boolean", "ip"]),
+        }),
+      )
+      .max(saveJobTemplateResponseDefinitionInputsMax),
+    targetRouterIds: zod
+      .array(zod.number().min(1))
+      .max(saveJobTemplateResponseDefinitionTargetRouterIdsMax),
+    targetGroupIds: zod
+      .array(zod.number().min(1))
+      .max(saveJobTemplateResponseDefinitionTargetGroupIdsMax),
+    autoConfirm: zod.boolean(),
+    timeoutSeconds: zod
+      .number()
+      .min(1)
+      .max(saveJobTemplateResponseDefinitionTimeoutSecondsMax),
+    retryCount: zod
+      .number()
+      .min(saveJobTemplateResponseDefinitionRetryCountMin)
+      .max(saveJobTemplateResponseDefinitionRetryCountMax),
+    retryBackoffSeconds: zod
+      .number()
+      .min(saveJobTemplateResponseDefinitionRetryBackoffSecondsMin)
+      .max(saveJobTemplateResponseDefinitionRetryBackoffSecondsMax),
+    settings: zod.object({
+      strategy: zod.enum(["parallel", "sequential", "staged"]),
+      canary: zod
+        .number()
+        .min(1)
+        .max(saveJobTemplateResponseDefinitionSettingsCanaryMax),
+      batchSize: zod
+        .number()
+        .min(1)
+        .max(saveJobTemplateResponseDefinitionSettingsBatchSizeMax),
+      delaySeconds: zod
+        .number()
+        .min(saveJobTemplateResponseDefinitionSettingsDelaySecondsMin)
+        .max(saveJobTemplateResponseDefinitionSettingsDelaySecondsMax),
+      stopAt: zod
+        .number()
+        .min(1)
+        .max(saveJobTemplateResponseDefinitionSettingsStopAtMax),
+      requireContinue: zod.boolean(),
+      preBackup: zod.boolean(),
+      validateContains: zod
+        .string()
+        .max(saveJobTemplateResponseDefinitionSettingsValidateContainsMax),
+      notify: zod.enum(["all", "failures", "none"]),
+      window: zod
+        .object({
+          zone: zod
+            .string()
+            .max(saveJobTemplateResponseDefinitionSettingsWindowZoneMax),
+          days: zod
+            .array(
+              zod
+                .number()
+                .min(saveJobTemplateResponseDefinitionSettingsWindowDaysItemMin)
+                .max(
+                  saveJobTemplateResponseDefinitionSettingsWindowDaysItemMax,
+                ),
+            )
+            .min(1)
+            .max(saveJobTemplateResponseDefinitionSettingsWindowDaysMax),
+          start: zod
+            .string()
+            .regex(saveJobTemplateResponseDefinitionSettingsWindowStartRegExp),
+          end: zod
+            .string()
+            .regex(saveJobTemplateResponseDefinitionSettingsWindowEndRegExp),
+        })
+        .optional(),
+    }),
+  }),
+});
+
+/**
+ * @summary Retire a reusable template
+ */
+export const retireJobTemplatePathIdMax = 2147483647;
+
+export const RetireJobTemplateParams = zod.object({
+  id: zod.coerce.number().min(1).max(retireJobTemplatePathIdMax),
+});
+
+export const RetireJobTemplateResponse = zod.object({
+  id: zod.number(),
+  scheduleId: zod.number().optional(),
+});
+
+/**
+ * @summary Validate inputs and resolve targets
+ */
+export const previewTemplateRunPathIdMax = 2147483647;
+
+export const PreviewTemplateRunParams = zod.object({
+  id: zod.coerce.number().min(1).max(previewTemplateRunPathIdMax),
+});
+
+export const previewTemplateRunBodyValuesMaxOne = 250;
+
+export const PreviewTemplateRunBody = zod.object({
+  revision: zod.number().min(1),
+  values: zod.record(
+    zod.string(),
+    zod.string().max(previewTemplateRunBodyValuesMaxOne),
+  ),
+});
+
+export const PreviewTemplateRunResponse = zod.object({
+  devices: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      ipAddress: zod.string(),
+    }),
+  ),
+  fingerprint: zod.string(),
+  script: zod.string().optional(),
+  windowOpen: zod.boolean().optional(),
+});
+
+/**
+ * @summary Confirm a run or a schedule
+ */
+export const startTemplateRunPathIdMax = 2147483647;
+
+export const StartTemplateRunParams = zod.object({
+  id: zod.coerce.number().min(1).max(startTemplateRunPathIdMax),
+});
+
+export const startTemplateRunBodyValuesMaxOne = 250;
+
+export const startTemplateRunBodyFingerprintRegExp = new RegExp(
+  "^[0-9a-f]{64}$",
+);
+export const startTemplateRunBodyIntervalMinutesMin = 5;
+export const startTemplateRunBodyIntervalMinutesMax = 525600;
+
+export const StartTemplateRunBody = zod.object({
+  revision: zod.number().min(1),
+  values: zod.record(
+    zod.string(),
+    zod.string().max(startTemplateRunBodyValuesMaxOne),
+  ),
+  fingerprint: zod.string().regex(startTemplateRunBodyFingerprintRegExp),
+  requestId: zod.string().uuid(),
+  scheduledAt: zod.string().optional(),
+  intervalMinutes: zod
+    .number()
+    .min(startTemplateRunBodyIntervalMinutesMin)
+    .max(startTemplateRunBodyIntervalMinutesMax)
+    .optional(),
+});
+
+export const StartTemplateRunResponse = zod.object({
+  id: zod.number(),
+  scheduleId: zod.number().optional(),
+});
+
+/**
+ * @summary Pause resume approve or cancel a rollout
+ */
+export const controlRolloutPathIdMax = 2147483647;
+
+export const ControlRolloutParams = zod.object({
+  id: zod.coerce.number().min(1).max(controlRolloutPathIdMax),
+});
+
+export const controlRolloutBodyBatchMin = 0;
+
+export const ControlRolloutBody = zod.object({
+  action: zod.enum(["pause", "resume", "continue", "cancel"]),
+  batch: zod.number().min(controlRolloutBodyBatchMin),
+});
+
+export const ControlRolloutResponse = zod.object({
+  id: zod.number(),
+  scheduleId: zod.number().optional(),
+});
+
+/**
  * @summary List all groups (tree structure)
  */
+export const listGroupsResponseSmartRulesRulesItemValueMax = 100;
+
+export const listGroupsResponseSmartRulesRulesMax = 12;
+
 export const ListGroupsResponseItem = zod.object({
+  smartRules: zod
+    .object({
+      match: zod.enum(["all", "any"]),
+      rules: zod
+        .array(
+          zod.object({
+            field: zod.enum([
+              "model",
+              "vendor",
+              "osVersion",
+              "reachable",
+              "backupOlderDays",
+              "drift",
+            ]),
+            value: zod
+              .string()
+              .min(1)
+              .max(listGroupsResponseSmartRulesRulesItemValueMax),
+          }),
+        )
+        .min(1)
+        .max(listGroupsResponseSmartRulesRulesMax),
+    })
+    .optional(),
   id: zod.number(),
   name: zod.string(),
   description: zod.string().optional(),
@@ -406,7 +1065,39 @@ export const GetGroupParams = zod.object({
   id: zod.coerce.number(),
 });
 
+export const getGroupResponseSmartRulesRulesItemValueMax = 100;
+
+export const getGroupResponseSmartRulesRulesMax = 12;
+
+export const getGroupResponseSubGroupsItemSmartRulesRulesItemValueMax = 100;
+
+export const getGroupResponseSubGroupsItemSmartRulesRulesMax = 12;
+
 export const GetGroupResponse = zod.object({
+  smartRules: zod
+    .object({
+      match: zod.enum(["all", "any"]),
+      rules: zod
+        .array(
+          zod.object({
+            field: zod.enum([
+              "model",
+              "vendor",
+              "osVersion",
+              "reachable",
+              "backupOlderDays",
+              "drift",
+            ]),
+            value: zod
+              .string()
+              .min(1)
+              .max(getGroupResponseSmartRulesRulesItemValueMax),
+          }),
+        )
+        .min(1)
+        .max(getGroupResponseSmartRulesRulesMax),
+    })
+    .optional(),
   id: zod.number(),
   name: zod.string(),
   description: zod.string().optional(),
@@ -430,6 +1121,32 @@ export const GetGroupResponse = zod.object({
   ),
   subGroups: zod.array(
     zod.object({
+      smartRules: zod
+        .object({
+          match: zod.enum(["all", "any"]),
+          rules: zod
+            .array(
+              zod.object({
+                field: zod.enum([
+                  "model",
+                  "vendor",
+                  "osVersion",
+                  "reachable",
+                  "backupOlderDays",
+                  "drift",
+                ]),
+                value: zod
+                  .string()
+                  .min(1)
+                  .max(
+                    getGroupResponseSubGroupsItemSmartRulesRulesItemValueMax,
+                  ),
+              }),
+            )
+            .min(1)
+            .max(getGroupResponseSubGroupsItemSmartRulesRulesMax),
+        })
+        .optional(),
       id: zod.number(),
       name: zod.string(),
       description: zod.string().optional(),
@@ -452,7 +1169,35 @@ export const UpdateGroupBody = zod.object({
   parentId: zod.number().nullish(),
 });
 
+export const updateGroupResponseSmartRulesRulesItemValueMax = 100;
+
+export const updateGroupResponseSmartRulesRulesMax = 12;
+
 export const UpdateGroupResponse = zod.object({
+  smartRules: zod
+    .object({
+      match: zod.enum(["all", "any"]),
+      rules: zod
+        .array(
+          zod.object({
+            field: zod.enum([
+              "model",
+              "vendor",
+              "osVersion",
+              "reachable",
+              "backupOlderDays",
+              "drift",
+            ]),
+            value: zod
+              .string()
+              .min(1)
+              .max(updateGroupResponseSmartRulesRulesItemValueMax),
+          }),
+        )
+        .min(1)
+        .max(updateGroupResponseSmartRulesRulesMax),
+    })
+    .optional(),
   id: zod.number(),
   name: zod.string(),
   description: zod.string().optional(),
@@ -586,7 +1331,93 @@ export const DeleteSnippetResponse = zod.object({
 /**
  * @summary List all batch jobs
  */
+export const listJobsResponseRolloutSettingsCanaryMax = 100;
+
+export const listJobsResponseRolloutSettingsBatchSizeMax = 250;
+
+export const listJobsResponseRolloutSettingsDelaySecondsMin = 0;
+export const listJobsResponseRolloutSettingsDelaySecondsMax = 86400;
+
+export const listJobsResponseRolloutSettingsStopAtMax = 5000;
+
+export const listJobsResponseRolloutSettingsValidateContainsMax = 250;
+
+export const listJobsResponseRolloutSettingsWindowZoneMax = 80;
+
+export const listJobsResponseRolloutSettingsWindowDaysItemMin = 0;
+export const listJobsResponseRolloutSettingsWindowDaysItemMax = 6;
+
+export const listJobsResponseRolloutSettingsWindowDaysMax = 7;
+
+export const listJobsResponseRolloutSettingsWindowStartRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+export const listJobsResponseRolloutSettingsWindowEndRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+
 export const ListJobsResponseItem = zod.object({
+  rollout: zod
+    .object({
+      templateId: zod.number(),
+      revision: zod.number(),
+      settings: zod.object({
+        strategy: zod.enum(["parallel", "sequential", "staged"]),
+        canary: zod
+          .number()
+          .min(1)
+          .max(listJobsResponseRolloutSettingsCanaryMax),
+        batchSize: zod
+          .number()
+          .min(1)
+          .max(listJobsResponseRolloutSettingsBatchSizeMax),
+        delaySeconds: zod
+          .number()
+          .min(listJobsResponseRolloutSettingsDelaySecondsMin)
+          .max(listJobsResponseRolloutSettingsDelaySecondsMax),
+        stopAt: zod
+          .number()
+          .min(1)
+          .max(listJobsResponseRolloutSettingsStopAtMax),
+        requireContinue: zod.boolean(),
+        preBackup: zod.boolean(),
+        validateContains: zod
+          .string()
+          .max(listJobsResponseRolloutSettingsValidateContainsMax),
+        notify: zod.enum(["all", "failures", "none"]),
+        window: zod
+          .object({
+            zone: zod
+              .string()
+              .max(listJobsResponseRolloutSettingsWindowZoneMax),
+            days: zod
+              .array(
+                zod
+                  .number()
+                  .min(listJobsResponseRolloutSettingsWindowDaysItemMin)
+                  .max(listJobsResponseRolloutSettingsWindowDaysItemMax),
+              )
+              .min(1)
+              .max(listJobsResponseRolloutSettingsWindowDaysMax),
+            start: zod
+              .string()
+              .regex(listJobsResponseRolloutSettingsWindowStartRegExp),
+            end: zod
+              .string()
+              .regex(listJobsResponseRolloutSettingsWindowEndRegExp),
+          })
+          .optional(),
+      }),
+      fingerprint: zod.string(),
+      batch: zod.number(),
+      batches: zod.number(),
+      phase: zod.string(),
+      paused: zod.boolean(),
+      cancelled: zod.boolean(),
+      readyAt: zod.string().optional(),
+      events: zod.array(zod.string()),
+    })
+    .optional(),
   id: zod.number(),
   name: zod.string(),
   scriptCode: zod.string(),
@@ -660,7 +1491,85 @@ export const GetJobParams = zod.object({
   id: zod.coerce.number(),
 });
 
+export const getJobResponseRolloutSettingsCanaryMax = 100;
+
+export const getJobResponseRolloutSettingsBatchSizeMax = 250;
+
+export const getJobResponseRolloutSettingsDelaySecondsMin = 0;
+export const getJobResponseRolloutSettingsDelaySecondsMax = 86400;
+
+export const getJobResponseRolloutSettingsStopAtMax = 5000;
+
+export const getJobResponseRolloutSettingsValidateContainsMax = 250;
+
+export const getJobResponseRolloutSettingsWindowZoneMax = 80;
+
+export const getJobResponseRolloutSettingsWindowDaysItemMin = 0;
+export const getJobResponseRolloutSettingsWindowDaysItemMax = 6;
+
+export const getJobResponseRolloutSettingsWindowDaysMax = 7;
+
+export const getJobResponseRolloutSettingsWindowStartRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+export const getJobResponseRolloutSettingsWindowEndRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+
 export const GetJobResponse = zod.object({
+  rollout: zod
+    .object({
+      templateId: zod.number(),
+      revision: zod.number(),
+      settings: zod.object({
+        strategy: zod.enum(["parallel", "sequential", "staged"]),
+        canary: zod.number().min(1).max(getJobResponseRolloutSettingsCanaryMax),
+        batchSize: zod
+          .number()
+          .min(1)
+          .max(getJobResponseRolloutSettingsBatchSizeMax),
+        delaySeconds: zod
+          .number()
+          .min(getJobResponseRolloutSettingsDelaySecondsMin)
+          .max(getJobResponseRolloutSettingsDelaySecondsMax),
+        stopAt: zod.number().min(1).max(getJobResponseRolloutSettingsStopAtMax),
+        requireContinue: zod.boolean(),
+        preBackup: zod.boolean(),
+        validateContains: zod
+          .string()
+          .max(getJobResponseRolloutSettingsValidateContainsMax),
+        notify: zod.enum(["all", "failures", "none"]),
+        window: zod
+          .object({
+            zone: zod.string().max(getJobResponseRolloutSettingsWindowZoneMax),
+            days: zod
+              .array(
+                zod
+                  .number()
+                  .min(getJobResponseRolloutSettingsWindowDaysItemMin)
+                  .max(getJobResponseRolloutSettingsWindowDaysItemMax),
+              )
+              .min(1)
+              .max(getJobResponseRolloutSettingsWindowDaysMax),
+            start: zod
+              .string()
+              .regex(getJobResponseRolloutSettingsWindowStartRegExp),
+            end: zod
+              .string()
+              .regex(getJobResponseRolloutSettingsWindowEndRegExp),
+          })
+          .optional(),
+      }),
+      fingerprint: zod.string(),
+      batch: zod.number(),
+      batches: zod.number(),
+      phase: zod.string(),
+      paused: zod.boolean(),
+      cancelled: zod.boolean(),
+      readyAt: zod.string().optional(),
+      events: zod.array(zod.string()),
+    })
+    .optional(),
   retryOfId: zod.number().optional(),
   retryJobIds: zod.array(zod.number()).optional(),
   id: zod.number(),
@@ -702,6 +1611,7 @@ export const GetJobResponse = zod.object({
         "failed",
         "waiting_input",
         "needs_attention",
+        "skipped",
       ]),
       output: zod.string().nullish(),
       errorMessage: zod.string().nullish(),
@@ -765,7 +1675,93 @@ export const UpdateJobBody = zod.object({
     .describe("Seconds to wait between retries (default 5)"),
 });
 
+export const updateJobResponseRolloutSettingsCanaryMax = 100;
+
+export const updateJobResponseRolloutSettingsBatchSizeMax = 250;
+
+export const updateJobResponseRolloutSettingsDelaySecondsMin = 0;
+export const updateJobResponseRolloutSettingsDelaySecondsMax = 86400;
+
+export const updateJobResponseRolloutSettingsStopAtMax = 5000;
+
+export const updateJobResponseRolloutSettingsValidateContainsMax = 250;
+
+export const updateJobResponseRolloutSettingsWindowZoneMax = 80;
+
+export const updateJobResponseRolloutSettingsWindowDaysItemMin = 0;
+export const updateJobResponseRolloutSettingsWindowDaysItemMax = 6;
+
+export const updateJobResponseRolloutSettingsWindowDaysMax = 7;
+
+export const updateJobResponseRolloutSettingsWindowStartRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+export const updateJobResponseRolloutSettingsWindowEndRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
+
 export const UpdateJobResponse = zod.object({
+  rollout: zod
+    .object({
+      templateId: zod.number(),
+      revision: zod.number(),
+      settings: zod.object({
+        strategy: zod.enum(["parallel", "sequential", "staged"]),
+        canary: zod
+          .number()
+          .min(1)
+          .max(updateJobResponseRolloutSettingsCanaryMax),
+        batchSize: zod
+          .number()
+          .min(1)
+          .max(updateJobResponseRolloutSettingsBatchSizeMax),
+        delaySeconds: zod
+          .number()
+          .min(updateJobResponseRolloutSettingsDelaySecondsMin)
+          .max(updateJobResponseRolloutSettingsDelaySecondsMax),
+        stopAt: zod
+          .number()
+          .min(1)
+          .max(updateJobResponseRolloutSettingsStopAtMax),
+        requireContinue: zod.boolean(),
+        preBackup: zod.boolean(),
+        validateContains: zod
+          .string()
+          .max(updateJobResponseRolloutSettingsValidateContainsMax),
+        notify: zod.enum(["all", "failures", "none"]),
+        window: zod
+          .object({
+            zone: zod
+              .string()
+              .max(updateJobResponseRolloutSettingsWindowZoneMax),
+            days: zod
+              .array(
+                zod
+                  .number()
+                  .min(updateJobResponseRolloutSettingsWindowDaysItemMin)
+                  .max(updateJobResponseRolloutSettingsWindowDaysItemMax),
+              )
+              .min(1)
+              .max(updateJobResponseRolloutSettingsWindowDaysMax),
+            start: zod
+              .string()
+              .regex(updateJobResponseRolloutSettingsWindowStartRegExp),
+            end: zod
+              .string()
+              .regex(updateJobResponseRolloutSettingsWindowEndRegExp),
+          })
+          .optional(),
+      }),
+      fingerprint: zod.string(),
+      batch: zod.number(),
+      batches: zod.number(),
+      phase: zod.string(),
+      paused: zod.boolean(),
+      cancelled: zod.boolean(),
+      readyAt: zod.string().optional(),
+      events: zod.array(zod.string()),
+    })
+    .optional(),
   id: zod.number(),
   name: zod.string(),
   scriptCode: zod.string(),
@@ -824,6 +1820,7 @@ export const RerunJobParams = zod.object({
  * @summary List all schedules
  */
 export const ListSchedulesResponseItem = zod.object({
+  lastOutcome: zod.string().optional(),
   id: zod.number(),
   name: zod.string(),
   jobId: zod.number(),
@@ -870,6 +1867,7 @@ export const GetScheduleParams = zod.object({
 });
 
 export const GetScheduleResponse = zod.object({
+  lastOutcome: zod.string().optional(),
   id: zod.number(),
   name: zod.string(),
   jobId: zod.number(),
@@ -913,6 +1911,7 @@ export const UpdateScheduleBody = zod.object({
 });
 
 export const UpdateScheduleResponse = zod.object({
+  lastOutcome: zod.string().optional(),
   id: zod.number(),
   name: zod.string(),
   jobId: zod.number(),

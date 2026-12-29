@@ -1,4 +1,5 @@
-import { db, groupRoutersTable, groupSubgroupsTable } from "@workspace/db";
+import { inventoryFacts, members } from "./smart-groups.js";
+import { db, routerGroupsTable, groupRoutersTable, groupSubgroupsTable } from "@workspace/db";
 import { inArray } from "drizzle-orm";
 
 export async function resolveRouterIds(
@@ -17,13 +18,14 @@ export async function resolveRouterIds(
 
   for (const id of directRouterIds) addUnique(id);
 
+  let facts: Awaited<ReturnType<typeof inventoryFacts>> | undefined;
   const visited = new Set<number>();
   let pending = groupIds.filter((id) => !visited.has(id));
 
   while (pending.length > 0) {
     for (const id of pending) visited.add(id);
 
-    const [routerLinks, subgroupLinks] = await Promise.all([
+    const [routerLinks, subgroupLinks, groups] = await Promise.all([
       db
         .select({ routerId: groupRoutersTable.routerId })
         .from(groupRoutersTable)
@@ -32,13 +34,20 @@ export async function resolveRouterIds(
         .select({ childGroupId: groupSubgroupsTable.childGroupId })
         .from(groupSubgroupsTable)
         .where(inArray(groupSubgroupsTable.parentGroupId, pending)),
+      db.select({rules:routerGroupsTable.smartRules}).from(routerGroupsTable).where(inArray(routerGroupsTable.id,pending)).orderBy(routerGroupsTable.id),
     ]);
 
     for (const link of routerLinks) addUnique(link.routerId);
 
+    for (const {rules} of groups) {
+      if (!rules) continue;
+      facts ??= await inventoryFacts();
+      for (const device of members(rules, facts)) addUnique(device.id);
+    }
     pending = subgroupLinks
       .map((s) => s.childGroupId)
       .filter((id) => !visited.has(id));
+    pending = [...new Set(pending)];
   }
 
   return ordered;

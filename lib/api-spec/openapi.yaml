@@ -381,6 +381,192 @@ paths:
               schema:
                 $ref: "#/components/schemas/ImportRoutersResponse"
 
+  /smart-groups/preview:
+    post:
+      operationId: previewSmartGroup
+      tags: [groups]
+      summary: Preview live membership
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SmartFilter" }
+      responses:
+        "200":
+          description: Preview live membership
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TargetPreview" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Operation not permitted }
+        "404": { description: Record unavailable }
+        "409": { description: State or target selection changed }
+        "429": { description: Rate limit exceeded }
+  /smart-groups:
+    post:
+      operationId: saveSmartGroup
+      tags: [groups]
+      summary: Create or edit a shared smart group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SmartGroupDraft" }
+      responses:
+        "200":
+          description: Create or edit a shared smart group
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RouterGroup" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Operation not permitted }
+        "404": { description: Record unavailable }
+        "409": { description: State or target selection changed }
+        "429": { description: Rate limit exceeded }
+  /job-templates:
+    get:
+      operationId: listJobTemplates
+      tags: [jobs]
+      summary: List reusable jobs
+      responses:
+        "200":
+          description: List reusable jobs
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/JobBlueprintRecord" } }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Operation not permitted }
+        "404": { description: Record unavailable }
+        "409": { description: State or target selection changed }
+        "429": { description: Rate limit exceeded }
+    post:
+      operationId: saveJobTemplate
+      tags: [jobs]
+      summary: Save a new template or revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlueprintDraft" }
+      responses:
+        "200":
+          description: Save a new template or revision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobBlueprintRecord" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Operation not permitted }
+        "404": { description: Record unavailable }
+        "409": { description: State or target selection changed }
+        "429": { description: Rate limit exceeded }
+  /job-templates/{id}:
+    delete:
+      operationId: retireJobTemplate
+      tags: [jobs]
+      summary: Retire a reusable template
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      responses:
+        "200":
+          description: Retire a reusable template
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationReceipt" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Operation not permitted }
+        "404": { description: Record unavailable }
+        "409": { description: State or target selection changed }
+        "429": { description: Rate limit exceeded }
+  /job-templates/{id}/preview:
+    post:
+      operationId: previewTemplateRun
+      tags: [jobs]
+      summary: Validate inputs and resolve targets
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateInput" }
+      responses:
+        "200":
+          description: Validate inputs and resolve targets
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TargetPreview" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Operation not permitted }
+        "404": { description: Record unavailable }
+        "409": { description: State or target selection changed }
+        "429": { description: Rate limit exceeded }
+  /job-templates/{id}/start:
+    post:
+      operationId: startTemplateRun
+      tags: [jobs]
+      summary: Confirm a run or a schedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LaunchTemplate" }
+      responses:
+        "200":
+          description: Confirm a run or a schedule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationReceipt" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Operation not permitted }
+        "404": { description: Record unavailable }
+        "409": { description: State or target selection changed }
+        "429": { description: Rate limit exceeded }
+  /jobs/{id}/rollout:
+    post:
+      operationId: controlRollout
+      tags: [jobs]
+      summary: Pause resume approve or cancel a rollout
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RolloutControl" }
+      responses:
+        "200":
+          description: Pause resume approve or cancel a rollout
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationReceipt" }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Operation not permitted }
+        "404": { description: Record unavailable }
+        "409": { description: State or target selection changed }
+        "429": { description: Rate limit exceeded }
+
   /groups:
     get:
       operationId: listGroups
@@ -2268,9 +2454,144 @@ components:
         - total
         - results
 
+    SmartRule:
+      type: object
+      required: [field, value]
+      properties:
+        field: { type: string, enum: [model, vendor, osVersion, reachable, backupOlderDays, drift] }
+        value: { type: string, minLength: 1, maxLength: 100 }
+    SmartFilter:
+      type: object
+      required: [match, rules]
+      properties:
+        match: { type: string, enum: [all, any] }
+        rules: { type: array, minItems: 1, maxItems: 12, items: { $ref: "#/components/schemas/SmartRule" } }
+    SmartGroupDraft:
+      type: object
+      required: [name, smartRules]
+      properties:
+        id: { type: integer, minimum: 1 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 500 }
+        smartRules: { $ref: "#/components/schemas/SmartFilter" }
+    TargetDevice:
+      type: object
+      required: [id, name, ipAddress]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        ipAddress: { type: string }
+    TargetPreview:
+      type: object
+      required: [devices, fingerprint]
+      properties:
+        devices: { type: array, items: { $ref: "#/components/schemas/TargetDevice" } }
+        fingerprint: { type: string }
+        script: { type: string }
+        windowOpen: { type: boolean }
+    JobVariable:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_]{0,39}$' }
+        kind: { type: string, enum: [text, number, boolean, ip] }
+    MaintenanceWindow:
+      type: object
+      required: [zone, days, start, end]
+      properties:
+        zone: { type: string, maxLength: 80 }
+        days: { type: array, minItems: 1, maxItems: 7, items: { type: integer, minimum: 0, maximum: 6 } }
+        start: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        end: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+    RolloutSettings:
+      type: object
+      required: [strategy, canary, batchSize, delaySeconds, stopAt, requireContinue, preBackup, validateContains, notify]
+      properties:
+        strategy: { type: string, enum: [parallel, sequential, staged] }
+        canary: { type: integer, minimum: 1, maximum: 100 }
+        batchSize: { type: integer, minimum: 1, maximum: 250 }
+        delaySeconds: { type: integer, minimum: 0, maximum: 86400 }
+        stopAt: { type: integer, minimum: 1, maximum: 5000 }
+        requireContinue: { type: boolean }
+        preBackup: { type: boolean }
+        validateContains: { type: string, maxLength: 250 }
+        notify: { type: string, enum: [all, failures, none] }
+        window: { $ref: "#/components/schemas/MaintenanceWindow" }
+    JobBlueprint:
+      type: object
+      required: [name, scriptCode, inputs, targetRouterIds, targetGroupIds, autoConfirm, timeoutSeconds, retryCount, retryBackoffSeconds, settings]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        scriptCode: { type: string, minLength: 1, maxLength: 32000 }
+        inputs: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/JobVariable" } }
+        targetRouterIds: { type: array, maxItems: 5000, items: { type: integer, minimum: 1 } }
+        targetGroupIds: { type: array, maxItems: 100, items: { type: integer, minimum: 1 } }
+        autoConfirm: { type: boolean }
+        timeoutSeconds: { type: integer, minimum: 1, maximum: 3600 }
+        retryCount: { type: integer, minimum: 0, maximum: 10 }
+        retryBackoffSeconds: { type: integer, minimum: 0, maximum: 300 }
+        settings: { $ref: "#/components/schemas/RolloutSettings" }
+    BlueprintDraft:
+      type: object
+      required: [definition]
+      properties:
+        id: { type: integer, minimum: 1 }
+        revision: { type: integer, minimum: 1 }
+        definition: { $ref: "#/components/schemas/JobBlueprint" }
+    JobBlueprintRecord:
+      type: object
+      required: [id, revision, definition]
+      properties:
+        id: { type: integer }
+        revision: { type: integer }
+        definition: { $ref: "#/components/schemas/JobBlueprint" }
+    TemplateInput:
+      type: object
+      required: [revision, values]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        values: { type: object, additionalProperties: { type: string, maxLength: 250 } }
+    LaunchTemplate:
+      type: object
+      required: [revision, values, fingerprint, requestId]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        values: { type: object, additionalProperties: { type: string, maxLength: 250 } }
+        fingerprint: { type: string, pattern: '^[0-9a-f]{64}$' }
+        requestId: { type: string, format: uuid }
+        scheduledAt: { type: string }
+        intervalMinutes: { type: integer, minimum: 5, maximum: 525600 }
+    RolloutStatus:
+      type: object
+      required: [templateId, revision, settings, fingerprint, phase, batch, batches, events, paused, cancelled]
+      properties:
+        templateId: { type: integer }
+        revision: { type: integer }
+        settings: { $ref: "#/components/schemas/RolloutSettings" }
+        fingerprint: { type: string }
+        batch: { type: integer }
+        batches: { type: integer }
+        phase: { type: string }
+        paused: { type: boolean }
+        cancelled: { type: boolean }
+        readyAt: { type: string }
+        events: { type: array, items: { type: string } }
+    RolloutControl:
+      type: object
+      required: [action, batch]
+      properties:
+        action: { type: string, enum: [pause, resume, continue, cancel] }
+        batch: { type: integer, minimum: 0 }
+    AutomationReceipt:
+      type: object
+      required: [id]
+      properties:
+        id: { type: integer }
+        scheduleId: { type: integer }
     RouterGroup:
       type: object
       properties:
+        smartRules: { $ref: "#/components/schemas/SmartFilter" }
         id:
           type: integer
         name:
@@ -2291,6 +2612,7 @@ components:
     RouterGroupWithMembers:
       type: object
       properties:
+        smartRules: { $ref: "#/components/schemas/SmartFilter" }
         id:
           type: integer
         name:
@@ -2430,6 +2752,7 @@ components:
     BatchJob:
       type: object
       properties:
+        rollout: { $ref: "#/components/schemas/RolloutStatus" }
         id:
           type: integer
         name:
@@ -2487,6 +2810,7 @@ components:
     BatchJobWithTasks:
       type: object
       properties:
+        rollout: { $ref: "#/components/schemas/RolloutStatus" }
         retryOfId: { type: integer }
         retryJobIds:
           type: array
@@ -2573,7 +2897,7 @@ components:
           type: string
         status:
           type: string
-          enum: [pending, running, success, failed, waiting_input, needs_attention]
+          enum: [pending, running, success, failed, waiting_input, needs_attention, skipped]
         output:
           type: string
           nullable: true
@@ -2661,6 +2985,7 @@ components:
     Schedule:
       type: object
       properties:
+        lastOutcome: { type: string }
         id:
           type: integer
         name:

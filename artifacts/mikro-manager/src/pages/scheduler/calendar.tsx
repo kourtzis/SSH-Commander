@@ -132,7 +132,7 @@ export default function ScheduleCalendarView() {
                   <div key={i} className="flex items-center justify-between bg-white/[0.02] border border-white/5 rounded-lg p-3">
                     <div className="min-w-0">
                       <p className="font-medium truncate">{e.scheduleName}</p>
-                      <p className="text-xs text-muted-foreground truncate">→ {e.jobName}</p>
+                      <p className="text-xs text-muted-foreground break-words">→ {e.jobName}</p>
                     </div>
                     <div className="flex items-center gap-2 text-sm text-muted-foreground shrink-0 ml-3">
                       <Clock className="w-3 h-3" />

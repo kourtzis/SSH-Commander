@@ -387,7 +387,7 @@ router.post("/jobs", async (req, res) => {
 // ─── Background Job Runner ──────────────────────────────────────────
 // Executes SSH commands concurrently (up to 10 at a time) across all routers.
 // Updates task status and job counters after each router completes.
-async function runJobInBackground(
+export async function runJobInBackground(
   jobId: number,
   routers: (typeof routersTable.$inferSelect)[],
   scriptCode: string,
@@ -396,6 +396,7 @@ async function runJobInBackground(
   taskIds?: number[],
   reliability: { timeoutSeconds: number; retryCount: number; retryBackoffSeconds: number } = { timeoutSeconds: 30, retryCount: 0, retryBackoffSeconds: 5 },
   savedScripts?: ReadonlyMap<number, string>,
+  managed = false,
 ) {
   let completedCount = 0;
   let failedCount = 0;
@@ -516,12 +517,13 @@ async function runJobInBackground(
       }
     }
 
-    await db
+    if (!managed) await db
       .update(batchJobsTable)
       .set({ completedTasks: completedCount, failedTasks: failedCount })
       .where(eq(batchJobsTable.id, jobId));
   }, 20);
 
+  if (managed) return; // Rollout coordinator owns cumulative results and notifications.
   const finalStatus =
     failedCount === routers.length
       ? "failed"
@@ -746,7 +748,7 @@ router.put("/jobs/:id", async (req, res) => {
     res.status(404).json({ error: "Job not found" });
     return;
   }
-  if (job.status !== "scheduled") {
+  if (job.rollout || job.status !== "scheduled") {
     res.status(400).json({ error: "Only scheduled jobs can be edited" });
     return;
   }
@@ -791,6 +793,7 @@ router.delete("/jobs/:id", async (req, res) => {
     res.status(404).json({ error: "Job not found" });
     return;
   }
+  if (job.rollout && job.status === "running") { res.status(409).json({ error: "Cancel the rollout first" }); return; }
   // Cascade: remove any schedules + tasks atomically with the parent
   // job so a partial failure can't leave orphan child rows pointing at
   // a deleted job_id (UI would show empty rows; scheduler tick would
@@ -876,6 +879,7 @@ router.post("/jobs/:id/rerun", async (req, res) => {
     return;
   }
 
+  if (sourceJob.rollout) { res.status(409).json({error:"Review a new run from Job Templates"}); return; }
   // Re-resolve routers (group membership may have changed since the original run)
   const allRouterIds = await resolveRouterIds(
     sourceJob.targetRouterIds ?? [],
@@ -969,6 +973,8 @@ router.post("/jobs/:id/cancel", async (req, res) => {
   const id = parseInt(req.params.id);
   await requireJobAccess(req, id);
 
+  const [snapshot] = await db.select({rollout:batchJobsTable.rollout}).from(batchJobsTable).where(eq(batchJobsTable.id,id));
+  if(snapshot?.rollout){res.status(409).json({error:"Use the rollout controls or disable its schedule"});return;}
   // Clean up interactive sessions (closes SSH connections, fails pending tasks)
   await interactiveSessions.cleanupJob(id);
 

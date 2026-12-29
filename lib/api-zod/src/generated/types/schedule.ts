@@ -8,6 +8,7 @@
 import type { ScheduleType } from "./scheduleType";
 
 export interface Schedule {
+  lastOutcome?: string;
   id: number;
   name: string;
   jobId: number;

@@ -347,6 +347,10 @@ export default function NewJob() {
         </p>
       </div>
 
+      {!isEditMode && <div className="flex flex-wrap gap-2 items-center text-sm text-muted-foreground">
+        <Button variant="outline" disabled={!!excelData.length} onClick={()=>setLocation("/jobs/templates", {state:{templateDraft:{name,scriptCode:combinedScript,targetRouterIds:selectedRouterIds,targetGroupIds:selectedGroupIds,autoConfirm,timeoutSeconds,retryCount,retryBackoffSeconds}}})}>Plan rollout</Button>
+        {excelData.length?"Remove spreadsheet data to use typed inputs.":"Use these settings to create a reusable template."}
+      </div>}
       {fromDevices.length > 0 && !sourceJobId && (
         <div className="rounded-xl border bg-card px-4 py-3 text-sm" role="status">
           {inventoryError ? "Could not load the selected devices. Return to Devices and try again." :
@@ -465,7 +469,7 @@ export default function NewJob() {
                           checked={isTargetSelected("group", g.id)}
                           onChange={() => toggleTarget("group", g.id, g.name)}
                         />
-                        <span className="text-sm font-medium">{g.name}</span>
+                        <span className="text-sm font-medium">{g.name}{g.smartRules ? " · Smart" : ""}</span>
                       </label>
                     ))
                   );

@@ -1,3 +1,4 @@
+import { RolloutProgress } from "./rollout-progress";
 import { RetryActions } from "./retry-actions";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams } from "wouter";
@@ -245,7 +246,7 @@ function JobRun({ jobId }: { jobId: number }) {
       const r = await fetch(`${baseUrl}/api/jobs/${jobId}/tasks/${taskId}/provide-input`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
         body: JSON.stringify({ input }),
       });
       if (!r.ok) {
@@ -273,7 +274,7 @@ function JobRun({ jobId }: { jobId: number }) {
       const r = await fetch(`${baseUrl}/api/jobs/${jobId}/parked-tasks/respond-all`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
         body: JSON.stringify({ input: bulkParkedInput }),
       });
       if (!r.ok) {
@@ -304,7 +305,7 @@ function JobRun({ jobId }: { jobId: number }) {
       const r = await fetch(`${baseUrl}/api/jobs/${jobId}/parked-tasks/abort-all`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
         body: JSON.stringify({ reason: "Bulk abort by operator" }),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -332,7 +333,7 @@ function JobRun({ jobId }: { jobId: number }) {
       const r = await fetch(`${baseUrl}/api/jobs/${jobId}/tasks/${taskId}/abort`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
         body: JSON.stringify({ reason: "Aborted by operator" }),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -438,7 +439,7 @@ function JobRun({ jobId }: { jobId: number }) {
       eventSourceRef.current = null;
       setSseConnected(false);
     };
-  }, [job?.status, job?.autoConfirm, jobId]);
+  }, [job?.status, job?.autoConfirm, jobId, job?.rollout?.batch, job?.rollout?.phase]);
 
   const handleCancel = async () => {
     const isRunning = job!.status === "running";
@@ -467,7 +468,7 @@ function JobRun({ jobId }: { jobId: number }) {
       const baseUrl = import.meta.env.BASE_URL || "/";
       const res = await fetch(`${baseUrl}api/jobs/${jobId}/respond`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
         credentials: "include",
         body: JSON.stringify({ taskIds, input: responseText.trim() }),
       });
@@ -600,7 +601,7 @@ function JobRun({ jobId }: { jobId: number }) {
           {(job.status === "completed" || job.status === "failed") && (
             <ExportMenu jobId={job.id} jobName={job.name} />
           )}
-          {(job.status === 'running' || job.status === 'scheduled') && (
+          {!job.rollout && (job.status === 'running' || job.status === 'scheduled') && (
             <Button variant="destructive" onClick={handleCancel} className="gap-2 shadow-[0_0_15px_rgba(220,38,38,0.3)]">
               <Ban className="w-4 h-4" /> {job.status === 'running' ? 'Stop Job' : 'Cancel Job'}
             </Button>
@@ -608,7 +609,7 @@ function JobRun({ jobId }: { jobId: number }) {
         </div>
       </div>
 
-      <RetryActions key={job.id} job={job} />
+      {job.rollout ? <RolloutProgress job={job} refresh={refetch}/> : <RetryActions key={job.id} job={job} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="glass-panel lg:col-span-1">
@@ -631,7 +632,7 @@ function JobRun({ jobId }: { jobId: number }) {
               </div>
               {job.status === "running" && remainingTasks > 0 && (
                 <p className="text-xs text-muted-foreground mt-2 animate-pulse">
-                  Executing... {remainingTasks} device{remainingTasks !== 1 ? "s" : ""} remaining
+                  {job.rollout ? "Rollout: " : "Executing... "}{remainingTasks} device{remainingTasks !== 1 ? "s" : ""} remaining
                 </p>
               )}
             </div>

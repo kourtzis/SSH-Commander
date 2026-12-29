@@ -1,3 +1,4 @@
+import { SmartEditor, SmartDetails } from "@/components/fleet/smart-groups";
 import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { useListGroups, useListRouters, useGetGroup, useGetGroupsCounts, getListGroupsQueryKey, getGetGroupQueryKey, getGetGroupsCountsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -100,7 +101,7 @@ export default function Groups() {
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<number>>(new Set());
   const [memberSearch, setMemberSearch] = useState("");
 
-  const { data: groupDetails } = useGetGroup(selectedGroup!, { query: { queryKey: getGetGroupQueryKey(selectedGroup!), enabled: !!selectedGroup } });
+  const { data: groupDetails } = useGetGroup(selectedGroup!, { query: { queryKey: getGetGroupQueryKey(selectedGroup!), enabled: !!selectedGroup, refetchInterval:q=>q.state.data?.smartRules?30000:false } });
 
   const selection = useSelection(groups.map(g => g.id));
 
@@ -237,7 +238,7 @@ export default function Groups() {
       const baseUrl = import.meta.env.BASE_URL || "/";
       const res = await fetch(`${baseUrl}api/groups/${selectedGroup}/move`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
         credentials: "include",
         body: JSON.stringify({ newParentId: moveTargetParentId }),
       });
@@ -273,7 +274,7 @@ export default function Groups() {
       const baseUrl = import.meta.env.BASE_URL || "/";
       const res = await fetch(`${baseUrl}api/groups/${draggedId}/move`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
         credentials: "include",
         body: JSON.stringify({ newParentId: targetParentId }),
       });
@@ -433,7 +434,7 @@ export default function Groups() {
                     </button>
                   ) : <div className="w-4" />}
                   <Folder className={cn("w-4 h-4", isSelected ? "text-primary" : "text-muted-foreground")} />
-                  <span className={cn("text-sm font-medium", isSelected && "text-primary")}>{group.name}</span>
+                  <span className={cn("text-sm font-medium", isSelected && "text-primary")}>{group.name}{group.smartRules ? " · Smart" : ""}</span>
                   {groupsCounts && groupsCounts[group.id] && (groupsCounts[group.id].subgroups > 0 || groupsCounts[group.id].devices > 0) && (
                     <span className="flex items-center gap-1.5 ml-1.5 text-[11px] text-muted-foreground/70 tabular-nums">
                       {groupsCounts[group.id].subgroups > 0 && (
@@ -449,7 +450,7 @@ export default function Groups() {
                     </span>
                   )}
                 </div>
-                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={(e) => handleDeleteGroup(group.id, e)}>
+                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" aria-label={`Delete ${group.name}`} disabled={user?.role!=="admin"} onClick={(e) => handleDeleteGroup(group.id, e)}>
                   <Trash2 className="w-3 h-3" />
                 </Button>
               </div>
@@ -463,14 +464,15 @@ export default function Groups() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Device Groups</h1>
           <p className="text-muted-foreground mt-1">Organize your devices into logical groups.</p>
         </div>
-        <Button onClick={() => { setEditingGroup(null); setFormName(""); setFormDesc(""); setIsGroupDialogOpen(true); }}>
+        <div className="flex flex-wrap gap-2"><SmartEditor onSaved={setSelectedGroup}/>
+        {user?.role==="admin" && <Button onClick={() => { setEditingGroup(null); setFormName(""); setFormDesc(""); setIsGroupDialogOpen(true); }}>
           <Plus className="w-4 h-4 mr-2" /> New Root Group
-        </Button>
+        </Button>}</div>
       </div>
 
       <FilterSortBar
@@ -481,8 +483,8 @@ export default function Groups() {
 
       <SelectionBar count={selection.count} label="groups" onDelete={handleBulkDelete} onClear={selection.clear} isDeleting={isBulkDeleting} />
 
-      <div ref={containerRef} className="flex flex-col md:flex-row gap-0 h-[400px] md:h-[600px]">
-        <Card className="glass-panel flex flex-col overflow-hidden h-full md:h-auto" style={{ width: `${leftPanelPct}%`, minWidth: "150px" }}>
+      <div ref={containerRef} className="flex flex-col md:flex-row gap-3 md:gap-0 md:h-[600px]">
+        <Card className="glass-panel flex flex-col overflow-hidden h-[350px] max-md:!w-full md:h-auto" style={{ width: `${leftPanelPct}%`, minWidth: "150px" }}>
           <div className="p-4 border-b border-border/50 bg-black/20 font-medium flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Network className="w-4 h-4 text-primary" /> Directory
@@ -549,7 +551,7 @@ export default function Groups() {
         </div>
 
         <Card className="glass-panel flex-1 flex flex-col overflow-hidden h-full md:h-auto" style={{ minWidth: "200px" }}>
-          {selectedGroup && groupDetails ? (
+          {selectedGroup && groupDetails?.smartRules ? <SmartDetails key={selectedGroup} group={groupDetails} onSaved={setSelectedGroup}/> : selectedGroup && groupDetails ? (
             <>
               <div className="p-4 md:p-6 border-b border-border/50 bg-black/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>

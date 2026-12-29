@@ -7,6 +7,7 @@ import routersRouter from "./routers.js";
 import groupsRouter from "./groups.js";
 import snippetsRouter from "./snippets.js";
 import jobAnalyticsRouter from "./job-analytics.js";
+import templatesRouter from "./templates.js";
 import jobsRouter from "./jobs.js";
 import schedulesRouter from "./schedules.js";
 import credentialsRouter from "./credentials.js";
@@ -30,6 +31,7 @@ router.use(snippetsRouter);   // CRUD /api/snippets (with tag filtering)
 // jobAnalyticsRouter MUST mount before jobsRouter: /jobs/output-search would
 // otherwise be captured by the /jobs/:id parameter route.
 router.use(jobAnalyticsRouter); // GET /api/jobs/output-search + /api/jobs/:id/output-groups
+router.use(templatesRouter);
 router.use(jobsRouter);       // CRUD /api/jobs + execution + SSE live stream
 router.use(schedulesRouter);  // CRUD /api/schedules + /schedules/calendar
 router.use(credentialsRouter); // CRUD /api/credentials (admin writes)

@@ -9,6 +9,7 @@ import type { PoolClient } from "pg";
 import { executeSSH, applyTagSubstitution, detectFailureSignals } from "./ssh.js";
 import { resolveRouterIds, buildExcelLookup, findExcelRow, runConcurrent } from "./resolve-routers.js";
 import { resolveEffectiveCreds } from "./effective-creds.js";
+import { dispatchScheduled } from "./template-launch.js";
 import { computeNextRun } from "./schedule-math.js";
 import { childLogger } from "./logger.js";
 import { emitAlert } from "./alerts.js";
@@ -305,6 +306,10 @@ async function tick() {
 
       log.info({ scheduleId: schedule.id, name: schedule.name }, "Running schedule");
 
+      if (templateJob.rollout) {
+        await dispatchScheduled(schedule,templateJob,new Date(),schedule.type==="once"?null:computeNextRun(schedule));
+        continue;
+      }
       if (schedule.type === "once") {
         if (templateJob.status === "scheduled") {
           await db.update(batchJobsTable).set({ status: "running" }).where(eq(batchJobsTable.id, templateJob.id));

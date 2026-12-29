@@ -150,6 +150,7 @@ interface DeviceSession {
 
 // Aggregated state for an entire job's interactive execution
 interface JobSession {
+  managed?: boolean; // Managed batches share one SSE stream; coordinator owns parent status.
   jobId: number;
   autoConfirm: boolean;
   devices: Map<number, DeviceSession>;  // Keyed by taskId
@@ -268,11 +269,13 @@ class InteractiveSessionManager {
     // before.
     timeoutSeconds: number = 120,
     savedScripts?: ReadonlyMap<number, string>,
+    managed = false,
   ): Promise<void> {
-    const emitter = new EventEmitter();
+    const emitter = (managed && this.jobs.get(jobId)?.emitter) || new EventEmitter();
     emitter.setMaxListeners(50);
 
     const jobSession: JobSession = {
+      managed,
       jobId,
       autoConfirm,
       devices: new Map(),
@@ -783,7 +786,7 @@ class InteractiveSessionManager {
     if (success) job!.completedCount++;
     else job!.failedCount++;
 
-    await db.update(batchJobsTable)
+    if(!job!.managed) await db.update(batchJobsTable)
       .set({ completedTasks: job!.completedCount, failedTasks: job!.failedCount })
       .where(eq(batchJobsTable.id, jobId));
 
@@ -805,6 +808,7 @@ class InteractiveSessionManager {
     const job = this.jobs.get(jobId);
     if (!job) return;
 
+    if(job.managed)return;
     const done = job.completedCount + job.failedCount;
     if (done < job.totalTasks) return;
 
@@ -843,6 +847,13 @@ class InteractiveSessionManager {
 
     dev.log.push(`[${ts()}] Shell idle — closing session`);
     this.finalizeDevice(jobId, taskId, true);
+  }
+
+  finishRollout(jobId:number, jobStatus:string){
+    const job=this.jobs.get(jobId);
+    if(!job?.managed)return;
+    job.emitter.emit("event",{type:"job_complete",taskId:0,jobStatus});
+    this.jobs.delete(jobId);
   }
 
   // Force-close all SSH sessions for a cancelled job

@@ -8,8 +8,10 @@
 import type { BatchJobWithTasksExcelDataItem } from "./batchJobWithTasksExcelDataItem";
 import type { BatchJobWithTasksStatus } from "./batchJobWithTasksStatus";
 import type { JobTask } from "./jobTask";
+import type { RolloutStatus } from "./rolloutStatus";
 
 export interface BatchJobWithTasks {
+  rollout?: RolloutStatus;
   retryOfId?: number;
   retryJobIds?: number[];
   id: number;

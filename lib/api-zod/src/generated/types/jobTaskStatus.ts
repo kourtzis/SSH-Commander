@@ -15,4 +15,5 @@ export const JobTaskStatus = {
   failed: "failed",
   waiting_input: "waiting_input",
   needs_attention: "needs_attention",
+  skipped: "skipped",
 } as const;

@@ -162,11 +162,13 @@ export default function JobsList() {
           <h1 className="text-3xl font-bold tracking-tight">Batch Jobs</h1>
           <p className="text-muted-foreground mt-1">Run and monitor scripts across multiple routers.</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <Link href="/jobs/templates"><Button variant="outline">Job Templates</Button></Link>
         <Link href="/jobs/new">
           <Button className="gap-2">
             <Plus className="w-4 h-4" /> New Job
           </Button>
-        </Link>
+        </Link></div>
       </div>
 
       <FilterSortBar
@@ -348,6 +350,7 @@ export default function JobsList() {
                       </div>
 
                       <div className="flex gap-1.5">
+                        {job.rollout ? <span className="text-sm underline">View rollout</span> : <>
                         {(job.status === "running" || job.status === "scheduled") && (
                           <Button
                             size="sm"
@@ -388,7 +391,7 @@ export default function JobsList() {
                           >
                             <Pencil className="w-3.5 h-3.5" /> Edit
                           </Button>
-                        )}
+                        )}</>}
                       </div>
                     </div>
                   </div>

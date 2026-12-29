@@ -7,8 +7,10 @@
  */
 import type { Router } from "./router";
 import type { RouterGroup } from "./routerGroup";
+import type { SmartFilter } from "./smartFilter";
 
 export interface RouterGroupWithMembers {
+  smartRules?: SmartFilter;
   id: number;
   name: string;
   description?: string;

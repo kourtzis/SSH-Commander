@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, jsonb, text, integer, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { routersTable } from "./routers";
@@ -8,6 +8,7 @@ import { routersTable } from "./routers";
 export const routerGroupsTable = pgTable("router_groups", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
+  smartRules: jsonb("smart_rules"),
   description: text("description"),
   // Legacy parent pointer (UI uses subgroups join table instead). FK to self
   // with ON DELETE SET NULL so deleting a parent group doesn't error and

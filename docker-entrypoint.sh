@@ -94,6 +94,16 @@ const { Client } = require('pg');
       created_at timestamp NOT NULL DEFAULT now()\\
     )\",
     \"CREATE INDEX IF NOT EXISTS idx_saved_views_user_page ON saved_views (user_id, page_key)\",
+    // 2.2.0: smart groups, template revisions and rollout snapshots
+    \"ALTER TYPE task_status ADD VALUE IF NOT EXISTS 'skipped'\",
+    \"ALTER TABLE router_groups ADD COLUMN IF NOT EXISTS smart_rules jsonb\",
+    \"ALTER TABLE batch_jobs ADD COLUMN IF NOT EXISTS rollout jsonb\",
+    \"ALTER TABLE batch_jobs ADD COLUMN IF NOT EXISTS launch_key text\",
+    \"CREATE UNIQUE INDEX IF NOT EXISTS uq_batch_launch_key ON batch_jobs(launch_key)\",
+    \"ALTER TABLE schedules ADD COLUMN IF NOT EXISTS last_outcome text\",
+    \"CREATE TABLE IF NOT EXISTS job_templates(id serial PRIMARY KEY, created_by integer NOT NULL, definition jsonb NOT NULL, revision integer NOT NULL DEFAULT 1, retired_at timestamptz)\",
+    \"CREATE INDEX IF NOT EXISTS idx_job_templates_owner ON job_templates(created_by)\",
+
     // 2.1.0: last device check and one retry claim per original task
     \"ALTER TABLE device_reachability ADD COLUMN IF NOT EXISTS last_checked_at timestamptz\",
     \"ALTER TABLE device_reachability ADD COLUMN IF NOT EXISTS last_reachable boolean\",
