@@ -91,6 +91,8 @@ if (isProd && allowedOrigins.length > 0) {
 
 // JSON: tightened from 10mb. Excel imports go through dedicated endpoints
 // that override this on the route itself.
+// A reviewed audit selection is a few short fields, never uploaded data.
+app.use("/api/audit/export", express.json({ limit: "8kb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
@@ -351,6 +353,12 @@ if (isProd) {
 
 // ─── Global Error Handler ───────────────────────────────────────────
 app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  // Malformed search bodies can include private text in parser exceptions.
+  if (/^\/api\/audit(?:\/|$)/i.test(req.path)) {
+    const status = [400, 401, 403, 413, 415, 429].includes(err?.status) ? err.status : 503;
+    res.set("Cache-Control", "private, no-store").status(status).json({ error: "Audit request rejected." });
+    return;
+  }
   // Malformed JSON errors can quote credential-bearing input before a
   // device import reaches its route. Never echo the parser's message.
   if (/^\/api\/routers\/import(?:-preview)?\/?$/i.test(req.path)) {

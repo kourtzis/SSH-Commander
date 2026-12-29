@@ -14,6 +14,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.7.0] - 2026-12-29
 
+### Filtered audit log export
+
+- Added [Audit Log CSV export](README.md#export-a-filtered-audit-log) for signed-in administrators. Narrow retained activity by UTC minute window, search, actor ID, action and resource type. Preview counts across all pages. More than 5,000 matches require narrower filters.
+- Pinned the list and export to the preview cutoff, with deterministic ordering and a membership recheck. The UTF-8 CSV neutralizes spreadsheet formula prefixes and excludes IPs, resource names, raw details, credentials and command output. A successful export requires a fresh permission check and a committed `audit.export` record.
+
 ### Scheduled Windows database backups
 
 - Added [BackupSchedule](docs/windows.md#schedule-database-backups) for existing Windows source installations. Preview a private folder and local daily time, test a real backup, enable it explicitly, check Status and disable without removing files. Install and Update never register tasks.

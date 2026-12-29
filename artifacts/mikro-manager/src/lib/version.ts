@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Filtered audit log export",
+        items: [
+          "Administrators can preview a UTC window in Audit Log, then download up to 5,000 matching events across all pages. Change the filters to narrow larger selections.",
+          "The spreadsheet-safe CSV contains actor and event metadata, not IP addresses, resource names or details. Downloads recheck access and record an audit.export event.",
+        ],
+      },
+      {
         title: "Scheduled Windows database backups",
         items: [
           "Use BackupSchedule from the original Windows source checkout to preview, test and explicitly enable a daily PostgreSQL backup. Status shows the last result and latest completed file. Disable keeps all backups.",

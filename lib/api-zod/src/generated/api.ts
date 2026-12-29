@@ -5619,9 +5619,18 @@ export const ListAlertEventsResponse = zod.object({
 });
 
 /**
+ * Inclusive ISO timestamps with explicit time zone. Newest first, breaking ties by descending event ID. Use the preview cutoff to page through a reviewed period.
  * @summary Query the audit log (admin)
  */
+export const listAuditLogQueryCutoffMin = 0;
+export const listAuditLogQueryCutoffMax = 2147483647;
+
 export const ListAuditLogQueryParams = zod.object({
+  cutoff: zod.coerce
+    .number()
+    .min(listAuditLogQueryCutoffMin)
+    .max(listAuditLogQueryCutoffMax)
+    .optional(),
   userId: zod.coerce.number().optional(),
   action: zod.coerce.string().optional(),
   resourceType: zod.coerce.string().optional(),
@@ -5648,6 +5657,94 @@ export const ListAuditLogResponse = zod.object({
     }),
   ),
   total: zod.number(),
+});
+
+/**
+ * @summary Resource types present in the retained audit log
+ */
+export const ListAuditResourcesResponseItem = zod.string();
+export const ListAuditResourcesResponse = zod.array(
+  ListAuditResourcesResponseItem,
+);
+
+/**
+ * @summary Count matching retained events for an administrator browser session
+ */
+export const previewAuditExportBodyQMax = 200;
+
+export const previewAuditExportBodyUserIdMax = 2147483647;
+
+export const previewAuditExportBodyActionMax = 100;
+
+export const previewAuditExportBodyResourceTypeMax = 80;
+
+export const PreviewAuditExportBody = zod
+  .object({
+    from: zod.date(),
+    to: zod.date(),
+    q: zod.string().max(previewAuditExportBodyQMax).optional(),
+    userId: zod.number().min(1).max(previewAuditExportBodyUserIdMax).optional(),
+    action: zod.string().max(previewAuditExportBodyActionMax).optional(),
+    resourceType: zod
+      .string()
+      .max(previewAuditExportBodyResourceTypeMax)
+      .optional(),
+  })
+  .describe(
+    "Same literal search, exact filters and inclusive bounds as the audit list. Use ISO timestamps with an explicit time zone.",
+  );
+
+export const previewAuditExportResponseTotalMin = 0;
+
+export const previewAuditExportResponseCutoffMin = 0;
+
+export const PreviewAuditExportResponse = zod.object({
+  total: zod.number().min(previewAuditExportResponseTotalMin),
+  limit: zod.number().min(1),
+  cutoff: zod.number().min(previewAuditExportResponseCutoffMin),
+  asOf: zod.date(),
+  revision: zod.string().nullable(),
+});
+
+/**
+ * Browser administrators only. Rechecks the ordered set at the preview cutoff and records audit.export before sending the file.
+ * @summary Export a reviewed selection as redacted UTF-8 CSV
+ */
+export const downloadAuditCsvBodyFiltersQMax = 200;
+
+export const downloadAuditCsvBodyFiltersUserIdMax = 2147483647;
+
+export const downloadAuditCsvBodyFiltersActionMax = 100;
+
+export const downloadAuditCsvBodyFiltersResourceTypeMax = 80;
+
+export const downloadAuditCsvBodyCutoffMax = 2147483647;
+
+export const downloadAuditCsvBodyRevisionRegExp = new RegExp("^[a-f0-9]{64}$");
+
+export const DownloadAuditCsvBody = zod.object({
+  filters: zod
+    .object({
+      from: zod.date(),
+      to: zod.date(),
+      q: zod.string().max(downloadAuditCsvBodyFiltersQMax).optional(),
+      userId: zod
+        .number()
+        .min(1)
+        .max(downloadAuditCsvBodyFiltersUserIdMax)
+        .optional(),
+      action: zod.string().max(downloadAuditCsvBodyFiltersActionMax).optional(),
+      resourceType: zod
+        .string()
+        .max(downloadAuditCsvBodyFiltersResourceTypeMax)
+        .optional(),
+    })
+    .describe(
+      "Same literal search, exact filters and inclusive bounds as the audit list. Use ISO timestamps with an explicit time zone.",
+    ),
+  cutoff: zod.number().min(1).max(downloadAuditCsvBodyCutoffMax),
+  asOf: zod.date(),
+  revision: zod.string().regex(downloadAuditCsvBodyRevisionRegExp),
 });
 
 /**

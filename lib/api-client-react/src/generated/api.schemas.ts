@@ -2704,6 +2704,49 @@ export interface AlertTestResult {
 }
 
 /**
+ * Same literal search, exact filters and inclusive bounds as the audit list. Use ISO timestamps with an explicit time zone.
+ */
+export interface AuditSelection {
+  from: string;
+  to: string;
+  /** @maxLength 200 */
+  q?: string;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  userId?: number;
+  /** @maxLength 100 */
+  action?: string;
+  /** @maxLength 80 */
+  resourceType?: string;
+}
+
+export interface AuditExportPreview {
+  /** @minimum 0 */
+  total: number;
+  /** @minimum 1 */
+  limit: number;
+  /** @minimum 0 */
+  cutoff: number;
+  asOf: string;
+  /** @nullable */
+  revision: string | null;
+}
+
+export interface AuditDownload {
+  filters: AuditSelection;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  cutoff: number;
+  asOf: string;
+  /** @pattern ^[a-f0-9]{64}$ */
+  revision: string;
+}
+
+/**
  * @nullable
  */
 export type AuditEntryDetails = { [key: string]: unknown } | null;
@@ -3225,6 +3268,11 @@ export const ListAlertEventsChannelType = {
 } as const;
 
 export type ListAuditLogParams = {
+  /**
+   * @minimum 0
+   * @maximum 2147483647
+   */
+  cutoff?: number;
   userId?: number;
   action?: string;
   resourceType?: string;

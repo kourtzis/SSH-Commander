@@ -397,6 +397,15 @@ The entire interface is fully responsive and usable on tablets and phones:
 
 ---
 
+## Export a filtered audit log
+
+1. Sign in as an administrator and open **Administration → Audit Log**. Search matches literal text in usernames, action codes and resource names. Add an exact **Actor ID** from the User column, **Action** or **Resource type** to narrow the list. All active filters apply together.
+2. Set **From (UTC)** and **Through (UTC)** or choose **Last 24h** or **Last 7 days**. Both selected minutes are included, from the start of the first to the end of the last. The table and CSV also use UTC. Only events still retained by the application can be included.
+3. Select **Preview CSV** to count matches **across all pages**. The list uses the preview cutoff. New arrivals are excluded until you refresh the preview or edit a filter. Empty selections and those above **5,000 events** cannot be downloaded. Narrow a large search or split the period into non-overlapping minutes; the server never sends just the first 5,000.
+4. Select **Download CSV**. The server checks administrator access and the reviewed set again. If an event disappeared or the selection changed, preview again. A successful export records `audit.export` with the exporting administrator, period, cutoff, preview time and count before sending the file. This records generation, not whether the browser saved it. Select **Reset** to return to all retained events.
+
+**Protect the file.** UTF-8 CSV includes event ID, UTC timestamp, actor ID and recorded username, action code, resource type and numeric resource ID. Newest events come first, then highest event ID for ties. Unexpected codes, very long names and nonnumeric resource IDs are omitted or marked; unassigned actors show `system` or `unknown`. Spreadsheet formula prefixes are neutralized. The file excludes IP addresses, resource names, credentials, connection logs, command output and raw details. The on-screen Details view is **not** part of the export. Keep the downloaded file private: it still identifies users and activity.
+
 ## Tech Stack
 
 | Layer | Technology |
@@ -898,7 +907,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.7.0:** Keep the Windows scripts together. [Scheduled database backups](docs/windows.md#schedule-database-backups) require an explicit Enable step; pulling or installing this release never registers a task.
+**3.7.0:** Update the API and web app together and reload open Audit Log tabs for [filtered CSV export](#export-a-filtered-audit-log). No audit schema or retention change is needed. Keep the Windows scripts together. [Scheduled database backups](docs/windows.md#schedule-database-backups) require an explicit Enable step; pulling or installing this release never registers a task.
 
 **3.6.0:** Update the API and web app together, then reload Operations, Scheduler and Runbooks tabs. Docker adds a schedule recording timestamp and an empty occurrence history table at startup. For source installs, apply the workspace database schema before starting the updated scheduler. No historical backfill or catch-up is required. [Queue bottlenecks](#restart-safe-fleet-operations) need no changes to worker settings.
 
@@ -1012,6 +1021,10 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+`GET /api/audit` accepts `q` (up to 200 characters), `userId`, `action`, `resourceType`, `from`, `to`, `cutoff`, `limit` and `offset`. Times are inclusive ISO timestamps with seconds and an explicit zone (up to six fractional digits). Invalid filters are rejected rather than ignored. `GET /api/audit/actions` and `GET /api/audit/resources` provide the dropdown options.
+
+Use an administrator **browser session** and the normal CSRF header for both JSON POSTs. `POST /api/audit/export/preview` requires `from` and `to` and accepts the same four optional filters without paging. It returns `total`, `limit`, `cutoff`, `asOf` and `revision` (null if empty or oversized). Use `cutoff` for the reviewed list. Send `{filters, cutoff, asOf, revision}` to `POST /api/audit/export`, where `filters` is the original preview request. The response is a non-cacheable CSV attachment. A changed selection returns 409; oversized exports return 413. Requests are limited per administrator per server minute: 120 audit requests overall, 12 previews and 5 download attempts. After 429, wait a minute.
 
 `GET /api/sidebar-pins` returns the current browser session’s `viewerId` and permitted page IDs in order. `PUT /api/sidebar-pins` replaces the list, for example `{"viewerId":1,"pins":["devices","jobs"]}`. The ID must match the session. Use `[]` for `pins` to restore defaults. Both routes require a browser session, not an API token. The server accepts up to five distinct permitted page IDs, not URLs or fixed links.
 

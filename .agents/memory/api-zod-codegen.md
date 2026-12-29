@@ -38,3 +38,9 @@ For new filtered reads, prefer a query-only selection if the resource identifier
 **Why:** This Orval configuration can name both the path parser and the generated query type `OperationIdParams`, causing TS2308 in the shared barrel even though generation succeeded.
 
 **How to apply:** Keep published paths stable. Check the shared build for name collisions after introducing either kind of parameter on a route that already has the other.
+
+## Wire timestamps and generated validators
+
+Do not combine the generated Zod objects with `zod/v4` fields via `.extend()`.
+**Why:** Here the generator imports the v3 default and maps date-time to `Date`, while the wire carries strings. Converting to JS dates can silently lose microsecond boundaries.
+**How to apply:** Validate a precision-sensitive timestamp as an offset-bearing string in a single strict v4 schema and bind the validated string directly to PostgreSQL. Use generated response validators for Date-valued outputs.

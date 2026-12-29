@@ -2496,8 +2496,10 @@ paths:
     get:
       tags: [audit]
       summary: Query the audit log (admin)
+      description: Inclusive ISO timestamps with explicit time zone. Newest first, breaking ties by descending event ID. Use the preview cutoff to page through a reviewed period.
       operationId: listAuditLog
       parameters:
+        - { name: cutoff, in: query, schema: { type: integer, minimum: 0, maximum: 2147483647 } }
         - name: userId
           in: query
           required: false
@@ -2537,6 +2539,71 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuditPage"
+        '400': { description: Invalid filter or time range }
+        '401': { description: Sign in required }
+        '403': { description: Administrator required }
+        '429': { description: Slow down }
+        '503': { description: Audit log unavailable }
+  /audit/resources:
+    get:
+      tags: [audit]
+      summary: Resource types present in the retained audit log
+      operationId: listAuditResources
+      responses:
+        '200':
+          description: Distinct resource types
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+        '401': { description: Sign in required }
+        '403': { description: Administrator required }
+        '429': { description: Slow down }
+        '503': { description: Audit log unavailable }
+  /audit/export/preview:
+    post:
+      tags: [audit]
+      operationId: previewAuditExport
+      summary: Count matching retained events for an administrator browser session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditSelection' }
+      responses:
+        '200':
+          description: Snapshot count and cutoff. Only a nonempty selection within the limit has a revision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportPreview' }
+        '400': { description: Invalid filters or missing time window }
+        '401': { description: Sign in required }
+        '403': { description: Administrator session required }
+        '429': { description: Preview limit reached }
+        '503': { description: Preview unavailable }
+  /audit/export:
+    post:
+      tags: [audit]
+      operationId: downloadAuditCsv
+      summary: Export a reviewed selection as redacted UTF-8 CSV
+      description: Browser administrators only. Rechecks the ordered set at the preview cutoff and records audit.export before sending the file.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditDownload' }
+      responses:
+        '200':
+          description: All matching rows, newest first (maximum 5000)
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { description: Invalid selection }
+        '401': { description: Sign in required }
+        '403': { description: Administrator session required }
+        '409': { description: Preview no longer matches. Preview again. }
+        '413': { description: More than 5000 events. Narrow the selection. }
+        '429': { description: Download limit reached }
+        '503': { description: Export unavailable }
   /audit/actions:
     get:
       tags: [audit]
@@ -4854,6 +4921,36 @@ components:
       required: [success]
 
     # ─── Audit Log (2.0.0) ──────────────────────────────────────────────
+    AuditSelection:
+      type: object
+      additionalProperties: false
+      description: Same literal search, exact filters and inclusive bounds as the audit list. Use ISO timestamps with an explicit time zone.
+      required: [from, to]
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        q: { type: string, maxLength: 200 }
+        userId: { type: integer, minimum: 1, maximum: 2147483647 }
+        action: { type: string, maxLength: 100 }
+        resourceType: { type: string, maxLength: 80 }
+    AuditExportPreview:
+      type: object
+      required: [total, limit, cutoff, asOf, revision]
+      properties:
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+        cutoff: { type: integer, minimum: 0 }
+        asOf: { type: string, format: date-time }
+        revision: { type: [string, 'null'] }
+    AuditDownload:
+      type: object
+      additionalProperties: false
+      required: [filters, cutoff, asOf, revision]
+      properties:
+        filters: { $ref: '#/components/schemas/AuditSelection' }
+        cutoff: { type: integer, minimum: 1, maximum: 2147483647 }
+        asOf: { type: string, format: date-time }
+        revision: { type: string, pattern: '^[a-f0-9]{64}$' }
     AuditEntry:
       type: object
       properties:

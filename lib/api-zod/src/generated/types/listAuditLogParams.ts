@@ -7,6 +7,11 @@
  */
 
 export type ListAuditLogParams = {
+  /**
+   * @minimum 0
+   * @maximum 2147483647
+   */
+  cutoff?: number;
   userId?: number;
   action?: string;
   resourceType?: string;

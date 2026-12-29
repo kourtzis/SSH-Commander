@@ -19,3 +19,7 @@ Only navigate to a server-adjusted page based on a fresh response.
 **Why:** TanStack caches the answer under the *requested* page even when the server returned a different one. A cached redirect can make Next bounce indefinitely after a list shrinks and grows again.
 
 **How to apply:** Discard inactive adjusted pages or force a fresh read before acting on the returned page. Test shrinking a filtered list, refilling it, then selecting Next within the normal cache lifetime.
+
+## CSV download types
+**Why:** A generated binary response type promises a Blob but the shared fetch wrapper infers text from `text/csv` and can strip the UTF-8 BOM.
+**How to apply:** Pass the explicit blob response option through the generated request and test the bytes that reach the download link, not only the return type.

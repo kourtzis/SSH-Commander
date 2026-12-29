@@ -30,7 +30,10 @@ import type {
   ApiToken,
   ApiTokenCreated,
   ApiTokenInput,
+  AuditDownload,
+  AuditExportPreview,
   AuditPage,
+  AuditSelection,
   AuthResponse,
   AutomationReceipt,
   BackupCoveragePage,
@@ -11646,6 +11649,7 @@ export function useListAlertEvents<
 }
 
 /**
+ * Inclusive ISO timestamps with explicit time zone. Newest first, breaking ties by descending event ID. Use the preview cutoff to page through a reviewed period.
  * @summary Query the audit log (admin)
  */
 export const getListAuditLogUrl = (params?: ListAuditLogParams) => {
@@ -11680,7 +11684,7 @@ export const getListAuditLogQueryKey = (params?: ListAuditLogParams) => {
 
 export const getListAuditLogQueryOptions = <
   TData = Awaited<ReturnType<typeof listAuditLog>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params?: ListAuditLogParams,
   options?: {
@@ -11710,7 +11714,7 @@ export const getListAuditLogQueryOptions = <
 export type ListAuditLogQueryResult = NonNullable<
   Awaited<ReturnType<typeof listAuditLog>>
 >;
-export type ListAuditLogQueryError = ErrorType<unknown>;
+export type ListAuditLogQueryError = ErrorType<void>;
 
 /**
  * @summary Query the audit log (admin)
@@ -11718,7 +11722,7 @@ export type ListAuditLogQueryError = ErrorType<unknown>;
 
 export function useListAuditLog<
   TData = Awaited<ReturnType<typeof listAuditLog>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params?: ListAuditLogParams,
   options?: {
@@ -11738,6 +11742,254 @@ export function useListAuditLog<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Resource types present in the retained audit log
+ */
+export const getListAuditResourcesUrl = () => {
+  return `/api/audit/resources`;
+};
+
+export const listAuditResources = async (
+  options?: RequestInit,
+): Promise<string[]> => {
+  return customFetch<string[]>(getListAuditResourcesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAuditResourcesQueryKey = () => {
+  return [`/api/audit/resources`] as const;
+};
+
+export const getListAuditResourcesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAuditResources>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAuditResources>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAuditResourcesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAuditResources>>
+  > = ({ signal }) => listAuditResources({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAuditResources>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAuditResourcesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAuditResources>>
+>;
+export type ListAuditResourcesQueryError = ErrorType<void>;
+
+/**
+ * @summary Resource types present in the retained audit log
+ */
+
+export function useListAuditResources<
+  TData = Awaited<ReturnType<typeof listAuditResources>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAuditResources>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAuditResourcesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Count matching retained events for an administrator browser session
+ */
+export const getPreviewAuditExportUrl = () => {
+  return `/api/audit/export/preview`;
+};
+
+export const previewAuditExport = async (
+  auditSelection: AuditSelection,
+  options?: RequestInit,
+): Promise<AuditExportPreview> => {
+  return customFetch<AuditExportPreview>(getPreviewAuditExportUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(auditSelection),
+  });
+};
+
+export const getPreviewAuditExportMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewAuditExport>>,
+    TError,
+    { data: BodyType<AuditSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewAuditExport>>,
+  TError,
+  { data: BodyType<AuditSelection> },
+  TContext
+> => {
+  const mutationKey = ["previewAuditExport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewAuditExport>>,
+    { data: BodyType<AuditSelection> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewAuditExport(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewAuditExportMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewAuditExport>>
+>;
+export type PreviewAuditExportMutationBody = BodyType<AuditSelection>;
+export type PreviewAuditExportMutationError = ErrorType<void>;
+
+/**
+ * @summary Count matching retained events for an administrator browser session
+ */
+export const usePreviewAuditExport = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewAuditExport>>,
+    TError,
+    { data: BodyType<AuditSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewAuditExport>>,
+  TError,
+  { data: BodyType<AuditSelection> },
+  TContext
+> => {
+  return useMutation(getPreviewAuditExportMutationOptions(options));
+};
+
+/**
+ * Browser administrators only. Rechecks the ordered set at the preview cutoff and records audit.export before sending the file.
+ * @summary Export a reviewed selection as redacted UTF-8 CSV
+ */
+export const getDownloadAuditCsvUrl = () => {
+  return `/api/audit/export`;
+};
+
+export const downloadAuditCsv = async (
+  auditDownload: AuditDownload,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(getDownloadAuditCsvUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(auditDownload),
+  });
+};
+
+export const getDownloadAuditCsvMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof downloadAuditCsv>>,
+    TError,
+    { data: BodyType<AuditDownload> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof downloadAuditCsv>>,
+  TError,
+  { data: BodyType<AuditDownload> },
+  TContext
+> => {
+  const mutationKey = ["downloadAuditCsv"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof downloadAuditCsv>>,
+    { data: BodyType<AuditDownload> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return downloadAuditCsv(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DownloadAuditCsvMutationResult = NonNullable<
+  Awaited<ReturnType<typeof downloadAuditCsv>>
+>;
+export type DownloadAuditCsvMutationBody = BodyType<AuditDownload>;
+export type DownloadAuditCsvMutationError = ErrorType<void>;
+
+/**
+ * @summary Export a reviewed selection as redacted UTF-8 CSV
+ */
+export const useDownloadAuditCsv = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof downloadAuditCsv>>,
+    TError,
+    { data: BodyType<AuditDownload> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof downloadAuditCsv>>,
+  TError,
+  { data: BodyType<AuditDownload> },
+  TContext
+> => {
+  return useMutation(getDownloadAuditCsvMutationOptions(options));
+};
 
 /**
  * @summary Distinct audit action names (admin, for filters)
