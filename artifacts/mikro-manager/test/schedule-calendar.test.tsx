@@ -83,6 +83,7 @@ it("loads only one local date, browses pages and switches back to the preserved 
   expect(requests[0].searchParams.get("zone")).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
   expect(text()).toContain("Inside window");
   expect(named("Previous page").disabled).toBe(true);
+  expect(named("History for Early starts")).toBeTruthy();
   named("Next page").click();
   await wait(() => expect(text()).toContain("31–31 of 31 runs"));
   expect(text()).toContain("Outside window");

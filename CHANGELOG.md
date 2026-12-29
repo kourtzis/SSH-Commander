@@ -14,6 +14,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.6.0] - 2026-12-29
 
+### Scheduled job history
+
+- Open **History** from Scheduler’s List or Calendar to compare planned times, scheduler checks and actual first task starts. Filter all pages by date or outcome and follow permitted job and approval links.
+- Distinguish a late check that passed over a start from a blocked dispatch, a pending review or a failed job. Owners and administrators see up to 500 records per schedule. Unknown periods are unavailable, not missed.
+- Docker adds schedule history storage on upgrade. Duplicate checks use the same schedule and planned time. No commands or output are copied, and reading history never starts work or changes approvals.
+
 ### Queue bottlenecks
 
 - **Administration → Operations → Queue** groups waiting work by the first applicable rule. See affected counts, oldest queue age, occupied slots and the relevant device or group. Select a reason for a paged list and a suggested check.

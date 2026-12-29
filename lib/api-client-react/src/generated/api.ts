@@ -92,6 +92,7 @@ import type {
   GetRouterUptimeParams,
   GetRoutersUptime200,
   GetScheduleCalendarParams,
+  GetScheduleHistoryParams,
   GoldenConfig,
   GoldenConfigInput,
   GoldenConfigUpdate,
@@ -145,6 +146,7 @@ import type {
   SavedViewRequest,
   Schedule,
   ScheduleCalendar,
+  ScheduleHistory,
   SearchJobOutputsParams,
   SetupVisibility,
   SidebarPins,
@@ -7294,6 +7296,117 @@ export const useDeleteSchedule = <
 > => {
   return useMutation(getDeleteScheduleMutationOptions(options));
 };
+
+/**
+ * Inclusive planned dates in the display zone (UTC by default). No backfill or replay. Observed time is the scheduler check, not a device start.
+ * @summary Recorded occurrences for the owner or an administrator, newest planned time first
+ */
+export const getGetScheduleHistoryUrl = (
+  id: number,
+  params?: GetScheduleHistoryParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/schedules/${id}/history?${stringifiedParams}`
+    : `/api/schedules/${id}/history`;
+};
+
+export const getScheduleHistory = async (
+  id: number,
+  params?: GetScheduleHistoryParams,
+  options?: RequestInit,
+): Promise<ScheduleHistory> => {
+  return customFetch<ScheduleHistory>(getGetScheduleHistoryUrl(id, params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetScheduleHistoryQueryKey = (
+  id: number,
+  params?: GetScheduleHistoryParams,
+) => {
+  return [`/api/schedules/${id}/history`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetScheduleHistoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getScheduleHistory>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  params?: GetScheduleHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getScheduleHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetScheduleHistoryQueryKey(id, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getScheduleHistory>>
+  > = ({ signal }) =>
+    getScheduleHistory(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getScheduleHistory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetScheduleHistoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getScheduleHistory>>
+>;
+export type GetScheduleHistoryQueryError = ErrorType<void>;
+
+/**
+ * @summary Recorded occurrences for the owner or an administrator, newest planned time first
+ */
+
+export function useGetScheduleHistory<
+  TData = Awaited<ReturnType<typeof getScheduleHistory>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  params?: GetScheduleHistoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getScheduleHistory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetScheduleHistoryQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run.

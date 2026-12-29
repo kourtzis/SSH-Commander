@@ -1821,6 +1821,51 @@ export interface DryRunEntry {
   missingTags: string[];
 }
 
+export type OccurrenceStatus =
+  (typeof OccurrenceStatus)[keyof typeof OccurrenceStatus];
+
+export const OccurrenceStatus = {
+  missed: "missed",
+  skipped: "skipped",
+  deferred: "deferred",
+  review: "review",
+  approved: "approved",
+  rejected: "rejected",
+  withdrawn: "withdrawn",
+  expired: "expired",
+  queued: "queued",
+  running: "running",
+  completed: "completed",
+  partial: "partial",
+  failed: "failed",
+  cancelled: "cancelled",
+  unavailable: "unavailable",
+} as const;
+
+export interface ScheduleOccurrence {
+  plannedAt: string;
+  observedAt: string;
+  startedAt: string | null;
+  status: OccurrenceStatus;
+  /** @maxLength 400 */
+  explanation: string;
+  jobId: number | null;
+  reviewId: number | null;
+  /** Job link points to a blocking predecessor rather than a launch for this occurrence. */
+  previous: boolean;
+}
+
+export interface ScheduleHistory {
+  /** @maxItems 10 */
+  items: ScheduleOccurrence[];
+  page: number;
+  pages: number;
+  pageSize: number;
+  total: number;
+  retainedFrom: string | null;
+  capacity: number;
+}
+
 export interface ScheduleCalendarEntry {
   scheduleId: number;
   scheduleName: string;
@@ -2807,6 +2852,28 @@ export type GetGroupsCounts200 = {
 
 export type ListSnippetsParams = {
   tag?: string;
+};
+
+export type GetScheduleHistoryParams = {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  page?: number;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  zone?: string;
+  /**
+   * @pattern ^\d{4}-\d{2}-\d{2}$
+   */
+  from?: string;
+  /**
+   * @pattern ^\d{4}-\d{2}-\d{2}$
+   */
+  to?: string;
+  status?: OccurrenceStatus;
 };
 
 export type GetScheduleCalendarParams = {

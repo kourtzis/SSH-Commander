@@ -13,3 +13,9 @@ Do not infer tab order from a comma-separated selector list in the mounted UI te
 **Why:** This project's jsdom can return all enabled inputs before all enabled buttons in selector order rather than tree order, even when the first button precedes both inputs.
 
 **How to apply:** Walk descendants in tree order and filter with `matches()` for DOM checks. Use a browser for the actual Tab sequence, especially for native date/time segments.
+
+Check links with query strings by reading their actual `href` attributes.
+
+**Why:** This project's simulated DOM has returned no match for an exact CSS attribute selector containing multiple query parameters even when the anchor had that exact destination.
+
+**How to apply:** Select anchors by region or text first, then assert their full `getAttribute("href")` values, including query parameters.

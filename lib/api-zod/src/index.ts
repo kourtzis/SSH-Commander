@@ -12,3 +12,8 @@ export {
   GetRouterUptimeParams,
   ImportRoutersResponse,
 } from "./generated/api";
+
+// Mixed path + query: the path validator shares a name with the query
+// type. Expose the validator here; the query validator has its own name.
+export { GetScheduleHistoryParams } from "./generated/api";
+export type { GetScheduleHistoryParams as ScheduleHistoryFilters } from "./generated/types";

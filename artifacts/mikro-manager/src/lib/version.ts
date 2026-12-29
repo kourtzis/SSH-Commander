@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Scheduled job history",
+        items: [
+          "Choose History in Scheduler’s List or Calendar. Compare planned times, scheduler checks and first task starts. Filter by planned dates or outcome and open permitted jobs and approvals.",
+          "See why the scheduler skipped a job, passed over a start during a late check, or requested approval. History never replays work.",
+          "Owners and administrators see up to 500 records per schedule. Earlier periods without evidence are unavailable, not counted as missed.",
+        ],
+      },
+      {
         title: "Queue bottlenecks",
         items: [
           "In Administration → Operations → Queue, see how many items are waiting for each reason, the oldest wait and which device or group is at capacity.",

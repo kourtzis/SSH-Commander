@@ -14,6 +14,7 @@ import { computeNextRun } from "../schedule-math.js";
 import { actor, access, denied, rules } from "./access.js";
 import { queueReview } from "./reviews.js";
 import { PolicyError } from "../rollout-policy.js";
+import { recordOccurrence } from "../schedule-occurrences.js";
 // Called with the schedule row locked, before claiming a due occurrence.
 // A terminal parent can still have unresolved device work after a cancellation
 // or lost connection, so parent status alone is not sufficient.
@@ -45,16 +46,18 @@ export async function scheduleGate(s: Schedule, parent: BatchJob) {
     )
       return;
     const prior = await priorOccurrence(tx, s.id);
+    const observedAt = new Date();
     if (prior) {
       await tx
         .update(schedules)
         .set({
-          lastRunAt: new Date(),
+          lastRunAt: observedAt,
           nextRunAt: next,
           enabled: !!next,
           lastOutcome: `Skipped: previous job #${prior} is unfinished`,
         })
         .where(eq(schedules.id, s.id));
+      await recordOccurrence(tx, s, observedAt, next, "previous", prior);
       return;
     }
     // An empty group is a normal occurrence, not a revocation. Preserve
@@ -63,13 +66,14 @@ export async function scheduleGate(s: Schedule, parent: BatchJob) {
       await tx
         .update(schedules)
         .set({
-          lastRunAt: new Date(),
+          lastRunAt: observedAt,
           nextRunAt: next,
           enabled: !!next,
           runCount: s.runCount + (parent.rollout ? 0 : 1),
           lastOutcome: "Skipped: no matching devices",
         })
         .where(eq(schedules.id, s.id));
+      await recordOccurrence(tx, s, observedAt, next, "empty");
       return;
     }
     const devices = await tx.select().from(routers).where(inArray(routers.id, ids));
@@ -125,7 +129,7 @@ export async function scheduleGate(s: Schedule, parent: BatchJob) {
     await tx
       .update(schedules)
       .set({
-        lastRunAt: new Date(),
+        lastRunAt: observedAt,
         nextRunAt: next,
         runCount: s.runCount + 1,
         enabled: !!next,
@@ -134,8 +138,11 @@ export async function scheduleGate(s: Schedule, parent: BatchJob) {
       .where(eq(schedules.id, s.id));
     // Commit the slot and its review together. A transient failure rolls
     // both back so the next tick can safely retry the occurrence.
+    const reviewId = policy.jobs
+      ? await queueReview(tx, a.user, job.id, { ids, scheduleId: s.id }, policy.hours)
+      : undefined;
     if (!policy.jobs) await enqueue(tx, "job", job.id);
-    else await queueReview(tx, a.user, job.id, { ids, scheduleId: s.id }, policy.hours);
+    await recordOccurrence(tx, s, observedAt, next, policy.jobs ? "review" : "queued", job.id, reviewId);
   });
   wake();
   return true;

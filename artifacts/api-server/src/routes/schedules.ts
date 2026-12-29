@@ -2,6 +2,8 @@ import { Router, type IRouter, type Request } from "express";
 import rateLimit from "express-rate-limit";
 import { GetScheduleCalendarQueryParams, GetScheduleCalendarResponse, type MaintenanceWindow } from "@workspace/api-zod";
 import { scheduleCalendar } from "../lib/schedule-calendar.js";
+import { GetScheduleHistoryParams, GetScheduleHistoryQueryParams, GetScheduleHistoryResponse } from "@workspace/api-zod";
+import { scheduleHistory } from "../lib/schedule-history.js";
 import { childLogger } from "../lib/logger.js";
 import { logAudit } from "../lib/audit.js";
 import { db, schedulesTable, batchJobsTable } from "@workspace/db";
@@ -367,6 +369,14 @@ router.put("/schedules/:id", async (req, res) => {
     updates.nextRunAt = nextRunAt;
   }
 
+  // Resuming may leave the old due cursor in place. It is still processed
+  // normally, but the time spent paused is not evidence of missed starts.
+  if (timingChanged || enabled !== undefined) {
+    updates.recordingSince = timingChanged
+      ? new Date()
+      : sql`case when ${schedulesTable.enabled} is distinct from ${enabled}::boolean
+                then ${new Date().toISOString()}::timestamptz else ${schedulesTable.recordingSince} end`;
+  }
   const [updated] = await db.update(schedulesTable).set(updates).where(eq(schedulesTable.id, id)).returning();
   void logAudit(req, "schedule.update", { resourceType: "schedule", resourceId: id, resourceName: updated.name });
   res.json(updated);
@@ -389,6 +399,44 @@ const calendarLimit = rateLimit({
   windowMs: 60_000, limit: 120,
   keyGenerator: async req => String((await getCurrentUser(req))?.id ?? "guest"),
   message: { error: "Wait a minute and try loading the calendar again." },
+});
+const historyLog = childLogger("schedule-history");
+const historyLimit = rateLimit({
+  windowMs: 60_000, limit: 90,
+  keyGenerator: async req => String((await getCurrentUser(req))?.id ?? "guest"),
+  message: { error: "Wait a minute before refreshing schedule history." },
+});
+router.get("/schedules/:id/history", historyLimit, async (req, res) => {
+  requireAuth(req);
+  res.set("Cache-Control", "private, no-store");
+  const user = await getCurrentUser(req);
+  if (!user) { res.status(401).json({error:"Unauthorized"}); return; }
+  const valid = Object.values(req.query).every(v => typeof v === "string");
+  const route = typeof req.params.id === "string" && /^[1-9]\d{0,9}$/.test(req.params.id) && GetScheduleHistoryParams.safeParse(req.params);
+  const parsed = valid && GetScheduleHistoryQueryParams.strict().safeParse(req.query);
+  if (!route || !route.success || !parsed || !parsed.success ||
+      (req.query.page !== undefined && !/^[1-9]\d{0,9}$/.test(String(req.query.page)))) {
+    res.status(400).json({error:"Invalid schedule or history filters."}); return;
+  }
+  const {from, to, zone = "UTC"} = parsed.data;
+  let day: Intl.DateTimeFormat;
+  try {
+    if ((from && to && from > to) || !/^[A-Za-z][\w.+/-]*$/.test(zone)) throw Error();
+    for (const d of [from,to]) {
+      if (d && (d.startsWith("0000") || new Date(d).toISOString().slice(0,10) !== d)) throw Error();
+    }
+    day = new Intl.DateTimeFormat("sv-SE", {timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
+  } catch {
+    res.status(400).json({error:"Check the planned dates and display zone."}); return;
+  }
+  try {
+    const data = await scheduleHistory(user,route.data.id,parsed.data,day);
+    if (!data) { res.status(404).json({error:"Schedule unavailable."}); return; }
+    res.json(GetScheduleHistoryResponse.parse(data));
+  } catch (error) {
+    historyLog.warn({scheduleId:route.data.id, errorType:error instanceof Error ? error.name : "Unknown"}, "History read failed");
+    res.status(503).json({error:"Schedule history is unavailable. Try again."});
+  }
 });
 const validCalendar = GetScheduleCalendarQueryParams.strict().refine(({ year, month, day, page, zone }) => {
   if ((page && !day) || (day && day > new Date(Date.UTC(year, month, 0)).getUTCDate())) return false;

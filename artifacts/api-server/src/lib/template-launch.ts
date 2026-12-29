@@ -1,4 +1,5 @@
 import {priorOccurrence} from "./governance/schedules.js";
+import { recordOccurrence, type Decision } from "./schedule-occurrences.js";
 import {stageJob} from "./governance/reviews.js";
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -175,6 +176,7 @@ export async function launch(templateId: number, owner: number, input: LaunchTem
 // same commit. A stale preview or missed window cannot turn into a retry loop.
 export async function dispatchScheduled(s: Schedule, job: BatchJob, now: Date, next: Date | null) {
   const state = structuredClone(job.rollout) as RolloutStatus;
+  let blocked: Decision = "template";
   let reason = "",
     devices: Awaited<ReturnType<typeof targets>>["devices"] = [];
   try {
@@ -185,7 +187,9 @@ export async function dispatchScheduled(s: Schedule, job: BatchJob, now: Date, n
       .from(usersTable)
       .where(eq(usersTable.id, s.createdBy));
     if (!owner) throw new PolicyError("Owner unavailable");
+    blocked = "window";
     if (!windowOpen(state.settings.window, now)) throw new PolicyError("Outside maintenance window");
+    blocked = "targets";
     const selection = await targets(job, job.scriptCode, state.revision, state.templateId);
     if (selection.fingerprint !== state.fingerprint)
       throw new PolicyError("Targets changed; preview and schedule again");
@@ -251,10 +255,13 @@ export async function dispatchScheduled(s: Schedule, job: BatchJob, now: Date, n
         runCount: sql`${schedules.runCount} + ${runId ? 1 : 0}`,
       })
       .where(eq(schedules.id, s.id));
+    let reviewId: number | undefined;
     if(runId){
-      if(policy.jobs)await queueReview(tx,await actor(s.createdBy),runId,{scheduleId:s.id,ids:devices.map(d=>d.id)},policy.hours);
+      if(policy.jobs)reviewId=await queueReview(tx,await actor(s.createdBy),runId,{scheduleId:s.id,ids:devices.map(d=>d.id)},policy.hours);
       else await enqueue(tx,'job',runId);
     }
+    await recordOccurrence(tx, current, now, next,
+      prior ? "previous" : reason ? blocked : policy.jobs ? "review" : "queued", runId ?? prior, reviewId);
     return runId;
   });
   if(id)wake();

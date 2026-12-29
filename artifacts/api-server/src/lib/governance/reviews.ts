@@ -137,7 +137,9 @@ async function snapshot(tx: Tx, owner: number, jobId: number | null, scope: Scop
       throw changed();
     // Recurrence bookkeeping changes when a later slot is skipped. Bind
     // approval to the occurrence and actual settings, not the moving cursor.
-    const { nextRunAt, lastRunAt, lastOutcome, runCount, ...config } = s;
+    // The history watermark is not part of the proposal. Older pending
+    // requests must still match after installing occurrence history.
+    const { nextRunAt, lastRunAt, lastOutcome, runCount, recordingSince, ...config } = s;
     schedule = [config, parent, job.launchKey];
   }
   if (state) {

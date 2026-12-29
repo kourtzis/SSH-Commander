@@ -8,6 +8,7 @@ import {
   json,
   pgEnum,
   index,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 import { batchJobsTable } from "./jobs";
 
@@ -40,6 +41,8 @@ export const schedulesTable = pgTable("schedules", {
   nextRunAt: timestamp("next_run_at", { withTimezone: true }),
   lastOutcome: text("last_outcome"),
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  // Floor for the current uninterrupted recording period, not a dispatch rule.
+  recordingSince: timestamp("recording_since", { withTimezone: true }).defaultNow(),
   enabled: boolean("enabled").notNull().default(true),
   runCount: integer("run_count").notNull().default(0),
   // Audit field — owning user. Same rationale as batch_jobs.created_by:
@@ -55,3 +58,15 @@ export const schedulesTable = pgTable("schedules", {
 ]);
 
 export type Schedule = typeof schedulesTable.$inferSelect;
+
+// Same identity as the schedule's launch key. Keep the decision even if
+// the referenced run is removed; links are authorized again when read.
+export const scheduleOccurrences = pgTable("schedule_occurrences", {
+  scheduleId: integer("schedule_id").notNull().references(() => schedulesTable.id, { onDelete: "cascade" }),
+  plannedAt: timestamp("planned_at", { withTimezone: true }).notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+  decision: text("decision").notNull(),
+  jobId: integer("job_id"),
+  reviewId: integer("review_id"),
+  retried: boolean("retried").notNull().default(false),
+}, (t) => [primaryKey({ columns: [t.scheduleId, t.plannedAt] })]);

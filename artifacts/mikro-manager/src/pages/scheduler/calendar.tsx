@@ -16,6 +16,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
 import { windowLabel } from "../jobs/rollout-settings";
+import ScheduleHistoryButton from "./history";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const monthName = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
@@ -318,6 +319,7 @@ function DayRuns({
                 <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
                   <p className="text-sm font-medium">{entry.scheduleName}</p>
                   <p className="text-xs text-muted-foreground">{entry.jobName}</p>
+                  <ScheduleHistoryButton id={entry.scheduleId} name={entry.scheduleName} />
                   {entry.window && (
                     <p className="text-xs leading-relaxed text-muted-foreground">
                       <strong

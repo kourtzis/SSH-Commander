@@ -101,6 +101,9 @@ const { Client } = require('pg');
     \"ALTER TABLE batch_jobs ADD COLUMN IF NOT EXISTS launch_key text\",
     \"CREATE UNIQUE INDEX IF NOT EXISTS uq_batch_launch_key ON batch_jobs(launch_key)\",
     \"ALTER TABLE schedules ADD COLUMN IF NOT EXISTS last_outcome text\",
+    // 3.6.0: no backfill from current rules or the latest schedule message.
+    \"ALTER TABLE schedules ADD COLUMN IF NOT EXISTS recording_since timestamptz DEFAULT now()\",
+    \"CREATE TABLE IF NOT EXISTS schedule_occurrences(schedule_id integer NOT NULL REFERENCES schedules(id) ON DELETE CASCADE, planned_at timestamptz NOT NULL, observed_at timestamptz NOT NULL, decision text NOT NULL, job_id integer, review_id integer, retried boolean NOT NULL DEFAULT false, CONSTRAINT schedule_occurrences_schedule_id_planned_at_pk PRIMARY KEY(schedule_id,planned_at))\",
     \"CREATE TABLE IF NOT EXISTS job_templates(id serial PRIMARY KEY, created_by integer NOT NULL, definition jsonb NOT NULL, revision integer NOT NULL DEFAULT 1, retired_at timestamptz)\",
     \"CREATE INDEX IF NOT EXISTS idx_job_templates_owner ON job_templates(created_by)\",
 

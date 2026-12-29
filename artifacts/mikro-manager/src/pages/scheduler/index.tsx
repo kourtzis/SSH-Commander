@@ -13,6 +13,7 @@ import { Plus, Clock, Calendar, Repeat, Trash2, CalendarClock, CalendarDays, Pen
 import { useToast } from "@/hooks/use-toast";
 import { FilterSortBar, ActiveSort, applySort } from "@/components/filter-sort-bar";
 import ScheduleCalendarView from "./calendar";
+import ScheduleHistoryButton from "./history";
 
 // Persist the selected view across navigations within the session so the
 // user lands on whichever view they were last using when they come back.
@@ -119,7 +120,7 @@ export default function SchedulerList() {
   };
 
   const handleDelete = async (id: number) => {
-    const ok = await confirmDialog({ title: "Delete Schedule", description: "Are you sure you want to delete this schedule? This action cannot be undone.", confirmLabel: "Delete", variant: "destructive" });
+    const ok = await confirmDialog({ title: "Delete Schedule", description: "Delete this schedule and its recorded occurrence history? This cannot be undone.", confirmLabel: "Delete", variant: "destructive" });
     if (!ok) return;
     try {
       await deleteSchedule.mutateAsync({ id });
@@ -167,13 +168,13 @@ export default function SchedulerList() {
       {view === "calendar" ? (
         <ScheduleCalendarView />
       ) : (
-        <ListView />
+        renderList()
       )}
     </div>
   );
 
   // ─── List view (extracted as a closure to keep the toggle/header simple)
-  function ListView() {
+  function renderList() {
     return (
       <>
       <FilterSortBar
@@ -255,7 +256,7 @@ export default function SchedulerList() {
               <Card key={s.id} className="glass-panel">
                 <CardContent className="py-4">
                   <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex items-center gap-3 min-w-0 flex-1 basis-64">
                       <div className="text-primary">{typeIcon(s.type)}</div>
                       <div className="min-w-0">
                         <div className="font-medium truncate">{s.name}</div>
@@ -280,11 +281,13 @@ export default function SchedulerList() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ScheduleHistoryButton id={s.id} name={s.name} />
                       <Badge variant={s.enabled ? "default" : "secondary"}>
                         {s.enabled ? "Active" : "Paused"}
                       </Badge>
                       <Switch
+                        aria-label={`Enable ${s.name}`}
                         checked={s.enabled}
                         onCheckedChange={(val) => handleToggle(s.id, val)}
                       />
@@ -302,6 +305,7 @@ export default function SchedulerList() {
                         size="icon"
                         variant="ghost"
                         className="text-destructive/60 hover:text-destructive"
+                        aria-label={`Delete ${s.name}`}
                         onClick={() => handleDelete(s.id)}
                       >
                         <Trash2 className="w-4 h-4" />

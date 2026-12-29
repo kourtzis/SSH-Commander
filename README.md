@@ -273,9 +273,19 @@ Automate recurring network tasks with flexible scheduling:
 - **Weekly** — run on selected days of the week at a specific time
 - **Monthly** — run on a specific day of the month, or on the Nth weekday (e.g., 2nd Tuesday) at a specific time
 - **Calendar view** — see [upcoming runs](#browse-upcoming-scheduled-jobs) by local date, including frequent intervals through the final day of the month. The Scheduler remembers your List or Calendar choice.
+- **History** — [check a past scheduled job](#check-a-past-scheduled-job) from the List or Calendar, including paused and finished schedules in the List.
 - The scheduler engine checks for due jobs every 30 seconds
-- One-time schedules execute the template job directly; recurring schedules clone it as new batch jobs
+- Ordinary one-time schedules use the template job directly. Recurring, reviewed and rollout jobs get their own run records.
 - Enable/disable schedules on the fly, track run counts, and view last/next execution times
+
+#### Check a past scheduled job
+
+Open **Scheduler → List → History** beside a schedule, or choose **History** under a projected start in Calendar. Schedule owners and administrators can see up to 500 records per schedule, newest planned time first, ten per page. Filter by inclusive **Planned from** and **Planned through** dates in your browser’s time zone, or by **Outcome**. **Clear filters** resets the selection. **Refresh** checks linked records without starting jobs or deciding approvals.
+
+- **Planned** is the saved slot. **Scheduler check** is when the scheduler evaluated it. **First task start** is the earliest recorded device task start, not the time a job was created or queued. Times include the UTC offset. Follow **Job** or **Approval** for details where permitted.
+- **Skipped** means a check blocked dispatch, for example because a group was empty, a window was closed or a previous job was unfinished. **Previous job** links to the blocker, not a new run. **Awaiting review** and **Awaiting release** are distinct from a queued or running job. **Check failed** means no dispatch was confirmed; a later check can update the same record.
+- **Missed** means the scheduler advanced past that additional start during a late check. For example, checking a 10:00 five-minute schedule at 10:12 can process 10:00, pass over 10:05 and 10:10, and leave 10:15 next. No missed jobs are replayed.
+- Missing records are **unavailable**, not evidence of a miss. History does not reconstruct earlier periods from current settings or infer missed starts before installation or during a pause. Deleting a schedule removes its history. Removing a linked run can make its details unavailable. History stores times, identifiers and decision codes, not commands, device output or review comments.
 
 #### Browse upcoming scheduled jobs
 
@@ -868,7 +878,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.6.0:** Update the API and web app together, then reload open Operations tabs. [Queue bottlenecks](#restart-safe-fleet-operations) need no database migration or changes to worker settings.
+**3.6.0:** Update the API and web app together, then reload Operations and Scheduler tabs. Docker adds a schedule recording timestamp and an empty occurrence history table at startup. For source installs, apply the workspace database schema before starting the updated scheduler. No historical backfill or catch-up is required. [Queue bottlenecks](#restart-safe-fleet-operations) need no changes to worker settings.
 
 **3.5.0:** Back up the database and finish any open jobs. Update the web app and API together, then refresh open tabs. Docker startup adds two nullable columns to `inbox_marks` and one to `drift_results` for [personal snoozes](#fleet-health-and-notifications), preserving existing read and acknowledgement marks. For a local source install, run `pnpm --filter @workspace/db run push` before restarting. The optional [first setup checklist](#first-setup-checklist) and [personal sidebar shortcuts](#personal-sidebar-shortcuts) use the existing settings store. The [unsaved job warning](#leaving-an-unfinished-batch-job) runs in the browser. No fleet reconfiguration is needed.
 
@@ -1050,6 +1060,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `POST` | `/api/jobs/:id/respond` | Send input to waiting devices |
 | `GET` | `/api/jobs/:id/export?format=csv\|txt\|zip` | Export job results |
 | `GET/POST` | `/api/schedules` | Job schedule management |
+| `GET` | `/api/schedules/:id/history` | Owner or administrator. Optional inclusive `from` and `to` (`YYYY-MM-DD`), IANA `zone` (default UTC), `status` and one-based `page`. Returns up to 10 records, filtered totals and the oldest retained planned time. |
 | `GET` | `/api/schedules/calendar?year=2030&month=3&zone=Europe%2FAthens&day=31&page=1` | `counts` starts at day 1; `total` covers the month. Omit `day` and `page` for counts only. Supply `day` for `dayTotal`, `page`, `pages`, `pageSize` and up to 30 `entries` ordered by UTC instant and schedule ID. Page numbers start at 1 and clamp to the last page. The IANA display `zone` defaults to the scheduler zone. |
 | `GET/POST/PUT/DELETE` | `/api/saved-views` | Saved filter / sort / view state per user |
 

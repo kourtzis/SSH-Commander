@@ -3830,6 +3830,110 @@ export const DeleteScheduleResponse = zod.object({
 });
 
 /**
+ * Inclusive planned dates in the display zone (UTC by default). No backfill or replay. Observed time is the scheduler check, not a device start.
+ * @summary Recorded occurrences for the owner or an administrator, newest planned time first
+ */
+export const getScheduleHistoryPathIdMax = 2147483647;
+
+export const GetScheduleHistoryParams = zod.object({
+  id: zod.coerce.number().min(1).max(getScheduleHistoryPathIdMax),
+});
+
+export const getScheduleHistoryQueryPageMax = 2147483647;
+
+export const getScheduleHistoryQueryZoneMax = 100;
+
+export const getScheduleHistoryQueryFromRegExp = new RegExp(
+  "^\\d{4}-\\d{2}-\\d{2}$",
+);
+export const getScheduleHistoryQueryToRegExp = new RegExp(
+  "^\\d{4}-\\d{2}-\\d{2}$",
+);
+
+export const GetScheduleHistoryQueryParams = zod.object({
+  page: zod.coerce
+    .number()
+    .min(1)
+    .max(getScheduleHistoryQueryPageMax)
+    .optional(),
+  zone: zod.coerce
+    .string()
+    .min(1)
+    .max(getScheduleHistoryQueryZoneMax)
+    .optional(),
+  from: zod.coerce.string().regex(getScheduleHistoryQueryFromRegExp).optional(),
+  to: zod.coerce.string().regex(getScheduleHistoryQueryToRegExp).optional(),
+  status: zod
+    .enum([
+      "missed",
+      "skipped",
+      "deferred",
+      "review",
+      "approved",
+      "rejected",
+      "withdrawn",
+      "expired",
+      "queued",
+      "running",
+      "completed",
+      "partial",
+      "failed",
+      "cancelled",
+      "unavailable",
+    ])
+    .optional(),
+});
+
+export const getScheduleHistoryResponseItemsItemExplanationMax = 400;
+
+export const getScheduleHistoryResponseItemsMax = 10;
+
+export const GetScheduleHistoryResponse = zod.object({
+  items: zod
+    .array(
+      zod.object({
+        plannedAt: zod.date(),
+        observedAt: zod.date(),
+        startedAt: zod.date().nullable(),
+        status: zod.enum([
+          "missed",
+          "skipped",
+          "deferred",
+          "review",
+          "approved",
+          "rejected",
+          "withdrawn",
+          "expired",
+          "queued",
+          "running",
+          "completed",
+          "partial",
+          "failed",
+          "cancelled",
+          "unavailable",
+        ]),
+        explanation: zod
+          .string()
+          .max(getScheduleHistoryResponseItemsItemExplanationMax),
+        jobId: zod.number().nullable(),
+        reviewId: zod.number().nullable(),
+        previous: zod
+          .boolean()
+          .describe(
+            "Job link points to a blocking predecessor rather than a launch for this occurrence.",
+          ),
+      }),
+    )
+    .max(getScheduleHistoryResponseItemsMax),
+  page: zod.number(),
+  pages: zod.number(),
+  pageSize: zod.number(),
+  total: zod.number(),
+  retainedFrom: zod.date().nullable(),
+  capacity: zod.number(),
+});
+
+/**
  * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run.
  * @summary Count upcoming schedule runs by local date and browse one day
  */

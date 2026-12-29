@@ -1,5 +1,6 @@
 import { expireReviews } from "./governance/reviews.js";
 import { scheduleGate } from "./governance/schedules.js";
+import { recordScheduleFailure } from "./schedule-occurrences.js";
 import { PolicyError } from "./rollout-policy.js";
 // ─── Job Scheduler ──────────────────────────────────────────────────
 // Background tick engine that polls every 30 seconds for due schedules.
@@ -46,7 +47,7 @@ export async function tick() {
 
       // If the template was deleted, disable this schedule
       if (!templateJob) {
-        await db.update(schedulesTable).set({ enabled: false }).where(eq(schedulesTable.id, schedule.id));
+        await recordScheduleFailure(schedule, now, "template", { enabled: false });
         continue;
       }
 
@@ -68,15 +69,15 @@ export async function tick() {
           const lastOutcome = denied
             ? "Access changed. Review this schedule."
             : `Skipped: ${err.message.slice(0, 190)}`;
-          await db
-            .update(schedulesTable)
-            .set({ enabled: !!next, nextRunAt: next, lastRunAt: now, lastOutcome })
-            .where(
-              and(eq(schedulesTable.id, schedule.id), eq(schedulesTable.nextRunAt, schedule.nextRunAt!)),
-            );
+          const decision = denied ? "access" : err.message === "Schedule template changed" ? "template"
+            : err.message === "Schedule targets changed" ? "targets" : "policy";
+          await recordScheduleFailure(schedule, new Date(), decision,
+            { enabled: !!next, nextRunAt: next, lastRunAt: now, lastOutcome });
           log.warn({ scheduleId: schedule.id, status: err.status }, "Schedule blocked before dispatch");
         } else {
           schedulerHealth.lastError = Date.now();
+          await recordScheduleFailure(schedule, new Date(), "deferred").catch(() =>
+            log.warn({ scheduleId: schedule.id }, "Could not record deferred schedule check"));
           log.warn(
             { scheduleId: schedule.id, name: (err as Error)?.name },
             "Schedule check failed; will retry next tick",
