@@ -34,3 +34,9 @@ at runtime; plain stdout JSON is also the correct behaviour for a container
 **Why:** Long-lived disposable database servers can keep the workspace waiting for a process to exit after tests finish.
 
 **How to apply:** Start an isolated test-only PostgreSQL instance and stop it in the same bounded shell run, including failure paths (an EXIT trap). Confirm it exited before closing a milestone. Never stop the application's database to clear an Agent status.
+
+## Separate independent scenarios in the change integration fixture
+
+**Why:** The real per-operator HTTP limit applies across scenarios. A combined scenario can fail with a plain-text response where the fixture expects JSON. On a cold workspace, transforming imports alone can also consume the original test deadline even when PostgreSQL starts promptly.
+
+**How to apply:** Give independent request-heavy scenarios their own disposable operator. Keep real rate limits and short interaction assertions intact. Distinguish cold module loading from a stalled database before diagnosing a timeout.

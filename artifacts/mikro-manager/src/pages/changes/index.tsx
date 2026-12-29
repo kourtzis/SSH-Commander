@@ -1,19 +1,26 @@
 import { useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { listRunbooks, useListJobTemplates, type BookVersion } from "@workspace/api-client-react";
+import {
+  getListJobTemplatesQueryKey,
+  listRunbooks,
+  useListJobTemplates,
+  type BookVersion,
+} from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Plus, Workflow } from "lucide-react";
 import { Launch } from "./launch";
-import { ChangeList } from "./calendar";
+import { Calendar, ChangeList } from "./calendar";
 import { Editor } from "./editor";
 import { RecordView } from "./record";
 import { panel, muted, textLink } from "./shared";
 export default function Changes() {
   const [path] = useLocation();
-  const search = useSearch();
+  const query = new URLSearchParams(useSearch());
+  const { user } = useAuth();
+  const scope = `${user?.id}:${user?.role}:${user?.accessRevision}`;
   const id = Number(path.split("/")[2]);
   return (
     <div className="space-y-5 min-w-0 break-words">
@@ -24,30 +31,42 @@ export default function Changes() {
         </h1>
         <p className={muted + " mt-1"}>Plan a fleet change, review the evidence and track each batch.</p>
       </header>
-      {id ? <RecordView key={id} id={id} /> : <Library key={search} query={new URLSearchParams(search)} />}
+      {id ? (
+        <RecordView key={id} id={id} />
+      ) : (
+        <Library key={`${scope}:${query.get("recover")}`} query={query} />
+      )}
     </div>
   );
 }
 function Library({ query }: { query: URLSearchParams }) {
   const source = Number(query.get("recover")) || undefined;
   const [page, turn] = useState(1),
-    [filter, search] = useState(""),
+    [bookFilter, filterBooks] = useState(""),
+    [historyFilter, filterHistory] = useState(""),
     [editor, edit] = useState<{ book?: BookVersion; duplicate: boolean }>(),
     [selected, select] = useState<BookVersion>();
   const { user } = useAuth();
-  const tab = source ? "Library" : (query.get("view") ?? "Library");
-  const focus = tab === "Calendar" ? Number(query.get("focus")) || undefined : undefined;
+  const view = query.get("view");
+  const tab = !source && (view === "Calendar" || view === "History") ? view : "Library";
+  const filter = tab === "History" ? historyFilter : bookFilter;
+  const historyPage = tab === "History" ? page : 1;
   const { data, isError, refetch } = useQuery({
-    queryKey: ["runbooks", user?.id, user?.role, user?.accessRevision, page, focus],
-    queryFn: () => listRunbooks({ page, focus }),
-    refetchInterval: tab === "Library" ? false : 12000,
+    queryKey: ["runbooks", user?.id, user?.role, user?.accessRevision, historyPage],
+    queryFn: () => listRunbooks({ page: historyPage }),
+    enabled: tab !== "Calendar",
+    refetchInterval: tab === "History" ? 12000 : false,
   });
-  const { data: templates = [], isError: templateError } = useListJobTemplates();
-  if (isError || templateError)
-    return <p role="alert">Could not load the runbook library. Refresh to retry.</p>;
-  if (!data) return <p role="status">Loading runbooks…</p>;
+  const needsTemplates = tab === "Library" || !!editor || !!selected;
+  const {
+    data: templates = [],
+    isError: templateError,
+    isLoading: loadingTemplates,
+  } = useListJobTemplates({
+    query: { queryKey: getListJobTemplatesQueryKey(), enabled: needsTemplates },
+  });
   const match = (s: string) => s.toLowerCase().includes(filter.toLowerCase());
-  const latest = data.books.filter((b, i, all) => all.findIndex((x) => x.series === b.series) === i);
+  const latest = data?.books.filter((b, i, all) => all.findIndex((x) => x.series === b.series) === i) ?? [];
   const actions = (book: BookVersion, old = false) => (
     <div className="flex flex-wrap gap-2">
       <Button onClick={() => select(book)}>{source ? "Plan recovery" : "Open preview"}</Button>
@@ -65,6 +84,9 @@ function Library({ query }: { query: URLSearchParams }) {
       )}
     </div>
   );
+  if ((editor || selected) && templateError)
+    return <p role="alert">Could not load job templates. Refresh to retry.</p>;
+  if ((editor || selected) && loadingTemplates) return <p role="status">Loading job templates…</p>;
   if (editor)
     return (
       <Editor
@@ -120,14 +142,22 @@ function Library({ query }: { query: URLSearchParams }) {
           . Choose a corrective runbook or create one for the affected devices. A new approval is required.
         </div>
       )}
-      <Input
-        className="max-w-lg"
-        aria-label="Filter by title or change number"
-        placeholder="Filter by title or change number…"
-        value={filter}
-        onChange={(e) => search(e.target.value)}
-      />
-      {tab === "Library" ? (
+      {tab !== "Calendar" && (
+        <Input
+          className="max-w-lg"
+          aria-label="Filter by title or change number"
+          placeholder="Filter by title or change number…"
+          value={filter}
+          onChange={(e) => (tab === "History" ? filterHistory(e.target.value) : filterBooks(e.target.value))}
+        />
+      )}
+      {tab === "Calendar" ? (
+        <Calendar key={query.get("focus")} focus={query.get("focus")} />
+      ) : isError || (needsTemplates && templateError) ? (
+        <p role="alert">Could not load the runbook library. Refresh to retry.</p>
+      ) : !data ? (
+        <p role="status">Loading runbooks…</p>
+      ) : tab === "Library" ? (
         <>
           <p className={muted}>
             Use{" "}
@@ -188,11 +218,9 @@ function Library({ query }: { query: URLSearchParams }) {
         </>
       ) : (
         <>
-          <ChangeList
-            rows={data.changes.filter((c) => match(`#${c.id} ${c.title}`))}
-            focus={focus}
-            calendar={tab === "Calendar"}
-          />
+          <section className={panel}>
+            <ChangeList rows={data.changes.filter((c) => match(`#${c.id} ${c.title}`))} />
+          </section>
           {(page > 1 || data.more) && (
             <div className="flex gap-2 flex-wrap items-center">
               <Button variant="outline" disabled={page === 1} onClick={() => turn(page - 1)}>

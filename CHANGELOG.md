@@ -12,6 +12,14 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.2.0] - 2026-12-29
+
+### Complete change calendar
+
+- Calendar counts every visible request starting on each local date, even when History has more than 30 records. Counts and results use the viewer’s time zone across month boundaries and clock changes.
+- Search by title or change number, select a day and browse starts in chronological pages of 30 without losing your History page. Failed reads show a retry action instead of an empty calendar.
+- **View on calendar** opens the local day and page containing the linked request and highlights it. Only authorized changes contribute to counts and results.
+
 ## [3.1.3] - 2026-12-29
 
 ### Approval deadlines in the inbox

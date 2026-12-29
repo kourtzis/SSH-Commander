@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.1.3** · [Release notes](CHANGELOG.md)
+**Version 3.2.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -17,6 +17,7 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 ### Runbooks and fleet changes
 
 - **Automation → Runbooks & changes**: select a saved Job Template, bind inventory inputs, choose the pre-check failure path and preview per-device differences. A second person must approve; the requester releases. Track starts in Calendar and outcomes in History.
+- **[Change calendar](docs/runbooks.md#find-a-planned-start)**: see every visible start by local date, not just the current History page. Search the whole month by title or change number. Select a day to browse its starts in chronological pages of 30; choose **Show full month** to clear the day.
 - **Approval deadlines**: when the displayed deadline passes, the inbox disables decisions and dismisses the release dialog. It checks with the server before marking the request expired. Submit a fresh request after expiry.
 - **Submitting a decision**: while the inbox waits for a reply, it disables competing actions and ignores repeat clicks or Enter presses. Approval still requires a separate release by the requester.
 - **Rechecking a proposal**: Approve, Release and the final start button wait for a fresh inspection. You can still reject or withdraw. A successful check never starts the change on its own.
@@ -620,6 +621,8 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
+**3.2.0:** Update the API and web app together and refresh open tabs to load the new calendar. No database or schedule changes are required.
+
 **3.1.3:** Refresh open tabs for live approval deadlines. No database changes.
 
 **3.1.2:** Refresh open approval tabs to load the duplicate-submission fix. No database changes.
@@ -721,7 +724,9 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 
 ## API Documentation
 
-For `POST /api/orchestration/preview`, omit `due` for now or send an ISO timestamp with an offset. The response includes visible `overlaps`, `plannedEnd`, `overlapMore` and `overlapToken` for a valid start. Return the same due time, fingerprint and overlap token on `/api/orchestration/submit`. If the server responds with 409 for a changed calendar, preview again. `GET /api/orchestration?focus=<change ID>` brings a permitted record to the first calendar page.
+For `POST /api/orchestration/preview`, omit `due` for now or send an ISO timestamp with an offset. The response includes visible `overlaps`, `plannedEnd`, `overlapMore` and `overlapToken` for a valid start. Return the same due time, fingerprint and overlap token on `/api/orchestration/submit`. If the server responds with 409 for a changed calendar, preview again.
+
+`GET /api/orchestration/calendar?zone=Europe%2FAthens&month=2030-03` returns daily counts for the whole month and one page of authorized starts. Add `day`, `page` (both start at 1) or `q` (literal title or change-number search, up to 100 characters). Supply `zone` and `focus=<change ID>` alone to locate the linked day and page. History still uses `GET /api/orchestration?page=1`.
 
 The session-only `/api/orchestration` routes cover runbook versions, previews, submissions, change records and reports, and scoped topology. Approvals use the existing governance API. See `lib/api-spec/openapi.yaml` for request and response schemas.
 

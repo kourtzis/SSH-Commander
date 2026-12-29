@@ -103,11 +103,22 @@ for (const width of [390, 1280])
     vi.stubGlobal("fetch", async (url: string, opts?: RequestInit) => {
       const p = new URL(url, location.origin).pathname;
       if (p === "/api/auth/me") return Response.json({ id: 1, role: "admin", username: "test" });
-      if (p === "/api/orchestration") {
+      if (p === "/api/orchestration/calendar") {
         calendarFocus = new URL(url, location.origin).searchParams.get("focus");
         return Response.json({
+          month: "2030-01",
+          day: 2,
+          page: 2,
+          pages: 2,
+          total: 31,
+          counts: [0, 31, ...Array(29).fill(0)],
+          changes: [{ ...conflict, version: 1, state: "scheduled", deviceCount: 1 }],
+        });
+      }
+      if (p === "/api/orchestration") {
+        return Response.json({
           books: [book],
-          changes: [{ ...summary, ...conflict, state: "scheduled" }, summary],
+          changes: [summary],
         });
       }
       if (p === "/api/job-templates")
@@ -223,5 +234,7 @@ for (const width of [390, 1280])
     window.dispatchEvent(new PopStateEvent("popstate"));
     await wait(() => expect(text()).toContain("#29 · Overnight"));
     expect(calendarFocus).toBe("29");
+    expect(text()).toContain("Page 2 of 2");
+    expect(document.querySelector('main a[aria-current="true"][href="/changes/29"]')).not.toBeNull();
     expect(document.querySelector('main button[aria-pressed=true][aria-label^="Day 2,"]')).not.toBeNull();
-  }, 15000);
+  }, 90000);

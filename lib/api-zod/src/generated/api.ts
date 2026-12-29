@@ -231,6 +231,68 @@ export const ListRunbooksResponse = zod.object({
   more: zod.boolean(),
 });
 
+/**
+ * Supply a local month and optional day, page and filter, or a focus ID alone to locate a linked change. All dates use the specified IANA time zone.
+ * @summary Authorized local-month totals and one chronological page of change starts
+ */
+export const getChangeCalendarQueryZoneMax = 100;
+
+export const getChangeCalendarQueryMonthRegExp = new RegExp(
+  "^[0-9]{4}-(0[1-9]|1[0-2])$",
+);
+export const getChangeCalendarQueryDayMax = 31;
+
+export const getChangeCalendarQueryPageMax = 2147483647;
+
+export const getChangeCalendarQueryQMax = 100;
+
+export const getChangeCalendarQueryFocusMax = 2147483647;
+
+export const GetChangeCalendarQueryParams = zod.object({
+  zone: zod.coerce.string().max(getChangeCalendarQueryZoneMax),
+  month: zod.coerce
+    .string()
+    .regex(getChangeCalendarQueryMonthRegExp)
+    .optional(),
+  day: zod.coerce.number().min(1).max(getChangeCalendarQueryDayMax).optional(),
+  page: zod.coerce
+    .number()
+    .min(1)
+    .max(getChangeCalendarQueryPageMax)
+    .optional(),
+  q: zod.coerce.string().max(getChangeCalendarQueryQMax).optional(),
+  focus: zod.coerce
+    .number()
+    .min(1)
+    .max(getChangeCalendarQueryFocusMax)
+    .optional(),
+});
+
+export const GetChangeCalendarResponse = zod.object({
+  month: zod.string(),
+  day: zod.number().optional(),
+  counts: zod
+    .array(zod.number())
+    .describe(
+      "Entry at index zero counts local day one, including zeros for empty dates.",
+    ),
+  page: zod.number(),
+  pages: zod.number(),
+  total: zod.number(),
+  changes: zod.array(
+    zod.object({
+      id: zod.number(),
+      title: zod.string(),
+      version: zod.number(),
+      state: zod.string(),
+      paused: zod.boolean(),
+      due: zod.string(),
+      deviceCount: zod.number(),
+      sourceId: zod.number().optional(),
+    }),
+  ),
+});
+
 export const SaveRunbookBody = zod.object({
   baseId: zod.number().optional(),
   definition: zod.object({

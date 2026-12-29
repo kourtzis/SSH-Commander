@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { BookDraft, JobBlueprint } from "@workspace/api-zod";
 
 // Run against the same disposable test app as the rollout tests. Keep DB imports
@@ -99,6 +99,8 @@ export async function checkCalendar(
   await db.insert(accessRules).values({ userId: owner, grants: [] });
   await api("/preview", other, 403);
   await api(focus, undefined, 403);
+  await api(`/calendar?zone=UTC&month=2030-01`, undefined, 403);
+  await api(`/calendar?zone=UTC&focus=${id}`, undefined, 403);
   await api("/submit", { ...request, requestKey: crypto.randomUUID() }, 403);
   await db.delete(accessRules).where(eq(accessRules.userId, owner));
   use(admin);
@@ -124,5 +126,114 @@ export async function checkCalendar(
   await db.update(users).set({ role: "admin" }).where(eq(users.id, admin));
   use(owner);
   expect((await api("/preview", other)).overlaps).toEqual([]);
+  // Keep the read-only calendar scenario on its own account, independent
+  // of the rollout test's per-operator request budget.
+  const [viewer] = await db
+    .insert(users)
+    .values({
+      role: "operator",
+      username: `calendar${owner}`,
+      passwordHash: "unused",
+    })
+    .returning({ id: users.id });
+  use(viewer.id);
+  try {
+    await checkCalendarPages(api, use, viewer.id, admin, id);
+  } finally {
+    use(owner);
+    await db.delete(users).where(eq(users.id, viewer.id));
+  }
   expect(await db.select({ id: q.id }).from(q)).toHaveLength(startingWork.length);
+}
+
+// Synthetic starts only: no queue entries, jobs or device activity.
+async function checkCalendarPages(
+  api: (path: string, body?: unknown, status?: number) => Promise<any>,
+  use: (id: number) => void,
+  owner: number,
+  admin: number,
+  originalId: number,
+) {
+  const { db, changes } = await import("@workspace/db");
+  const [original] = await db.select().from(changes).where(eq(changes.id, originalId));
+  const row = (due: string, title: string, user = owner) => ({
+    owner: user,
+    bookId: original.bookId,
+    state: "scheduled",
+    requestKey: crypto.randomUUID(),
+    due: new Date(due),
+    snapshots: [],
+    history: [],
+    plan: { ...(original.plan as object), definition: { title } },
+  });
+  const inserted = await db
+    .insert(changes)
+    .values([
+      // Athens changes from +02 to +03 on March 31, 2030. Ties cross pages.
+      ...Array.from({ length: 32 }, (_, i) =>
+        row("2030-03-30T22:00:00Z", i === 31 ? "Night % shift" : "Evening"),
+      ),
+      row("2030-03-31T20:59:59.999Z", "Closing"),
+      row("2030-02-28T22:00:00Z", "March opening"),
+      row("2030-02-28T21:59:59.999Z", "February closing"),
+      row("2030-03-31T21:00:00Z", "April opening"),
+      row("2030-03-31T12:00:00Z", "Private request", admin),
+      // Both occurrences of 03:30 are on the same 25-hour local day.
+      row("2030-10-26T21:00:00Z", "Midnight"),
+      row("2030-10-27T00:30:00Z", "Summer"),
+      row("2030-10-27T01:30:00Z", "Winter"),
+      row("2030-10-27T21:59:59Z", "End"),
+      row("2030-10-27T22:00:00Z", "Tomorrow"),
+    ])
+    .returning({ id: changes.id });
+  const ids = inserted.map((r) => r.id);
+  const calendar = "/calendar?zone=Europe%2FAthens";
+  const march = calendar + "&month=2030-03";
+  const day = march + "&day=31";
+  const idsOn = (data: { changes: { id: number }[] }) => data.changes.map((r) => r.id);
+  try {
+    const month = await api(march);
+    expect(month).toMatchObject({ month: "2030-03", page: 1, pages: 2, total: 34 });
+    expect(month.counts).toEqual([1, ...Array(29).fill(0), 33]);
+    expect(idsOn(month)).toEqual([ids[33], ...ids.slice(0, 29)]);
+    expect(idsOn(await api(march + "&page=2"))).toEqual(ids.slice(29, 33));
+    expect(idsOn(await api(day))).toEqual(ids.slice(0, 30));
+    const second = await api(day + "&page=2");
+    expect(second.counts).toEqual(month.counts);
+    expect(idsOn(second)).toEqual(ids.slice(30, 33));
+    expect(second.changes[0]).toMatchObject({ deviceCount: 1, title: "Evening" });
+    expect(second.changes[0]).not.toHaveProperty("ids");
+    expect(await api(calendar + "&focus=" + ids[31])).toEqual(second);
+    expect(idsOn(await api(march + "&q=NIGHT%20%25"))).toEqual([ids[31]]);
+    expect(idsOn(await api(day + "&q=%23" + ids[32]))).toEqual([ids[32]]);
+    expect(await api(march + "&q=private")).toMatchObject({
+      total: 0,
+      changes: [],
+      counts: Array(31).fill(0),
+    });
+    expect(await api(march + "&day=2&page=500")).toMatchObject({ total: 0, page: 1, changes: [] });
+    expect(idsOn(await api(calendar + "&month=2030-02"))).toEqual([ids[34]]);
+    expect(idsOn(await api(calendar + "&month=2030-04"))).toEqual([ids[35]]);
+    expect(idsOn(await api(calendar + "&month=2030-10&day=27"))).toEqual(ids.slice(37, 41));
+    expect((await api("/calendar?zone=UTC&month=2030-03")).counts[29]).toBe(32);
+    const hidden = await api(calendar + "&focus=" + ids[36], undefined, 403);
+    expect(hidden).toEqual(await api(calendar + "&focus=2147483647", undefined, 403));
+    for (const invalid of [
+      calendar,
+      calendar + "&month=2030-02&day=29",
+      march + "&day=0",
+      march + "&day=32",
+      march + "&focus=" + ids[31],
+      march + "&q=" + "a".repeat(101),
+      march + "&page=1.5",
+      march + "&day=2&day=3",
+      "/calendar?month=2030-03&zone=Invalid/Zone",
+    ])
+      await api(invalid, undefined, 400);
+    use(admin);
+    expect((await api(march)).counts[30]).toBe(34);
+    expect(idsOn(await api(calendar + "&focus=" + ids[36]))).toContain(ids[36]);
+  } finally {
+    await db.delete(changes).where(inArray(changes.id, ids));
+  }
 }

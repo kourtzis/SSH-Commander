@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.1.3";
+export const APP_VERSION = "3.2.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.2.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Complete change calendar",
+        items: [
+          "Calendar counts every visible request starting on each local date, even when History has more than 30 records.",
+          "Search by title or change number, select a day and browse starts in order without losing your History page.",
+          "View on calendar opens the local day and page containing the linked request and highlights it.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.1.3",
     date: "2026-12-29",

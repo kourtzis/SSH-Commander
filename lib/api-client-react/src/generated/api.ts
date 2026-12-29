@@ -43,6 +43,7 @@ import type {
   BlueprintDraft,
   BookIndex,
   BookVersion,
+  ChangeCalendar,
   ChangeDecision,
   ChangeInspection,
   ChangeInstruction,
@@ -72,6 +73,7 @@ import type {
   FleetPage,
   FleetPreferences,
   FleetSummary,
+  GetChangeCalendarParams,
   GetGroupsCounts200,
   GetRouterUptimeParams,
   GetRoutersUptime200,
@@ -239,6 +241,104 @@ export function useListRunbooks<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getListRunbooksQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Supply a local month and optional day, page and filter, or a focus ID alone to locate a linked change. All dates use the specified IANA time zone.
+ * @summary Authorized local-month totals and one chronological page of change starts
+ */
+export const getGetChangeCalendarUrl = (params: GetChangeCalendarParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/orchestration/calendar?${stringifiedParams}`
+    : `/api/orchestration/calendar`;
+};
+
+export const getChangeCalendar = async (
+  params: GetChangeCalendarParams,
+  options?: RequestInit,
+): Promise<ChangeCalendar> => {
+  return customFetch<ChangeCalendar>(getGetChangeCalendarUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetChangeCalendarQueryKey = (
+  params?: GetChangeCalendarParams,
+) => {
+  return [`/api/orchestration/calendar`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetChangeCalendarQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChangeCalendar>>,
+  TError = ErrorType<void>,
+>(
+  params: GetChangeCalendarParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getChangeCalendar>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetChangeCalendarQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getChangeCalendar>>
+  > = ({ signal }) => getChangeCalendar(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getChangeCalendar>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetChangeCalendarQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getChangeCalendar>>
+>;
+export type GetChangeCalendarQueryError = ErrorType<void>;
+
+/**
+ * @summary Authorized local-month totals and one chronological page of change starts
+ */
+
+export function useGetChangeCalendar<
+  TData = Awaited<ReturnType<typeof getChangeCalendar>>,
+  TError = ErrorType<void>,
+>(
+  params: GetChangeCalendarParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getChangeCalendar>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetChangeCalendarQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

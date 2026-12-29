@@ -488,5 +488,7 @@ it.skipIf(!process.env.CHANGE_TEST_DB)(
       vi.unstubAllEnvs();
     }
   },
-  30000,
+  // Includes cold imports and the calendar HTTP cases; device waits are
+  // independently bounded by the short waitFor deadlines above.
+  120000,
 );

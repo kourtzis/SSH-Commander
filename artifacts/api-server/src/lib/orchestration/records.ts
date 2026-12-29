@@ -40,13 +40,14 @@ export const summary = (c: Change): ChangeSummary => {
     ids: p.preview.devices.map((r) => r.id),
   };
 };
+export const visibleChanges = (u: Actor) => u.role === "admin" ? undefined : eq(changes.owner, u.id);
 export async function list(u: Actor, page: number, focus?: number) {
   if (focus) await load(u, focus);
   const books = await db.select().from(runbooks).where(eq(runbooks.owner, u.id)).orderBy(desc(runbooks.id));
   const rows = await db
     .select()
     .from(changes)
-    .where(u.role === "admin" ? undefined : eq(changes.owner, u.id))
+    .where(visibleChanges(u))
     .orderBy(...(focus ? [desc(eq(changes.id, focus))] : []), desc(changes.id))
     .limit(31)
     .offset((page - 1) * 30);

@@ -195,6 +195,28 @@ export interface ChangeSummary {
   ids: number[];
 }
 
+export interface ChangeCalendarEntry {
+  id: number;
+  title: string;
+  version: number;
+  state: string;
+  paused: boolean;
+  due: string;
+  deviceCount: number;
+  sourceId?: number;
+}
+
+export interface ChangeCalendar {
+  month: string;
+  day?: number;
+  /** Entry at index zero counts local day one, including zeros for empty dates. */
+  counts: number[];
+  page: number;
+  pages: number;
+  total: number;
+  changes: ChangeCalendarEntry[];
+}
+
 export interface BookIndex {
   books: BookVersion[];
   changes: ChangeSummary[];
@@ -2025,6 +2047,36 @@ export type ListRunbooksParams = {
   page?: number;
   /**
    * @minimum 1
+   */
+  focus?: number;
+};
+
+export type GetChangeCalendarParams = {
+  /**
+   * @maxLength 100
+   */
+  zone: string;
+  /**
+   * @pattern ^[0-9]{4}-(0[1-9]|1[0-2])$
+   */
+  month?: string;
+  /**
+   * @minimum 1
+   * @maximum 31
+   */
+  day?: number;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  page?: number;
+  /**
+   * @maxLength 100
+   */
+  q?: string;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
    */
   focus?: number;
 };

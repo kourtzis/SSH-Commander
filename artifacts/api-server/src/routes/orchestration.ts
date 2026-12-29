@@ -6,14 +6,17 @@ import {
   SubmitRunbookBody,
   ControlFleetChangeBody,
   EditTopologyBody,
+  GetChangeCalendarResponse,
 } from "@workspace/api-zod";
 import type { z } from "zod";
 import { access, denied } from "../lib/governance/access.js";
 import { getCurrentUser } from "../lib/auth.js";
 import { logAudit } from "../lib/audit.js";
 import { PolicyError } from "../lib/rollout-policy.js";
+import { childLogger } from "../lib/logger.js";
 import { checkId, previewChange, save } from "../lib/orchestration/plan.js";
 import { detail, list, report } from "../lib/orchestration/records.js";
+import { changeCalendar } from "../lib/orchestration/calendar.js";
 import { instruction, submit } from "../lib/orchestration/engine.js";
 import { document, topology } from "../lib/orchestration/inventory.js";
 const router: IRouter = Router(),
@@ -61,6 +64,19 @@ routes.post("/topology", async (req, res) => {
 routes.use(async (req, _res, next) => {
   if ((await access(await user(req))).grants) throw denied();
   next();
+});
+routes.get("/calendar", async (req, res): Promise<void> => {
+  try {
+    res.json(GetChangeCalendarResponse.parse(await changeCalendar(await user(req), req.query)));
+  } catch (error) {
+    if (error instanceof PolicyError) throw error;
+    // Database exceptions may include SQL parameters, including the search text.
+    childLogger("change-calendar").error(
+      { type: error instanceof Error ? error.name : "unknown" },
+      "Calendar read failed",
+    );
+    res.status(500).json({ error: "Could not load the change calendar. Try again." });
+  }
 });
 routes.get("/", async (req, res) => {
   res.json(
