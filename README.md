@@ -381,7 +381,7 @@ pnpm --filter @workspace/mikro-manager run dev
 
 **Before first login:** `docker-compose.prod.yml` defaults to HTTPS session cookies. For a trusted plain-HTTP install only, set `COOKIE_SECURE=false` in `.env` before starting or the browser will reject the cookie and login will loop. Prefer HTTPS for any shared installation. Source builds (`docker-compose.yml`) use `SOURCE_COOKIE_SECURE` instead, defaulting to `false` for local HTTP.
 
-For a Windows source build, follow [Docker Desktop on Windows](docs/windows.md). Keep the original Compose project and volume when updating.
+**Already running SSH Commander on Windows?** [Update your existing installation](#update-docker-desktop-on-windows) instead of repeating the setup steps below. For a new Windows source build, follow [Docker Desktop on Windows](docs/windows.md).
 
 **Check the Docker target first.** All five Windows helper commands now stop before they contact the engine or change files if the target is remote, ambiguous or unrecognized. [Choose the local Desktop context](docs/windows.md#choose-the-local-docker-target) yourself; the helper never switches contexts for you.
 
@@ -631,6 +631,97 @@ These are read by the API server container at startup. Production deployments **
 
 ## Upgrading
 
+### Update Docker Desktop on Windows
+
+**Keep the original Compose project, PostgreSQL volume and `.env` file.** The `pgdata` volume holds your devices, accounts, jobs, schedules, scripts and backups. The matching `CREDENTIAL_ENCRYPTION_KEY` in `.env` is needed to decrypt saved device credentials. A database dump alone does not include that key.
+
+#### 1. Confirm the existing installation
+
+1. Start Docker Desktop in Linux containers mode. [Confirm the local Docker target](docs/windows.md#choose-the-local-docker-target). The manual Docker commands below do not run the Windows helper's target checks.
+2. Stop new submissions, let active jobs and firmware upgrades finish, and close SSH terminals. Choose a time when no scheduled work is due.
+3. Open PowerShell in the **original installation folder**. Do not clone into a new folder or change `COMPOSE_PROJECT_NAME`. If you originally passed `-p`, set `$env:COMPOSE_PROJECT_NAME` to that exact project name in this session so the helper and manual commands use the same project.
+4. Save a secure copy of the original `.env` **separately** from the database backup. Do not replace it with `.env.example`, regenerate keys or enable destructive migrations.
+
+Use `docker compose ls` to find the original project and Compose file. Choose the update method by the `app` service, **not just the filename**:
+
+| Existing installation | PowerShell setting | Update method |
+| --- | --- | --- |
+| GitHub checkout with `build:` for `app` | `$composeFile = 'docker-compose.yml'` | [Build from GitHub](#3a-update-a-github-source-build) |
+| Docker Hub image using the repository's production file | `$composeFile = 'docker-compose.prod.yml'` | [Pull from Docker Hub](#3b-update-a-docker-hub-image) |
+| Docker Hub image using the Compose example copied from this README | `$composeFile = 'docker-compose.yml'` | [Pull from Docker Hub](#3b-update-a-docker-hub-image) |
+
+Run the setting from the appropriate row, then check the services in the same PowerShell session:
+
+```powershell
+docker compose -f $composeFile ps -a
+```
+
+**Stop if you don't see the expected `app` and `db` containers, or if `db` isn't running and healthy.** Check the original project name, folder and volume in Docker Desktop. These steps are for Compose installations, not standalone `docker run` containers.
+
+#### 2. Back up before updating
+
+**GitHub source build with the Windows helper:** run:
+
+```powershell
+.\scripts\windows.ps1 Backup
+```
+
+**Docker Hub or older GitHub checkout without the helper:** run this PowerShell block instead. It creates a uniquely named PostgreSQL archive, checks its contents list and copies the binary file to Windows without using PowerShell output redirection.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $name = "ssh-$(Get-Date -Format yyyyMMdd-HHmmss)-$([guid]::NewGuid().ToString('N')).dump"
+    $dir = New-Item -ItemType Directory -Force -Path .\private-backups
+    $dest = Join-Path $dir.FullName $name
+    docker compose -f $composeFile exec -T db pg_dump -Fc --no-owner -U mikromanager -d mikromanager -f "/tmp/$name"
+    if ($LASTEXITCODE -ne 0) { throw 'Database backup failed. Do not update.' }
+    docker compose -f $composeFile exec -T db pg_restore --list "/tmp/$name" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Archive check failed. Do not update.' }
+    docker compose -f $composeFile cp "db:/tmp/$name" $dest
+    if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $dest).Length -eq 0) {
+        throw 'Backup copy failed or is empty. Do not update.'
+    }
+    docker compose -f $composeFile exec -T db rm -f "/tmp/$name"
+    Write-Host "Backup saved: $dest"
+}
+```
+
+**Do not continue if the backup failed.** Confirm the new `.dump` file in `private-backups` is nonempty and store an encrypted copy off the PC. The dump itself is not encrypted. Listing the archive is not a full restore test. See [how to verify a restore in a separate database](docs/windows.md#restore-safely) for source installations.
+
+Run **only one** of the following update methods. Run commands one at a time and stop on any error.
+
+#### 3A. Update a GitHub source build
+
+```powershell
+git pull --ff-only
+Get-Content VERSION
+.\scripts\windows.ps1 Update
+.\scripts\windows.ps1 Check
+```
+
+Confirm `VERSION` is the release you intend to install. `Update` builds the image first, checks for active work, takes another database backup and starts the new app. `Check` verifies PostgreSQL, the app port, HTTP health and the running image version without changing anything. If HTTP startup times out, leave migrations running and retry **Check**, not Install. See [startup limits and troubleshooting](docs/windows.md#if-a-stage-fails).
+
+#### 3B. Update a Docker Hub image
+
+Use the original Compose file selected above. If your image tag is pinned, choose a **published** target tag first (`SSH_IMAGE_TAG` in the repository's production file, or the tag on the `image:` line in the copied example). Pulling a pinned tag does not advance to a different release.
+
+```powershell
+docker compose -f $composeFile pull app
+docker compose -f $composeFile up -d --no-deps app
+docker compose -f $composeFile ps
+```
+
+This updates only `app`, leaving the running PostgreSQL container and volume in place. Wait for the app to become healthy. Do not use the source-build `Update` command for a Docker Hub installation.
+
+#### 4. Verify your data
+
+Open your usual URL (default `http://localhost:3000`), refresh the page, sign in with your existing account and check the version, a known device and your schedules before resuming work.
+
+> **If the app looks empty, stop.** A different Compose project can attach a new, empty volume while the original data still exists. Check the project, `db` volume mount and matching `.env` before making changes. Do not reinstall, activate a restore, delete volumes in Docker Desktop or run `docker compose down -v`.
+
+### Release-specific upgrade notes
+
 **3.2.1:** Update the Windows helper and its startup script together. Confirm the local Docker Desktop context before running `Update`. No schema or data migration is required for this fix.
 
 **3.2.0:** Update the API and web app together and refresh open tabs to load the complete calendar and personal dashboard actions. No database or schedule changes are required.
@@ -655,20 +746,18 @@ These are read by the API server container at startup. Production deployments **
 
 **2.1.0:** Back up the database first. Docker startup adds the last reachability check, connection outcome and retry tracking fields automatically. For a local installation, run `pnpm --filter @workspace/db run push` before starting the new API server. The next scheduled reachability check populates the new fields. Existing tasks keep their original history.
 
-SSH Commander is designed for safe, zero-data-loss upgrades. Your data lives in the PostgreSQL database which is stored in a persistent Docker volume, completely separate from the application container.
-
 > **Upgrading from ≤ 1.13 to 1.14.0?** You **must** set `CREDENTIAL_ENCRYPTION_KEY` (32-byte hex/base64 — see [Required Environment Variables](#required-environment-variables)) before starting the new container. The server refuses to boot in production without it. On first start with the key set, every existing plaintext device password is automatically encrypted in place by the entrypoint script.
 
 ### Docker Upgrade Steps
 
-First stop new submissions and make a database backup. Preserve the matching `.env` separately. Windows operators should use the [PowerShell workflow](docs/windows.md).
+These Bash commands are for a **Git source checkout**. On Windows, use the [PowerShell update guide](#update-docker-desktop-on-windows) above. First stop new submissions and make a [database backup](#backup-and-restore). Preserve the matching `.env` separately.
 
 ```bash
 # 1. Navigate to your SSH Commander directory
 cd ssh-commander
 
 # 2. Pull the latest code
-git pull
+git pull --ff-only
 
 # 3. Rebuild the application image
 docker compose build --no-cache
@@ -683,23 +772,23 @@ On startup, the entrypoint script automatically:
 - Encrypts any legacy plaintext device passwords in place using `CREDENTIAL_ENCRYPTION_KEY` (idempotent — already-encrypted rows are skipped)
 - Seeds the admin user only if no users exist (your existing accounts are untouched)
 
-### Why your data is safe
+### What persists during a Docker update
 
-- **Database volume persists** — PostgreSQL data is stored in the `pgdata` Docker volume, which survives container rebuilds and restarts. Only explicitly removing the volume (`docker compose down -v`) deletes data.
-- **Migrations are additive** — Drizzle's schema push adds new tables and columns without dropping or altering existing ones. Your routers, jobs, snippets, schedules, and user accounts all remain intact.
+- **Database volume** — Rebuilding the application does not remove `pgdata`. Keep the original volume and project name.
+- **Database schema** — Startup applies migrations with destructive changes disabled by default. Back up the database before changing versions.
 - **Admin seed is idempotent** — The seed script checks if users exist before creating the default admin, so it never overwrites your accounts.
 
 ### Backup and Restore
 
-For extra safety, back up your database before upgrading:
+For Windows, use the [PowerShell backup steps](#2-back-up-before-updating). For a source installation using Bash, make a restricted backup before upgrading:
 
 ```bash
-# Create a backup
-docker compose exec db pg_dump -U mikromanager mikromanager > backup_$(date +%Y%m%d_%H%M%S).sql
-
-# Restore from backup (if ever needed)
-docker compose exec -i db psql -U mikromanager mikromanager < backup_YYYYMMDD_HHMMSS.sql
+umask 077
+mkdir -p private-backups
+docker compose exec -T db pg_dump -Fc --no-owner -U mikromanager -d mikromanager > "private-backups/backup_$(date +%Y%m%d_%H%M%S).dump"
 ```
+
+Check that the dump completed successfully. Test a restore in a separate database, not over the live installation. [Restore safeguards and recovery](docs/windows.md#restore-safely) explain the difference between verification and activation.
 
 ### Upgrading without Docker
 
