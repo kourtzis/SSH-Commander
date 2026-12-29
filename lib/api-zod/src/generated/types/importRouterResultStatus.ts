@@ -10,6 +10,11 @@ export type ImportRouterResultStatus =
   (typeof ImportRouterResultStatus)[keyof typeof ImportRouterResultStatus];
 
 export const ImportRouterResultStatus = {
+  new: "new",
+  invalid: "invalid",
+  duplicate: "duplicate",
+  existing: "existing",
+  name_conflict: "name_conflict",
   created: "created",
   error: "error",
 } as const;

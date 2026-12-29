@@ -9,6 +9,7 @@ import type { ImportRouterResult } from "./importRouterResult";
 
 export interface ImportRoutersResponse {
   created: number;
+  skipped: number;
   failed: number;
   total: number;
   results: ImportRouterResult[];

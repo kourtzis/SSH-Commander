@@ -8,5 +8,9 @@
 import type { ImportRoutersRequestRoutersItem } from "./importRoutersRequestRoutersItem";
 
 export interface ImportRoutersRequest {
+  /**
+   * @minItems 1
+   * @maxItems 10000
+   */
   routers: ImportRoutersRequestRoutersItem[];
 }

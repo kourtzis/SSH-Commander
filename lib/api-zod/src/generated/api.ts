@@ -1887,30 +1887,124 @@ export const DeleteRouterResponse = zod.object({
 });
 
 /**
- * @summary Mass import routers from parsed file data
+ * @summary Compare spreadsheet rows with inventory without credentials or writes (admin only)
  */
-export const ImportRoutersBody = zod.object({
-  routers: zod.array(
-    zod.object({
-      name: zod.string(),
-      ipAddress: zod.string(),
-      sshPort: zod.number().optional(),
-      sshUsername: zod.string().optional(),
-      sshPassword: zod.string().optional(),
-      description: zod.string().optional(),
-    }),
-  ),
+export const previewRouterImportBodyRoutersItemSourceRowMin = 2;
+export const previewRouterImportBodyRoutersItemSourceRowMax = 1048576;
+
+export const previewRouterImportBodyRoutersMax = 10000;
+
+export const PreviewRouterImportBody = zod.object({
+  routers: zod
+    .array(
+      zod.object({
+        sourceRow: zod
+          .number()
+          .min(previewRouterImportBodyRoutersItemSourceRowMin)
+          .max(previewRouterImportBodyRoutersItemSourceRowMax)
+          .optional()
+          .describe(
+            "Original spreadsheet row; defaults to the request index plus two",
+          ),
+        name: zod.string(),
+        ipAddress: zod.string(),
+        sshPort: zod.union([zod.number(), zod.string()]).optional(),
+        sshUsername: zod.string().optional(),
+        description: zod.string().optional(),
+        sourceError: zod
+          .enum(["cell", "password", "columns"])
+          .optional()
+          .describe("Client-side validation issue without the offending value"),
+      }),
+    )
+    .min(1)
+    .max(previewRouterImportBodyRoutersMax),
 });
 
-export const ImportRoutersResponse = zod.object({
+export const PreviewRouterImportResponse = zod.object({
   created: zod.number(),
+  skipped: zod.number(),
   failed: zod.number(),
   total: zod.number(),
   results: zod.array(
     zod.object({
       index: zod.number(),
-      name: zod.string(),
-      status: zod.enum(["created", "error"]),
+      sourceRow: zod.number(),
+      status: zod.enum([
+        "new",
+        "invalid",
+        "duplicate",
+        "existing",
+        "name_conflict",
+        "created",
+        "error",
+      ]),
+      error: zod.string().optional(),
+    }),
+  ),
+});
+
+/**
+ * @summary Recheck and create only new device endpoints from selected rows (admin only)
+ */
+export const importRoutersBodyRoutersItemOneSourceRowMin = 2;
+export const importRoutersBodyRoutersItemOneSourceRowMax = 1048576;
+
+export const importRoutersBodyRoutersMax = 10000;
+
+export const ImportRoutersBody = zod.object({
+  routers: zod
+    .array(
+      zod
+        .object({
+          sourceRow: zod
+            .number()
+            .min(importRoutersBodyRoutersItemOneSourceRowMin)
+            .max(importRoutersBodyRoutersItemOneSourceRowMax)
+            .optional()
+            .describe(
+              "Original spreadsheet row; defaults to the request index plus two",
+            ),
+          name: zod.string(),
+          ipAddress: zod.string(),
+          sshPort: zod.union([zod.number(), zod.string()]).optional(),
+          sshUsername: zod.string().optional(),
+          description: zod.string().optional(),
+          sourceError: zod
+            .enum(["cell", "password", "columns"])
+            .optional()
+            .describe(
+              "Client-side validation issue without the offending value",
+            ),
+        })
+        .and(
+          zod.object({
+            sshPassword: zod.string().optional(),
+          }),
+        ),
+    )
+    .min(1)
+    .max(importRoutersBodyRoutersMax),
+});
+
+export const ImportRoutersResponse = zod.object({
+  created: zod.number(),
+  skipped: zod.number(),
+  failed: zod.number(),
+  total: zod.number(),
+  results: zod.array(
+    zod.object({
+      index: zod.number(),
+      sourceRow: zod.number(),
+      status: zod.enum([
+        "new",
+        "invalid",
+        "duplicate",
+        "existing",
+        "name_conflict",
+        "created",
+        "error",
+      ]),
       error: zod.string().optional(),
     }),
   ),

@@ -1,7 +1,8 @@
+import { DeviceImportDialog } from "@/components/fleet/device-import-dialog";
 import { DeviceActions } from "@/components/fleet/device-actions";
 import { DeviceRemovalDialog } from "@/components/fleet/device-removal-dialog";
-import { useState, useRef, useMemo, useEffect } from "react";
-import { useListRouters, useImportRouters, useGetRoutersUptime, useFingerprintRouter, useFingerprintAllRouters, useListCredentialProfiles } from "@workspace/api-client-react";
+import { useState, useMemo, useEffect } from "react";
+import { useListRouters, useGetRoutersUptime, useFingerprintRouter, useFingerprintAllRouters, useListCredentialProfiles } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import { useRoutersMutations } from "@/hooks/use-mutations";
 import { useSelection } from "@/hooks/use-selection";
@@ -16,7 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Server, Edit2, Trash2, Upload, FileSpreadsheet, CheckCircle2, XCircle, AlertTriangle, Activity, Fingerprint, Terminal as TerminalIcon, Loader2, KeyRound } from "lucide-react";
+import { Plus, Server, Edit2, Trash2, Upload, Activity, Fingerprint, Terminal as TerminalIcon, Loader2, KeyRound } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { customFetch } from "@workspace/api-client-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -39,94 +40,6 @@ const routerSchema = z.object({
 });
 
 type FormData = z.infer<typeof routerSchema>;
-
-const EXPECTED_COLUMNS = ["name", "ipAddress", "sshPort", "sshUsername", "sshPassword", "description"];
-
-const COLUMN_ALIASES: Record<string, string> = {
-  "name": "name",
-  "device_name": "name",
-  "device name": "name",
-  "hostname": "name",
-  "router_name": "name",
-  "router name": "name",
-  "ip": "ipAddress",
-  "ip_address": "ipAddress",
-  "ip address": "ipAddress",
-  "ipaddress": "ipAddress",
-  "address": "ipAddress",
-  "host": "ipAddress",
-  "port": "sshPort",
-  "ssh_port": "sshPort",
-  "ssh port": "sshPort",
-  "sshport": "sshPort",
-  "username": "sshUsername",
-  "ssh_username": "sshUsername",
-  "ssh username": "sshUsername",
-  "sshusername": "sshUsername",
-  "user": "sshUsername",
-  "password": "sshPassword",
-  "ssh_password": "sshPassword",
-  "ssh password": "sshPassword",
-  "sshpassword": "sshPassword",
-  "pass": "sshPassword",
-  "description": "description",
-  "desc": "description",
-  "notes": "description",
-  "note": "description",
-  "comment": "description",
-};
-
-function mapColumnName(header: string): string | null {
-  const lower = header.toLowerCase().trim();
-  if (EXPECTED_COLUMNS.includes(lower)) return lower;
-  return COLUMN_ALIASES[lower] || null;
-}
-
-interface ParsedRow {
-  name: string;
-  ipAddress: string;
-  sshPort?: number;
-  sshUsername?: string;
-  sshPassword?: string;
-  description?: string;
-  valid: boolean;
-  error?: string;
-}
-
-function parseFileData(rawRows: Record<string, string>[]): { rows: ParsedRow[]; columnMap: Record<string, string> } {
-  if (rawRows.length === 0) return { rows: [], columnMap: {} };
-
-  const headers = Object.keys(rawRows[0]);
-  const columnMap: Record<string, string> = {};
-  for (const h of headers) {
-    const mapped = mapColumnName(h);
-    if (mapped) columnMap[h] = mapped;
-  }
-
-  const rows: ParsedRow[] = rawRows.map((raw) => {
-    const mapped: Record<string, string> = {};
-    for (const [orig, target] of Object.entries(columnMap)) {
-      if (raw[orig] !== undefined && raw[orig] !== "") {
-        mapped[target] = raw[orig];
-      }
-    }
-    const name = (mapped.name || "").trim();
-    const ipAddress = (mapped.ipAddress || "").trim();
-    const valid = !!name && !!ipAddress;
-    return {
-      name,
-      ipAddress,
-      sshPort: mapped.sshPort ? parseInt(mapped.sshPort) || 22 : undefined,
-      sshUsername: mapped.sshUsername?.trim() || undefined,
-      sshPassword: mapped.sshPassword?.trim() || undefined,
-      description: mapped.description?.trim() || undefined,
-      valid,
-      error: !name ? "Missing name" : !ipAddress ? "Missing IP" : undefined,
-    };
-  });
-
-  return { rows, columnMap };
-}
 
 // Sparkline now reads its daily series from the prop populated by the bulk
 // /routers/uptime call instead of firing its own per-row HTTP request. Avoids
@@ -178,7 +91,6 @@ export default function Routers() {
   const { data: routers = [], isLoading } = useListRouters();
   const { data: uptimeMap } = useGetRoutersUptime();
   const { createRouter, updateRouter } = useRoutersMutations();
-  const importRouters = useImportRouters();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const admin = user?.role === "admin";
@@ -191,12 +103,6 @@ export default function Routers() {
   const [removal, setRemoval] = useState<number[] | null>(null);
 
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const [importStep, setImportStep] = useState<"upload" | "preview" | "results">("upload");
-  const [parsedRows, setParsedRows] = useState<ParsedRow[]>([]);
-  const [columnMap, setColumnMap] = useState<Record<string, string>>({});
-  const [fileName, setFileName] = useState("");
-  const [importResults, setImportResults] = useState<{ created: number; failed: number; total: number; results: any[] } | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const form = useForm<FormData>({
     resolver: zodResolver(routerSchema),
@@ -266,97 +172,6 @@ export default function Routers() {
     }
   };
 
-  const openImportDialog = () => {
-    setImportStep("upload");
-    setParsedRows([]);
-    setColumnMap({});
-    setFileName("");
-    setImportResults(null);
-    setIsImportOpen(true);
-  };
-
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFileName(file.name);
-
-    try {
-      const ExcelJS = (await import("exceljs")).default;
-      const isCSV = file.name.toLowerCase().endsWith(".csv");
-      const wb = new ExcelJS.Workbook();
-
-      if (isCSV) {
-        const text = await file.text();
-        const buffer = new TextEncoder().encode(text);
-        await wb.csv.read(new Blob([buffer]).stream() as any);
-      } else {
-        const arrayBuffer = await file.arrayBuffer();
-        await wb.xlsx.load(arrayBuffer);
-      }
-
-      const ws = wb.worksheets[0];
-      if (!ws) return;
-
-      const headers: string[] = [];
-      ws.getRow(1).eachCell((cell, colNumber) => {
-        headers[colNumber - 1] = String(cell.value ?? "").trim();
-      });
-
-      const rawRows: Record<string, string>[] = [];
-      for (let i = 2; i <= ws.rowCount; i++) {
-        const row = ws.getRow(i);
-        const obj: Record<string, string> = {};
-        let hasValue = false;
-        headers.forEach((h, idx) => {
-          const val = String(row.getCell(idx + 1).value ?? "").trim();
-          obj[h] = val;
-          if (val) hasValue = true;
-        });
-        if (hasValue) rawRows.push(obj);
-      }
-
-      const { rows, columnMap: cm } = parseFileData(rawRows);
-      setParsedRows(rows);
-      setColumnMap(cm);
-      setImportStep("preview");
-    } catch {
-      toast({ title: "Error parsing file", variant: "destructive" });
-    }
-
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
-  const handleImport = async () => {
-    const validRows = parsedRows.filter(r => r.valid);
-    if (validRows.length === 0) return;
-
-    try {
-      const res = await importRouters.mutateAsync({
-        data: {
-          routers: validRows.map(r => ({
-            name: r.name,
-            ipAddress: r.ipAddress,
-            sshPort: r.sshPort,
-            sshUsername: r.sshUsername,
-            sshPassword: r.sshPassword,
-            description: r.description,
-          })),
-        },
-      });
-      setImportResults(res);
-      setImportStep("results");
-      queryClient.invalidateQueries({ queryKey: ["/api/routers"] });
-      if (res.created > 0) {
-        toast({ title: `Imported ${res.created} device(s)` });
-      }
-    } catch (err: any) {
-      toast({ title: "Import failed", description: err.message, variant: "destructive" });
-    }
-  };
-
-  const validCount = parsedRows.filter(r => r.valid).length;
-  const invalidCount = parsedRows.filter(r => !r.valid).length;
-
   return (
     <TooltipProvider>
     <div className="space-y-6">
@@ -367,7 +182,7 @@ export default function Routers() {
         </div>
         {admin && <div className="flex flex-wrap gap-2">
           <FingerprintAllButton />
-          <Button variant="outline" onClick={openImportDialog} className="gap-2">
+          <Button variant="outline" onClick={() => setIsImportOpen(true)} className="gap-2">
             <Upload className="w-4 h-4" /> Import
           </Button>
           <Button onClick={() => handleOpenDialog()} className="gap-2">
@@ -600,193 +415,7 @@ export default function Routers() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isImportOpen} onOpenChange={setIsImportOpen}>
-        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5 text-primary" />
-              Import Devices
-            </DialogTitle>
-          </DialogHeader>
-
-          {importStep === "upload" && (
-            <div className="py-6">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                onChange={handleFileSelect}
-                className="hidden"
-              />
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-white/10 rounded-xl p-12 flex flex-col items-center gap-4 cursor-pointer hover:border-primary/40 hover:bg-primary/5 transition-all"
-              >
-                <Upload className="w-10 h-10 text-muted-foreground" />
-                <div className="text-center">
-                  <p className="text-lg font-medium">Drop a file or click to browse</p>
-                  <p className="text-sm text-muted-foreground mt-1">Supports .xlsx, .xls, and .csv files</p>
-                </div>
-              </div>
-              <div className="mt-6 p-4 bg-black/20 rounded-lg border border-white/5 space-y-4">
-                <div>
-                  <p className="text-sm font-medium mb-2">Expected columns:</p>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                    <div><code className="text-primary">name</code> <span className="text-muted-foreground">(required)</span></div>
-                    <div><code className="text-primary">ipAddress</code> <span className="text-muted-foreground">(required)</span></div>
-                    <div><code className="text-primary">sshUsername</code> <span className="text-muted-foreground">(default: admin)</span></div>
-                    <div><code className="text-primary">sshPort</code> <span className="text-muted-foreground">(default: 22)</span></div>
-                    <div><code className="text-primary">sshPassword</code></div>
-                    <div><code className="text-primary">description</code></div>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1.5">Accepted column name variations:</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs">
-                    <div>
-                      <span className="text-muted-foreground">Name:</span>{" "}
-                      <code className="text-primary/70">name</code>, <code className="text-primary/70">hostname</code>, <code className="text-primary/70">device_name</code>, <code className="text-primary/70">device name</code>, <code className="text-primary/70">router_name</code>, <code className="text-primary/70">router name</code>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">IP Address:</span>{" "}
-                      <code className="text-primary/70">ipAddress</code>, <code className="text-primary/70">ip</code>, <code className="text-primary/70">ip_address</code>, <code className="text-primary/70">ip address</code>, <code className="text-primary/70">address</code>, <code className="text-primary/70">host</code>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Username:</span>{" "}
-                      <code className="text-primary/70">sshUsername</code>, <code className="text-primary/70">username</code>, <code className="text-primary/70">ssh_username</code>, <code className="text-primary/70">ssh username</code>, <code className="text-primary/70">user</code>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Port:</span>{" "}
-                      <code className="text-primary/70">sshPort</code>, <code className="text-primary/70">port</code>, <code className="text-primary/70">ssh_port</code>, <code className="text-primary/70">ssh port</code>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Password:</span>{" "}
-                      <code className="text-primary/70">sshPassword</code>, <code className="text-primary/70">password</code>, <code className="text-primary/70">ssh_password</code>, <code className="text-primary/70">ssh password</code>, <code className="text-primary/70">pass</code>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Description:</span>{" "}
-                      <code className="text-primary/70">description</code>, <code className="text-primary/70">desc</code>, <code className="text-primary/70">notes</code>, <code className="text-primary/70">note</code>, <code className="text-primary/70">comment</code>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {importStep === "preview" && (
-            <div className="space-y-4 py-2">
-              <div className="flex items-center gap-4">
-                <FileSpreadsheet className="w-5 h-5 text-muted-foreground" />
-                <span className="text-sm font-medium">{fileName}</span>
-              </div>
-
-              <div className="flex gap-4 text-sm">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>{validCount} valid</span>
-                </div>
-                {invalidCount > 0 && (
-                  <div className="flex items-center gap-2 text-destructive">
-                    <XCircle className="w-4 h-4" />
-                    <span>{invalidCount} invalid</span>
-                  </div>
-                )}
-              </div>
-
-              {Object.keys(columnMap).length > 0 && (
-                <div className="text-xs text-muted-foreground space-y-1">
-                  <p className="font-medium">Column mapping:</p>
-                  {Object.entries(columnMap).map(([from, to]) => (
-                    <span key={from} className="inline-block mr-3">
-                      <code className="text-muted-foreground">{from}</code> → <code className="text-primary">{to}</code>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <div className="overflow-x-auto rounded-xl border border-white/5 max-h-[300px]">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-black/40 text-muted-foreground sticky top-0">
-                    <tr>
-                      <th className="px-3 py-2 w-8">#</th>
-                      <th className="px-3 py-2">Status</th>
-                      <th className="px-3 py-2">Name</th>
-                      <th className="px-3 py-2">IP</th>
-                      <th className="px-3 py-2">Username</th>
-                      <th className="px-3 py-2">Port</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/50">
-                    {parsedRows.map((row, i) => (
-                      <tr key={i} className={row.valid ? "" : "bg-destructive/5"}>
-                        <td className="px-3 py-2 text-muted-foreground">{i + 1}</td>
-                        <td className="px-3 py-2">
-                          {row.valid ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                          ) : (
-                            <span className="flex items-center gap-1 text-destructive">
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                              <span>{row.error}</span>
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 font-medium">{row.name || "-"}</td>
-                        <td className="px-3 py-2 font-mono">{row.ipAddress || "-"}</td>
-                        <td className="px-3 py-2">{row.sshUsername || "admin"}</td>
-                        <td className="px-3 py-2">{row.sshPort || 22}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setImportStep("upload")}>Back</Button>
-                <Button onClick={handleImport} disabled={validCount === 0 || importRouters.isPending}>
-                  Import {validCount} Device{validCount !== 1 ? "s" : ""}
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
-
-          {importStep === "results" && importResults && (
-            <div className="space-y-4 py-4">
-              <div className="grid grid-cols-3 gap-4 text-center">
-                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                  <p className="text-2xl font-bold text-emerald-400">{importResults.created}</p>
-                  <p className="text-xs text-muted-foreground mt-1">Created</p>
-                </div>
-                <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20">
-                  <p className="text-2xl font-bold text-destructive">{importResults.failed}</p>
-                  <p className="text-xs text-muted-foreground mt-1">Failed</p>
-                </div>
-                <div className="p-4 rounded-xl bg-black/20 border border-white/5">
-                  <p className="text-2xl font-bold">{importResults.total}</p>
-                  <p className="text-xs text-muted-foreground mt-1">Total</p>
-                </div>
-              </div>
-
-              {importResults.results.some((r: any) => r.error) && (
-                <div className="space-y-2">
-                  <p className="text-sm font-medium text-destructive">Errors:</p>
-                  <div className="max-h-32 overflow-y-auto space-y-1">
-                    {importResults.results.filter((r: any) => r.error).map((r: any, i: number) => (
-                      <div key={i} className="text-xs flex items-center gap-2 text-destructive/80">
-                        <XCircle className="w-3 h-3 shrink-0" />
-                        <span>{r.name}: {r.error}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <DialogFooter>
-                <Button onClick={() => setIsImportOpen(false)}>Done</Button>
-              </DialogFooter>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {admin && isImportOpen && <DeviceImportDialog key={user.id} onClose={() => setIsImportOpen(false)} />}
     </div>
     </TooltipProvider>
   );

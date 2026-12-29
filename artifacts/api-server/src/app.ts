@@ -351,6 +351,13 @@ if (isProd) {
 
 // ─── Global Error Handler ───────────────────────────────────────────
 app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  // Malformed JSON errors can quote credential-bearing input before a
+  // device import reaches its route. Never echo the parser's message.
+  if (/^\/api\/routers\/import(?:-preview)?\/?$/i.test(req.path)) {
+    const status = [400, 401, 403, 413, 415, 429].includes(err?.status) ? err.status : 500;
+    res.status(status).json({ error: status === 413 ? "Import exceeds 1 MiB." : "Device import request rejected." });
+    return;
+  }
   // Map Postgres unique-constraint violations (duplicate router / snippet /
   // group / credential-profile name, or a duplicate group membership) to a
   // clean 409 Conflict instead of a generic 500. Express 5 forwards rejected

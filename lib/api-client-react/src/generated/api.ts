@@ -60,6 +60,7 @@ import type {
   CredentialProfile,
   CredentialProfileRequest,
   DeviceHealth,
+  DeviceImportPreviewRequest,
   DeviceOverview,
   DeviceRemovalConfirmation,
   DeviceRemovalPreview,
@@ -3995,7 +3996,94 @@ export const useDeleteRouter = <
 };
 
 /**
- * @summary Mass import routers from parsed file data
+ * @summary Compare spreadsheet rows with inventory without credentials or writes (admin only)
+ */
+export const getPreviewRouterImportUrl = () => {
+  return `/api/routers/import-preview`;
+};
+
+export const previewRouterImport = async (
+  deviceImportPreviewRequest: DeviceImportPreviewRequest,
+  options?: RequestInit,
+): Promise<ImportRoutersResponse> => {
+  return customFetch<ImportRoutersResponse>(getPreviewRouterImportUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(deviceImportPreviewRequest),
+  });
+};
+
+export const getPreviewRouterImportMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewRouterImport>>,
+    TError,
+    { data: BodyType<DeviceImportPreviewRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewRouterImport>>,
+  TError,
+  { data: BodyType<DeviceImportPreviewRequest> },
+  TContext
+> => {
+  const mutationKey = ["previewRouterImport"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewRouterImport>>,
+    { data: BodyType<DeviceImportPreviewRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewRouterImport(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewRouterImportMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewRouterImport>>
+>;
+export type PreviewRouterImportMutationBody =
+  BodyType<DeviceImportPreviewRequest>;
+export type PreviewRouterImportMutationError = ErrorType<void>;
+
+/**
+ * @summary Compare spreadsheet rows with inventory without credentials or writes (admin only)
+ */
+export const usePreviewRouterImport = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewRouterImport>>,
+    TError,
+    { data: BodyType<DeviceImportPreviewRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewRouterImport>>,
+  TError,
+  { data: BodyType<DeviceImportPreviewRequest> },
+  TContext
+> => {
+  return useMutation(getPreviewRouterImportMutationOptions(options));
+};
+
+/**
+ * @summary Recheck and create only new device endpoints from selected rows (admin only)
  */
 export const getImportRoutersUrl = () => {
   return `/api/routers/import`;
@@ -4014,7 +4102,7 @@ export const importRouters = async (
 };
 
 export const getImportRoutersMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -4055,13 +4143,13 @@ export type ImportRoutersMutationResult = NonNullable<
   Awaited<ReturnType<typeof importRouters>>
 >;
 export type ImportRoutersMutationBody = BodyType<ImportRoutersRequest>;
-export type ImportRoutersMutationError = ErrorType<unknown>;
+export type ImportRoutersMutationError = ErrorType<void>;
 
 /**
- * @summary Mass import routers from parsed file data
+ * @summary Recheck and create only new device endpoints from selected rows (admin only)
  */
 export const useImportRouters = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<

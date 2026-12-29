@@ -12,6 +12,14 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.4.0] - 2026-12-29
+
+### Device spreadsheet imports
+
+- In **Fleet → Devices → Import**, administrators can filter by new, invalid, repeated, in inventory or conflicting name. Review original row numbers and select only the new devices to create. A different SSH port represents a distinct endpoint and still requires a unique name.
+- Use UTF-8 CSV or the first sheet of XLSX (2 MiB, 10,000 data rows, 64 columns; 1 MiB per request). Convert legacy `.xls` files first. Invalid ports are no longer silently replaced by 22.
+- The new read-only comparison excludes passwords. Confirmation rechecks inventory before inserting, skips conflicts even on concurrent submissions, and never overwrites a device. Reopen the corrected file after a partial import. Results use source rows and safe reasons instead of device names or database messages.
+
 ## [3.3.0] - 2026-12-29
 
 ### Alert delivery history

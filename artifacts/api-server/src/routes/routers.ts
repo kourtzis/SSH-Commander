@@ -5,6 +5,7 @@
 import { Router, type IRouter } from "express";
 import { logAudit } from "../lib/audit.js";
 import { deviceOverview } from "./device-overview.js";
+import deviceImport from "./device-import.js";
 import deviceRemoval from "./device-removal.js";
 import { db, routersTable, deviceReachabilityTable, encryptSecret } from "@workspace/db";
 import { eq, inArray, and, gte, sql } from "drizzle-orm";
@@ -173,72 +174,7 @@ router.put("/routers/:id", async (req, res) => {
 // Single and bulk deletion share the same preview and transaction guard.
 router.use(deviceRemoval);
 
-// POST /routers/import — Bulk import routers from CSV/Excel data.
-// Attempts a single batch insert first; if that fails (e.g. duplicate name),
-// falls back to inserting one-by-one so partial success is possible.
-router.post("/routers/import", async (req, res) => {
-  await requireAdminAuth(req);
-  const { routers: items } = req.body as { routers: any[] };
-  if (!Array.isArray(items) || items.length === 0) {
-    res.status(400).json({ error: "No routers provided" });
-    return;
-  }
-  if (items.length > 10000) {
-    res.status(400).json({ error: "Too many routers (max 10,000 per import)" });
-    return;
-  }
-
-  const results: { index: number; name: string; status: "created" | "error"; error?: string }[] = [];
-  let created = 0;
-  let failed = 0;
-
-  // Phase 1: Validate all rows and build insert values
-  const validRows: { index: number; name: string; values: typeof routersTable.$inferInsert }[] = [];
-
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    const name = (item.name || "").toString().trim();
-    const ipAddress = (item.ipAddress || "").toString().trim();
-    const sshUsername = (item.sshUsername || "admin").toString().trim();
-    const sshPort = parseInt(item.sshPort) || 22;
-    const sshPassword = (item.sshPassword || "").toString().trim() || undefined;
-    const description = (item.description || "").toString().trim() || undefined;
-
-    if (!name || !ipAddress) {
-      results.push({ index: i, name: name || `Row ${i + 1}`, status: "error", error: "Missing name or IP address" });
-      failed++;
-      continue;
-    }
-
-    validRows.push({ index: i, name, values: { name, ipAddress, sshPort, sshUsername, sshPassword: encryptSecret(sshPassword) ?? undefined, description } });
-  }
-
-  // Phase 2: Try batch insert first (fast path), fall back to individual inserts on error
-  if (validRows.length > 0) {
-    try {
-      await db.insert(routersTable).values(validRows.map((r) => r.values));
-      for (const row of validRows) {
-        results.push({ index: row.index, name: row.name, status: "created" });
-        created++;
-      }
-    } catch (err: any) {
-      // Batch failed — retry each row individually to allow partial success
-      for (const row of validRows) {
-        try {
-          await db.insert(routersTable).values(row.values);
-          results.push({ index: row.index, name: row.name, status: "created" });
-          created++;
-        } catch (rowErr: any) {
-          results.push({ index: row.index, name: row.name, status: "error", error: rowErr.message });
-          failed++;
-        }
-      }
-    }
-  }
-
-  void logAudit(req, "router.import", { resourceType: "router", details: { created } });
-  res.json({ created, failed, total: items.length, results });
-});
+router.use(deviceImport);
 
 // ─── Reachability Check ─────────────────────────────────────────────
 // Attempts a TCP connection to each router's SSH port to determine

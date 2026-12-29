@@ -5,12 +5,8 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+import type { DeviceImportRow } from "./deviceImportRow";
 
-export type ImportRoutersRequestRoutersItem = {
-  name: string;
-  ipAddress: string;
-  sshPort?: number;
-  sshUsername?: string;
+export type ImportRoutersRequestRoutersItem = DeviceImportRow & {
   sshPassword?: string;
-  description?: string;
 };

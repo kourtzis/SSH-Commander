@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.3.0** · [Release notes](CHANGELOG.md)
+**Version 3.4.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -86,9 +86,31 @@ Sessions are managed securely with encrypted passwords and cookie-based authenti
 ### Router Management
 Maintain a centralized inventory of all your network devices:
 - Add routers individually with name, IP address, SSH credentials, and optional description
-- **Mass import** devices from `.xlsx`, `.xls`, or `.csv` files with intelligent column mapping — the importer recognizes dozens of column name variations (e.g., "hostname", "device_name", "ip", "address", "user", etc.) and provides a full data preview with row-by-row validation before importing
+- [Review device imports](#review-device-imports) from `.xlsx` or UTF-8 `.csv` files. Compare addresses and SSH ports, filter conflicts and select new rows.
 - **Filter & sort bar** — search by name or IP, sort by name, IP address, or date added with ascending/descending toggle
 - Review [device deletion impact](#review-device-deletion) for one device or a selection.
+
+### Review device imports
+
+1. As an administrator, choose **Fleet → Devices → Import → Choose spreadsheet**. Use a comma-separated UTF-8 CSV or the first sheet of an unencrypted `.xlsx` workbook. Convert `.xls` first. Use plain values rather than formulas or links. Put headers in row 1. For example:
+
+   ```csv
+   name,ipAddress,sshPort,sshUsername,description
+   Branch,branch.example,22,admin,Main
+   Branch alternate,branch.example,2222,admin,Alternate port
+   ```
+
+2. Check **Column mapping** and the original source rows. The browser reads the file locally and sends mapped fields **without passwords** for comparison. CSV numbers refer to the first physical line of a record; empty rows are ignored. Keep the same number of fields in each CSV record, including empty fields.
+3. Filter **New**, **Invalid**, **Repeated**, **In inventory** or **Name conflict**. Only new rows are selectable, initially all selected. **Clear selection** and **Select all new** apply across pages and filters. Review the total, then choose **Import _N_ devices**. Only selected rows send passwords. The server rechecks conflicts at save time and shows the result for each submitted row.
+4. **No existing device is updated or contacted.** Correct any issues in the original file and choose **Another file** to compare it again. Already imported endpoints will be skipped. If confirmation is interrupted, check Devices and the Audit Log, then compare again before retrying.
+
+**Matching:** An endpoint is a normalized address plus SSH port. Hostnames ignore case and a final dot; standard IPv4 and IPv6 literals are supported, including bracketed IPv6. Different spellings of the same IPv6 address match. No DNS lookup or alias discovery occurs. The first eligible row wins; later copies are marked repeated. Invalid or name-conflicting rows do not reserve an endpoint. Device names are trimmed, case-sensitive and unique even across ports. Rename devices in the spreadsheet to resolve name conflicts.
+
+**Columns and limits:** `name` (1–128 characters) and `ipAddress` (IP or ASCII hostname) are required. `hostname` maps to name; `host`, `ip` and `address` map to ipAddress. Optional `sshPort` is a decimal integer 1–65535 (blank defaults to 22), `sshUsername` defaults to `admin` (128 characters), `sshPassword` preserves spaces (1,024 characters) and `description` accepts 1,000 characters. Use single-line fields without control characters. Use text cells to preserve leading zeroes. Unknown columns are ignored; duplicate mapped headers are rejected. Keep files private, especially if they contain passwords.
+
+Files are limited to **2 MiB**, **10,000 data rows** and **64 columns**. Workbooks allow up to 512 archive entries and 16 MiB of declared expanded data. Each JSON request is limited to **1 MiB**; split large files or select fewer rows for confirmation.
+
+**API clients:** Post `{"routers":[{"sourceRow":2,"name":"Branch","ipAddress":"branch.example","sshPort":22}]}` to `/api/routers/import-preview`, then submit selected rows to `/api/routers/import` with optional `sshPassword`. Both admin endpoints share a 20-request-per-minute limit per account. Source numbers must be unique integers from 2 to 1,048,576; omitted values default to the zero-based request index plus two. Match results by `sourceRow` or `index`, not name. `skipped` counts conflicts, `failed` counts invalid rows and errors, and `created` counts new records saved. A preview does not reserve an endpoint.
 
 ### Review device deletion
 
@@ -783,6 +805,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
+**3.4.0:** Update the web app and API together and refresh open tabs. [Device import](#review-device-imports) clients should handle per-row statuses and skipped counts instead of relying on an echoed name. No inventory migration or cleanup is required.
+
 **3.3.0:** Use the source checkout’s `Preflight` command before `Update`, and `Check` afterward. Keep all Windows helper scripts together when updating. Update any device deletion clients to use the [required impact preview](#review-device-deletion). Update the API and web app together, then refresh open tabs. Scheduler calendar clients now receive a summary object instead of a flat array; no schedule migration is needed.
 
 Back up the database before updating. Docker startup adds alert result values and a nullable channel snapshot without rewriting existing history. For a local source installation, run `pnpm --filter @workspace/db run push` before restarting. Update [alert history clients](#alert-delivery-history) to use `status` and the optional `delivery` record instead of free-text fields.
@@ -926,7 +950,8 @@ pnpm --filter @workspace/api-spec run codegen
 | `POST` | `/api/routers/delete-confirm` | Confirm the exact reviewed selection and revision (admin) |
 | `DELETE` | `/api/routers/:id` | Confirm a single removal with its reviewed revision (admin) |
 | `GET` | `/api/routers/:id/overview` | Read device status and authorized recent history |
-| `POST` | `/api/routers/import` | Mass import routers from file data |
+| `POST` | `/api/routers/import-preview` | Compare mapped device rows without passwords or writes (admin) |
+| `POST` | `/api/routers/import` | Recheck selected rows and insert only new endpoints (admin) |
 | `POST` | `/api/routers/:id/fingerprint` | Probe device for vendor / model / OS |
 | `POST` | `/api/routers/fingerprint-all` | Bulk vendor/model/OS probe |
 | `DELETE` | `/api/routers/:id/host-key` | Clear pinned SSH host-key fingerprint (re-pin on next connect) |

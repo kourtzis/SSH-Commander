@@ -1029,16 +1029,51 @@ export interface UpdateRouterRequest {
   credentialProfileId?: number | null;
 }
 
-export type ImportRoutersRequestRoutersItem = {
+/**
+ * Client-side validation issue without the offending value
+ */
+export type DeviceImportRowSourceError =
+  (typeof DeviceImportRowSourceError)[keyof typeof DeviceImportRowSourceError];
+
+export const DeviceImportRowSourceError = {
+  cell: "cell",
+  password: "password",
+  columns: "columns",
+} as const;
+
+export interface DeviceImportRow {
+  /**
+   * Original spreadsheet row; defaults to the request index plus two
+   * @minimum 2
+   * @maximum 1048576
+   */
+  sourceRow?: number;
   name: string;
   ipAddress: string;
-  sshPort?: number;
+  sshPort?: number | string;
   sshUsername?: string;
-  sshPassword?: string;
   description?: string;
+  /** Client-side validation issue without the offending value */
+  sourceError?: DeviceImportRowSourceError;
+}
+
+export interface DeviceImportPreviewRequest {
+  /**
+   * @minItems 1
+   * @maxItems 10000
+   */
+  routers: DeviceImportRow[];
+}
+
+export type ImportRoutersRequestRoutersItem = DeviceImportRow & {
+  sshPassword?: string;
 };
 
 export interface ImportRoutersRequest {
+  /**
+   * @minItems 1
+   * @maxItems 10000
+   */
   routers: ImportRoutersRequestRoutersItem[];
 }
 
@@ -1046,19 +1081,25 @@ export type ImportRouterResultStatus =
   (typeof ImportRouterResultStatus)[keyof typeof ImportRouterResultStatus];
 
 export const ImportRouterResultStatus = {
+  new: "new",
+  invalid: "invalid",
+  duplicate: "duplicate",
+  existing: "existing",
+  name_conflict: "name_conflict",
   created: "created",
   error: "error",
 } as const;
 
 export interface ImportRouterResult {
   index: number;
-  name: string;
+  sourceRow: number;
   status: ImportRouterResultStatus;
   error?: string;
 }
 
 export interface ImportRoutersResponse {
   created: number;
+  skipped: number;
   failed: number;
   total: number;
   results: ImportRouterResult[];

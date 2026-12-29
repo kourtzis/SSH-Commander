@@ -9,7 +9,7 @@ import type { ImportRouterResultStatus } from "./importRouterResultStatus";
 
 export interface ImportRouterResult {
   index: number;
-  name: string;
+  sourceRow: number;
   status: ImportRouterResultStatus;
   error?: string;
 }

@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.3.0";
+export const APP_VERSION = "3.4.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.4.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Review spreadsheet imports before saving",
+        items: [
+          "In Devices → Import, choose UTF-8 CSV or the first sheet of XLSX. Use up to 2 MiB, 10,000 data rows and 64 columns. Split files exceeding 1 MiB of request data.",
+          "Filter by new, invalid, repeated, in inventory or conflicting name. Check original row numbers and select only new devices. The same host on a different SSH port needs its own name.",
+          "Passwords stay out of the preview. Confirmation rechecks inventory and skips conflicts without overwriting existing devices. Correct the file and compare again to import missed rows.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.3.0",
     date: "2026-12-29",
