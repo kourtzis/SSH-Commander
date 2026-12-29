@@ -12,6 +12,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.7.0] - 2026-12-29
+
+### Scheduled Windows database backups
+
+- Added [BackupSchedule](docs/windows.md#schedule-database-backups) for existing Windows source installations. Preview a private folder and local daily time, test a real backup, enable it explicitly, check Status and disable without removing files. Install and Update never register tasks.
+- Use the signed-in account without a saved password. Check the local Docker target, project, running healthy database and free space. Block overlapping runs, verify the archive and copied checksum, and keep incomplete files distinct. Back up the matching `.env` separately and rehearse an isolated restore.
+
 ## [3.6.0] - 2026-12-29
 
 ### Redacted shift handover

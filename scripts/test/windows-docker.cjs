@@ -121,6 +121,7 @@ function respond() {
   // Simulate the saved context changing as soon as inspection finishes.
   // Every later process must use the verified endpoint, not that selection.
   if (process.env.DOCKER_CONTEXT || process.env.DOCKER_HOST !== target.expectedHost) fail();
+  if (scenario.startsWith("daily-")) return require("./daily.cjs")(scenario, argv, fail, hang);
   if (cmd === "info") {
     if (scenario === "engine-off" || (scenario === "delayed" && !calls.some(a => a[0] === "info"))) fail();
     if (scenario === "engine-hangs") return hang();

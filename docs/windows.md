@@ -4,7 +4,7 @@ Use Docker Desktop in **Linux containers** mode, the Docker Compose v2 or newer 
 
 ## Choose the local Docker target
 
-`Install`, `Update`, `Backup`, `Restore`, `Check` and `Preflight` are for **this PC**. The helper first checks Docker's effective context and endpoint without connecting to the engine. It stops if the selection is remote, unknown, inconsistent or produces a Docker configuration warning. It does not create `.env`, build an image, copy data or switch contexts on a blocked run. After verification, each Docker command uses the same local endpoint even if the saved context changes in another terminal.
+`Install`, `Update`, `Backup`, `Restore`, `Check`, `Preflight` and scheduled database backups are for **this PC**. Before using Docker the helper checks its effective context and endpoint without connecting to the engine. It stops if the selection is remote, unknown, inconsistent or produces a Docker configuration warning. It does not create `.env`, build an image, copy data or switch contexts on a blocked run. After verification, each Docker command uses the same local endpoint even if the saved context changes in another terminal. Schedule Status and Disable do not contact Docker.
 
 If the **Docker target** stage stops:
 
@@ -43,7 +43,7 @@ First login uses `admin` and the initial password you configured. Otherwise star
 [App port +0s] Check
 [App health +0s] Check
 [Image version +0s] Check
-SSH Commander 3.6.0 ready at http://localhost:3000 (database healthy, HTTP healthy, image version verified).
+SSH Commander 3.7.0 ready at http://localhost:3000 (database healthy, HTTP healthy, image version verified).
 ```
 
 **To check again without changing anything**, run `.\scripts\windows.ps1 Check` from the original checkout. It reads the configuration, service state, published port, local `/api/healthz` response and running image label. It never builds, starts or stops services, writes `.env`, makes a backup or repairs data. Failure returns a nonzero exit code. The script does not print private settings, Docker output, HTTP bodies or container logs.
@@ -118,6 +118,60 @@ Review the [readiness result](#check-update-readiness) before proceeding. Only a
 
 Update builds a local image tagged with `VERSION`, creates a unique custom-format PostgreSQL dump and checks the running image label and HTTP health. `Backup` creates another dump without rebuilding. The `private-backups` folder is excluded from Git, Docker builds and deployments. The dump is **not encrypted** and does not contain your `.env`. Store an encrypted off-host copy and the matching keys separately. Periodically verify a restore. Restore only trusted dumps.
 
+## Schedule database backups
+
+This is optional for an **existing GitHub source installation on Windows**. It protects the PostgreSQL database containing users, jobs and app settings. The app's device backups do not do that. Install and Update never register a Windows task. Keep doing the separate [manual backup before updates](#update-and-backup); Preflight checks `private-backups`, not this external folder.
+
+Use the original private checkout and the same signed-in Windows account that operates Docker Desktop. Run PowerShell normally, **not as SYSTEM**. The account needs access to Docker, its private local application data, the checkout and Task Scheduler. The task runs Windows PowerShell 5.1 without profiles or prompts, at limited privileges, using the existing interactive logon. No password is saved and no execution policy is bypassed. Use only a trusted checkout that other users cannot modify. Review changes before pulling updates: future runs execute the script from this folder.
+
+**Before enabling:** check `Get-ExecutionPolicy -List` and `Get-ExecutionPolicy` in a fresh, normal **Windows PowerShell 5.1** window opened from Start. Its effective policy must allow these trusted scripts. A successful test in PowerShell 7 or with a process-only exception does **not** establish this. If 5.1 is Restricted or requires signed scripts that you don't have, stop and consult your administrator. Do not bypass policy. Use the same Windows account for every step. The helper compares the registered account's Windows security identifier, not just its display name. An ambiguous account is refused.
+
+1. Choose a quiet daily **local** time (`HH:mm`, 24-hour clock). The trigger uses local wall time, not a fixed UTC offset, so the selected hour stays the same across seasonal time changes. Check the proposed destination and permissions; Preview does not register a task, create a folder or dump the database.
+
+   ```powershell
+   .\scripts\windows.ps1 BackupSchedule -Mode Preview -At 02:00
+   ```
+
+2. Run a real test backup **before enabling**. This creates the private folder as needed and a new dump, without registering or changing a task.
+
+   ```powershell
+   .\scripts\windows.ps1 BackupSchedule -Mode Test
+   .\scripts\windows.ps1 BackupSchedule -Mode Status
+   ```
+
+3. Check the completed file privately and [verify a separate restore](#restore-safely). Use the trusted external `.dump` path with `Restore -File`, **without `-Activate`**. A test backup never starts a restore. Only when ready, opt in:
+
+   ```powershell
+   .\scripts\windows.ps1 BackupSchedule -Mode Enable -At 02:00
+   .\scripts\windows.ps1 BackupSchedule -Mode Status
+   ```
+
+4. Check Status after the first scheduled time and regularly thereafter. To stop future runs, including before moving the checkout, changing the time or doing maintenance:
+
+   ```powershell
+   .\scripts\windows.ps1 BackupSchedule -Mode Disable
+   ```
+
+   Disable leaves the task disabled, keeps every file and lets any current run finish. Wait for it to finish before maintenance. To change the time, disable first, preview the new time, then enable it. A different or modified task using the same name is not overwritten. Status and Disable work without Docker running.
+
+**Storage and keys.** Preview shows the folder under `%LOCALAPPDATA%` with an installation-specific suffix. Paste that location into File Explorer on this PC. The folder must be outside the checkout on fixed local storage, without junctions, links or sync. The helper creates it with inheritance off and access restricted to the current account and SYSTEM. It refuses unexpected permissions rather than rewriting them. It never uploads or prunes files. Monitor free space and keep encrypted off-host copies. **Dumps are unencrypted and do not include `.env`.** Keep the matching original `.env` separately in a secure vault. Without the original credential encryption key, restoring PostgreSQL will not recover usable stored device credentials.
+
+**When it runs.** The PC must be awake, the account signed in, the task permitted by Windows power settings, Docker Desktop available in Linux mode, and the existing `db` healthy. There is no wake, catch-up or automatic retry. Avoid times that the local clock skips or repeats. The task does not need the app container to be running. It never starts services or changes the active database. It verifies the local Docker target, source project, volume, required setting names and space on both drives. A test and scheduled run share a per-checkout lock. Task Scheduler ignores a second instance and limits each run to 40 minutes.
+
+**Evidence and failures.** A run stages a unique PostgreSQL custom-format dump in the verified container, reads its contents list and payload without restoring, then compares the local copy against the container's SHA-256 checksum. The archive stage is limited to 30 minutes, plus a short cleanup window. Only a verified copy is renamed to `.dump`; never restore a `.dump.partial`. Status distinguishes the last scheduled result from the latest completed file timestamp (UTC, including Test). File times are evidence, not proof that the backup still works. Status does not print personal paths, keys or dump contents. Check for missed runs even after a success.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Requested action succeeded. Only Test or the scheduled Run creates a dump. |
+| 1 | Invalid options or unexpected failure. |
+| 2 | Another run holds the lock or the lock is unavailable. |
+| 3 | Check private storage, permissions and space on both the PC and Docker Desktop. |
+| 4 | Check Docker context, project ownership, original settings and existing database health. |
+| 5 | Dump, archive check, copy or cleanup failed. Keep previous backups. |
+| 6 | Check task ownership, registration, account and time. `Run` is reserved for the enabled task. |
+
+For an unconfirmed result, check Windows Task Scheduler privately. Never send task arguments, paths, `.env`, database files or raw logs in a support request.
+
 ## Restore safely
 
 ```powershell
@@ -148,6 +202,6 @@ A failed health check **after** the switch does not roll back automatically. Kee
 
 ## Verification and publishing
 
-`node scripts/check-release.mjs` checks all version markers and changelog dates. With Node.js 24, run `node scripts/test/windows-startup.mjs (Get-Process -Id $PID).Path` in PowerShell to simulate Docker and HTTP responses in a temporary directory. The tests shorten the waits in a private copy and do not need Docker or your `.env`. Use only this simulation to rehearse activation, including backup, rename and rollback failures.
+`node scripts/check-release.mjs` checks all version markers and changelog dates. With Node.js 24, run `node scripts/test/windows-startup.mjs (Get-Process -Id $PID).Path` in PowerShell to simulate Docker and HTTP responses in a temporary directory. Run `node scripts/test/windows-backup.mjs (Get-Process -Id $PID).Path` for simulated Task Scheduler and backup checks. The tests shorten the waits in a private copy and do not need Docker or your `.env`. Use only simulation to rehearse activation, including backup, rename and rollback failures.
 
-The Docker workflow checks Windows PowerShell syntax, runs the simulations on Windows PowerShell 5.1 and PowerShell 7, then runs install, persisted upgrade, isolated restore and image-label checks using PowerShell on a disposable Linux Docker runner. Only an eligible push to `master` can publish the tested image. For a Windows smoke test use a disposable Windows checkout and Docker Desktop, run Install, Update and isolated Restore **without activation**, restart Docker Desktop and confirm the retained account and a harmless saved setting. Never use production volumes for this check.
+The Docker workflow checks Windows PowerShell syntax and runs simulations on Windows PowerShell 5.1 and PowerShell 7. Both also check real folder permissions and register, inspect, disable, reschedule and remove a uniquely named help-only task on a disposable Windows runner. No real backup task is registered. A disposable Linux Docker runner then checks install, persisted upgrade, isolated restore and image labels. Only an eligible push to `master` can publish the tested image. For a Windows smoke test use a disposable Windows checkout and Docker Desktop, run Install, Update and isolated Restore **without activation**, restart Docker Desktop and confirm the retained account and a harmless saved setting. Never use production volumes for this check.

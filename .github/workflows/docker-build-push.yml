@@ -16,17 +16,29 @@ jobs:
       - name: Check Windows PowerShell 5 syntax
         shell: powershell
         run: |
-          foreach ($file in 'scripts/windows.ps1','scripts/windows-startup.ps1','scripts/windows-preflight.ps1') {
+          foreach ($file in Get-ChildItem scripts/windows*.ps1,scripts/test/windows*.ps1) {
             $tokens=$null; $errors=$null
-            [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors)
+            [void][Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors)
             if($errors.Count){throw ($errors -join "`n")}
           }
       - name: Simulate startup and failures in Windows PowerShell 5.1
         shell: powershell
         run: node scripts/test/windows-startup.mjs (Get-Process -Id $PID).Path
+      - name: Check private storage and simulate scheduled backups in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          ./scripts/test/windows-backup-acl.ps1
+          ./scripts/test/windows-backup-registration.ps1
+          node scripts/test/windows-backup.mjs (Get-Process -Id $PID).Path
       - name: Simulate startup and failures in PowerShell 7
         shell: pwsh
         run: node scripts/test/windows-startup.mjs (Get-Process -Id $PID).Path
+      - name: Check private storage and simulate scheduled backups in PowerShell 7
+        shell: pwsh
+        run: |
+          ./scripts/test/windows-backup-acl.ps1
+          ./scripts/test/windows-backup-registration.ps1
+          node scripts/test/windows-backup.mjs (Get-Process -Id $PID).Path
   docker:
     needs: windows
     runs-on: ubuntu-latest

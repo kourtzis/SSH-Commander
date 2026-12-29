@@ -47,3 +47,18 @@ Permission to verify an isolated restore does not include permission to change
 which database the app uses.
 **How to apply:** Use only the simulated Docker runner to test a confirmed
 switch, including success, rollback and ambiguous failures.
+
+**6. Archive listings are not payload validation.**
+**Why:** In a disposable PostgreSQL check, a custom archive missing its last
+1 KiB still passed `pg_restore --list` but failed a full read to a null sink.
+**How to apply:** For unattended backup checks, exercise the payload as well
+as the contents list. Verify the final copy separately. Neither is a substitute
+for the operator's isolated restore rehearsal.
+
+**7. Windows daily clock times must be offset-free.**
+**Why:** The Windows trigger constructor can include an offset in StartBoundary.
+That selects time-zone synchronization instead of a stable local hour. A
+stub returning only a bare timestamp can hide registration round-trip errors.
+**How to apply:** For local schedules, explicitly use invariant local seconds
+without a suffix on both creation and changes. Test reading the registered
+trigger, not only the constructed object.

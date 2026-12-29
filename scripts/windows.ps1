@@ -2,7 +2,9 @@
 # Run from the original checkout. Never change the Compose project name on update.
 [CmdletBinding()]
 param(
- [Parameter(Mandatory,Position=0)][ValidateSet('Install','Update','Backup','Restore','Check','Preflight')][string]$Action,
+ [Parameter(Mandatory,Position=0)][ValidateSet('Install','Update','Backup','Restore','Check','Preflight','BackupSchedule')][string]$Action,
+ [ValidateSet('Preview','Enable','Status','Disable','Test','Run')][string]$Mode='Preview',
+ [string]$At,
  [string]$File, [switch]$Activate, [string]$ConfirmRestore,
  [ValidateRange(1024,65535)][int]$Port = 3000
 )
@@ -61,6 +63,25 @@ function Get-AppPort([string]$Value) {
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
 $version=$null
+if ($Action -eq 'BackupSchedule') {
+ # Never fall through to Install, Compose up, Restore or the manual dump path.
+ $backupExit=1
+ try {
+  if ($Activate -or $File -or $ConfirmRestore -or $PSBoundParameters.ContainsKey('Port')) {
+   Stop-Stage 'Use only -Mode and, for Preview or Enable, -At with BackupSchedule.'
+  }
+  . (Join-Path $PSScriptRoot 'windows-preflight.ps1')
+  . (Join-Path $PSScriptRoot 'windows-backup-schedule.ps1')
+  Invoke-BackupSchedule
+  exit 0
+ } catch {
+  $advice=$_.Exception.Data['OperatorMessage']
+  if (!$advice -and $stage) { $advice=$stage.Advice }
+  if (!$advice) { $advice='Cannot verify backup settings. Check permissions and Windows Task Scheduler.' }
+  Write-Host "[FAILED] $advice"
+  exit $backupExit
+ }
+}
 Confirm-LocalTarget
 Wait-Engine
 Start-Stage 'Configuration' 30 'Check the source Compose file, VERSION and original .env in this checkout.'

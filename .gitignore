@@ -54,3 +54,4 @@ Thumbs.db
 !.env.example
 private-backups/
 *.dump
+*.dump.partial

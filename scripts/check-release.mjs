@@ -14,6 +14,7 @@ const date=ui.match(/APP_VERSION_DATE = "(.*?)"/)?.[1];
 assert.equal(ui.match(/date: "(.*?)",/)?.[1],date);
 assert.ok(read('CHANGELOG.md').includes(`## [${version}] - ${date}`));
 assert.ok(read('README.md').includes(`**Version ${version}**`));
+assert.ok(read('docs/windows.md').includes(`SSH Commander ${version} ready at`),'Windows Check example');
 assert.ok(read('replit.md').includes('Current version: `'+version+'`'));
 if(process.argv[2])assert.equal(process.argv[2],version,'image tag mismatch');
 console.log(version);

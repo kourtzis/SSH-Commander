@@ -5,3 +5,4 @@
 .local
 private-backups/
 *.dump
+**/*.dump.partial

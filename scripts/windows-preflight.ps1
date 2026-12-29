@@ -7,7 +7,7 @@ function Write-Readiness([string]$State,[string]$Message) {
  Write-Host "[$State] $Message"
 }
 
-function Test-SourceProject {
+function Test-SourceProject([switch]$DatabaseOnly) {
  foreach ($file in 'Dockerfile','docker-compose.yml','docker-entrypoint.sh','package.json') {
   if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
    Stop-Stage 'Source files are missing. Use the complete original GitHub checkout.'
@@ -25,11 +25,16 @@ function Test-SourceProject {
  }
  # A local context alone cannot distinguish two installations. Compare the
  # source metadata without printing project names, paths or volume details.
- $appId=Compose ps -q app
- if (!$appId) { Stop-Stage 'App is not running. Check the original project in Docker Desktop.' }
+ $appId=$null
+ $containers=@($existing)
+ if (!$DatabaseOnly) {
+  $appId=Compose ps -q app
+  if (!$appId) { Stop-Stage 'App is not running. Check the original project in Docker Desktop.' }
+  $containers+=$appId
+ }
  $dirFormat='{{index .Config.Labels "com.docker.compose.project.working_dir"}}'
  $fileFormat='{{index .Config.Labels "com.docker.compose.project.config_files"}}'
- foreach ($container in $existing,$appId) {
+ foreach ($container in $containers) {
   $folder=DockerRun inspect --type container --format $dirFormat $container
   $config=DockerRun inspect --type container --format $fileFormat $container
   if (!$folder -or !$config -or $folder -eq '<no value>' -or $config -eq '<no value>') {
@@ -93,10 +98,10 @@ function Test-RecentDump([string]$Directory) {
  Write-Readiness UNKNOWN 'No recent nonempty dump found. Run Backup separately and protect the matching .env before updating.'
 }
 
-function Test-BackupSpace([string]$Directory) {
+function Test-BackupSpace([string]$Directory,[string]$ContainerId) {
  Start-Stage 'Backup space' 15 'Check free space on the backup drive and in Docker Desktop.'
  try {
-  $size=Get-ReadOnlyValue 'select pg_database_size(current_database())'
+  $size=Get-ReadOnlyValue 'select pg_database_size(current_database())' $ContainerId
   if (!$size -or $size -notmatch '^[1-9][0-9]{0,17}$') { throw 'Missing size' }
   $estimate=[math]::Ceiling(([decimal]$size * 1.25 + 64MB) / 1MB)
  } catch {
@@ -109,7 +114,7 @@ function Test-BackupSpace([string]$Directory) {
     $free=Get-BackupDriveSpace $Directory
    } else {
     # SaveDump stages its archive in the database container before copying it.
-    $df=Compose exec -T db df -Pk /tmp
+    $df=if ($ContainerId) { DockerRun exec $ContainerId df -Pk /tmp } else { Compose exec -T db df -Pk /tmp }
     if (!$df -or $df -notmatch '\A[^\r\n]+\r?\n\S+\s+\d+\s+\d+\s+([0-9]{1,16})\s+\d+%\s+/[^\r\n]*\z') { throw 'Missing space' }
     $free=[decimal]$Matches[1] * 1KB
    }
@@ -124,10 +129,15 @@ function Test-BackupSpace([string]$Directory) {
  }
 }
 
-function Get-ReadOnlyValue([string]$Statement) {
+function Get-ReadOnlyValue([string]$Statement,[string]$ContainerId) {
  # A separate read-only connection and server-side deadline also bound a
  # query if the local CLI is interrupted. Only fixed aggregate SELECTs here.
- Compose exec -T -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=5000' db psql -X -v ON_ERROR_STOP=1 -U mikromanager -d mikromanager -Atc $Statement
+ $options='PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=5000'
+ if ($ContainerId) {
+  DockerRun exec -e $options $ContainerId psql -X -w -v ON_ERROR_STOP=1 -U mikromanager -d mikromanager -Atc $Statement
+ } else {
+  Compose exec -T -e $options db psql -X -v ON_ERROR_STOP=1 -U mikromanager -d mikromanager -Atc $Statement
+ }
 }
 
 function Test-ActiveOperations {

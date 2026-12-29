@@ -15,5 +15,6 @@ artifacts/mockup-sandbox
 .canvas
 private-backups/
 *.dump
+**/*.dump.partial
 .env.*
 .agents

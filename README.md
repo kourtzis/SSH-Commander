@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.6.0** · [Release notes](CHANGELOG.md)
+**Version 3.7.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -59,6 +59,7 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 - **Recovery**: pending devices resume under current permissions and approval expiry. A batch pause, delay or Continue gate survives restart. Lost workers stop renewing their claims; after about a minute, a device without a definitive outcome appears as Interrupted. Check the prior worker has stopped and verify actual device state before selecting **Verify device**. This clears the block without running anything. Submit a separate reviewed change if needed. Live input and terminal streams cannot migrate between processes; use one app instance for these sessions.
 - **Retention**: no new archive or deletion policy is active by default. Preview a batch, then type ARCHIVE or DELETE to run once and save the chosen daily setting. Archiving moves older superseded successful output and connection logs into PostgreSQL, not offsite. Browse archives to restore to the original task before expiry. Deletion uses days since archival, is permanent and never removes the job or task record. Restore does not exempt a result from the next pass. Existing audit, alert, policy and backup retention are separate.
 - **Windows**: see [Docker Desktop on Windows](docs/windows.md) for installation from GitHub, updates, health, verified backups and isolated restore. New PowerShell installs bind to loopback. Older source installations keep their LAN binding unless APP_BIND is set.
+- **Daily Windows database backups**: [preview and test a private local schedule](docs/windows.md#schedule-database-backups). This protects the app database, not just device configurations. Registration is opt-in, separate from Install and Update.
 
 ### Permissions, approvals and compliance
 
@@ -776,6 +777,20 @@ These are read by the API server container at startup. Production deployments **
 
 ---
 
+## Schedule Windows database backups
+
+In the original GitHub **source checkout** on Windows, use your signed-in Docker Desktop account. Choose a daily local time when the PC is awake, Docker is running and PostgreSQL is healthy. Run these steps separately, stopping on any error:
+
+```powershell
+.\scripts\windows.ps1 BackupSchedule -Mode Preview -At 02:00
+.\scripts\windows.ps1 BackupSchedule -Mode Test
+.\scripts\windows.ps1 BackupSchedule -Mode Status
+```
+
+Preview shows the private destination under `%LOCALAPPDATA%` outside the checkout. Test writes a real, unencrypted dump there and verifies archive readability and the copied checksum. Keep the matching `.env` separately in a vault; the database alone cannot decrypt stored device credentials. Check a [separate restore without activation](docs/windows.md#restore-safely). **Only to opt in**, run `.\scripts\windows.ps1 BackupSchedule -Mode Enable -At 02:00`. Check Status for the last scheduled result and latest completed file. Run `.\scripts\windows.ps1 BackupSchedule -Mode Disable` to stop future runs without deleting files.
+
+No passwords are saved for the task. No automatic starts, retries, uploads or pruning. Never use a `.partial` file. Keep the manual pre-update backup. See [permissions, timing and failure codes](docs/windows.md#schedule-database-backups).
+
 ## Upgrading
 
 ### Update Docker Desktop on Windows
@@ -882,6 +897,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 > **If the app looks empty, stop.** A different Compose project can attach a new, empty volume while the original data still exists. Check the project, `db` volume mount and matching `.env` before making changes. Do not reinstall, activate a restore, delete volumes in Docker Desktop or run `docker compose down -v`.
 
 ### Release-specific upgrade notes
+
+**3.7.0:** Keep the Windows scripts together. [Scheduled database backups](docs/windows.md#schedule-database-backups) require an explicit Enable step; pulling or installing this release never registers a task.
 
 **3.6.0:** Update the API and web app together, then reload Operations, Scheduler and Runbooks tabs. Docker adds a schedule recording timestamp and an empty occurrence history table at startup. For source installs, apply the workspace database schema before starting the updated scheduler. No historical backfill or catch-up is required. [Queue bottlenecks](#restart-safe-fleet-operations) need no changes to worker settings.
 

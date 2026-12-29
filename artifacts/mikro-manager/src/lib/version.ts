@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.6.0";
+export const APP_VERSION = "3.7.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.7.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Scheduled Windows database backups",
+        items: [
+          "Use BackupSchedule from the original Windows source checkout to preview, test and explicitly enable a daily PostgreSQL backup. Status shows the last result and latest completed file. Disable keeps all backups.",
+          "The task requires a signed-in account and a healthy local database. It checks private storage, free space, archive readability and the copied file before publishing a dump. Keep the matching .env separately.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.6.0",
     date: "2026-12-29",

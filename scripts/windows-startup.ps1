@@ -96,6 +96,7 @@ function Invoke-DockerProcess([string[]]$Arguments) {
  # query results, context warnings and the app launch error for classification.
  $contextRead = $Arguments[0] -eq 'context'
  $capture = $Arguments[0] -in @('context','info','inspect','volume') -or
+  ($Arguments[0] -eq 'exec' -and ($Arguments -contains '-Atc' -or $Arguments -contains 'df' -or $Arguments -contains 'sha256sum')) -or
   ($Arguments[0] -eq 'compose' -and ($Arguments[1] -eq 'version' -or
    $Arguments[3] -in @('ps','port') -or $Arguments -contains '-Atc' -or $Arguments -contains 'df'))
  $launch = $Arguments -contains 'up' -and $Arguments[-1] -eq 'app'

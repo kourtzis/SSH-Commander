@@ -135,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `3.6.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `3.7.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.7.0: Windows BackupSchedule is opt-in and separate from startup. Keep the task limited to the signed-in account, a private external folder and the verified running healthy local database. No service starts, activation, pruning or saved passwords. Use the simulated scheduler and Docker tests, not real operator installations.
 - v3.6.0: Shift handover is for signed-in administrators only. Keep the four reads in one read-only snapshot with section-level failure isolation. Never use the approval inbox or serialize raw objects or DOM into exports. Use `HANDOVER_TEST_DB` only with a disposable socket-only `handover_test` database.
 - v3.6.0: Compare two saved versions in one personal runbook series. Even administrators only see their own library. Use explicit safe fields; never substitute current template settings, live devices, commands, validation text or operator values. Use `COMPARISON_TEST_DB` only with a disposable socket-only `comparison_test` database.
 - v3.6.0: Scheduler history retains up to 500 decisions per schedule. Keep slot advancement, launch and history atomic. Never derive past misses from a calendar read or periods before recording or during a pause. The recording timestamp is not a proposal setting. Read only authorized metadata, never sweep reviews on history reads. Use `OCCURRENCE_TEST_DB` only with a disposable socket-only `occurrence_test` database.
