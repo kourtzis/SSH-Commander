@@ -40,12 +40,23 @@ export const visibleAlert = (u: Viewer) =>
   u.role === "admin"
     ? sql`true`
     : sql`(case when alert_events.event_type='fleet_change' then exists(select 1 from fleet_changes c where 'change:'||c.id=alert_events.entity_key and c.owner=${u.id}) else (alert_events.event_type not in ('job_failed','job_completed','schedule_failed') or exists(select 1 from batch_jobs j where 'job:'||j.id=alert_events.entity_key and j.created_by=${u.id})) end)`;
+// Runbook receipts are local inbox notices, not external sends. Rows without
+// a channel snapshot cannot prove delivery, even if the old aggregate was sent.
+export const deliveryStatus = sql<string>`case
+  when event_type='fleet_change' and rule_id is null then 'inbox_only'
+  when outcomes is null then 'legacy'
+  else status::text end`;
+export const recordedStatus = sql<string>`case
+  when status='sent' and error='No enabled channels' then 'no_destination'
+  else status::text end`;
 async function feed(u: Viewer) {
   const members=await (await import('./governance/compliance.js')).policyMembers();
   const pairs=JSON.stringify([...members].flatMap(([policy,ids])=>[...ids].map(router=>({policy,router}))));
   return sql`
  with live as (${issues(u, 30)}), deliveries as (
- select distinct on (identity) identity as key,'alerts' as kind,subject as title,replace(event_type,'_',' ')||' · '||status::text as detail,created_at as at,
+ select distinct on (identity) identity as key,'alerts' as kind,subject as title,replace(event_type,'_',' ')||' · '||
+ case delivery when 'partial' then 'partially sent' when 'no_destination' then 'no enabled destination'
+ when 'inbox_only' then 'inbox only' when 'legacy' then 'legacy · unverified' else delivery end as detail,created_at as at,
  case when entity_key ~ '^change:[0-9]+$' then '/changes/'||split_part(entity_key,':',2) when entity_key ~ '^job:[0-9]+$' then '/jobs/'||split_part(entity_key,':',2)
  when entity_key ~ '^router:[0-9]+$' then '/routers/'||split_part(entity_key,':',2)
  when entity_key ~ '^upgrade:[0-9]+$' then '/upgrades?run='||split_part(entity_key,':',2)
@@ -53,7 +64,7 @@ async function feed(u: Viewer) {
  else '/alerts?tab=history' end as href
  from (select a.*,case when event_type in ('job_failed','schedule_failed') and entity_key like 'job:%' then 'failed:'||split_part(entity_key,':',2)
  else 'event:'||event_type||':'||coalesce(entity_key,md5(subject))||':'||(created_at at time zone 'UTC')::date end as identity
- from (select event_type,subject,status,created_at,entity_key,id from alert_events where status<>'suppressed' and ${visibleAlert(u)} and created_at>=${cutoff(30)}) a) events
+ from (select event_type,subject,${deliveryStatus} as delivery,created_at,entity_key,id from alert_events where status<>'suppressed' and ${visibleAlert(u)} and created_at>=${cutoff(30)}) a) events
  order by identity,created_at desc,id desc),
  findings as (select distinct on (c.policy_id,c.router_id) c.*,r.name,p.definition->>'name' policy from policy_checks c join jsonb_to_recordset(${pairs}::jsonb) as current_members(policy int,router int) on current_members.policy=c.policy_id and current_members.router=c.router_id join compliance_policies p on p.id=c.policy_id and p.revision=c.revision join routers r on r.id=c.router_id where p.retired_at is null order by c.policy_id,c.router_id,c.id desc),
  combined as (select * from live union all select 'policy:'||policy_id||':'||revision||':'||router_id||':'||status,'alerts',policy||' · '||name,case when valid_until<=now() then 'Evidence expired' else status||' · '||evidence end,checked_at,'/governance?tab=findings&device='||router_id from findings where status in ('noncompliant','unknown') or valid_until<=now() union all select d.* from deliveries d where not exists(select 1 from live l where l.key=d.key or (l.kind='outages' and d.key like 'event:device_down:%' and d.href=l.href)))

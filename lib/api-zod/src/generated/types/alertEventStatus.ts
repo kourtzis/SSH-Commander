@@ -11,6 +11,10 @@ export type AlertEventStatus =
 
 export const AlertEventStatus = {
   sent: "sent",
+  partial: "partial",
   failed: "failed",
   suppressed: "suppressed",
+  no_destination: "no_destination",
+  legacy: "legacy",
+  inbox_only: "inbox_only",
 } as const;

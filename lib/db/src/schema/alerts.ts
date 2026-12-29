@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, pgEnum, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, pgEnum, boolean, index, jsonb } from "drizzle-orm/pg-core";
 
 export const channelTypeEnum = pgEnum("channel_type", ["telegram", "email", "webhook"]);
 
@@ -35,7 +35,17 @@ export const alertRulesTable = pgTable("alert_rules", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const alertEventStatusEnum = pgEnum("alert_event_status", ["sent", "failed", "suppressed"]);
+export const alertEventStatusEnum = pgEnum("alert_event_status", [
+  "sent", "failed", "suppressed", "partial", "no_destination",
+]);
+
+// Never snapshot configuration, names, recipients, free text or provider errors.
+export type ChannelOutcome = {
+  channelId: number;
+  type: "telegram" | "email" | "webhook" | "unknown";
+  outcome: "sent" | "partial" | "failed" | "disabled" | "missing" | "suppressed";
+  reason?: "timeout" | "configuration" | "rejected" | "unavailable" | "some_rejected";
+};
 
 // Delivery history. ruleId is an audit field (not a FK) so history survives
 // rule deletion; ruleName is snapshotted for the same reason.
@@ -48,7 +58,8 @@ export const alertEventsTable = pgTable("alert_events", {
   subject: text("subject").notNull(),
   message: text("message").notNull(),
   status: alertEventStatusEnum("status").notNull(),
-  error: text("error"),                        // aggregated per-channel failures
+  error: text("error"), // legacy only; never return raw failure text
+  outcomes: jsonb("outcomes").$type<ChannelOutcome[]>(), // null = no external delivery evidence
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index("idx_alert_events_created_at").on(table.createdAt),

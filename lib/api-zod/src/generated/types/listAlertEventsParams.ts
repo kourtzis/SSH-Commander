@@ -5,8 +5,20 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+import type { ListAlertEventsChannelType } from "./listAlertEventsChannelType";
+import type { ListAlertEventsStatus } from "./listAlertEventsStatus";
 
 export type ListAlertEventsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
   limit?: number;
+  /**
+   * @minimum 0
+   * @maximum 2147483647
+   */
   offset?: number;
+  status?: ListAlertEventsStatus;
+  channelType?: ListAlertEventsChannelType;
 };

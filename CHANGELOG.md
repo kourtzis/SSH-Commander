@@ -14,6 +14,14 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.3.0] - 2026-12-29
 
+### Alert delivery history
+
+- History links events to their source by numeric ID and uses the event number when no valid source was recorded.
+- [Alerts → History](README.md#alert-delivery-history) distinguishes sent, partially sent, failed, suppressed and no enabled destination. Administrators can filter by result and channel type and expand counts to check individual channels.
+- Delivery records retain channel IDs, types and safe outcomes even when settings change. Earlier aggregate-only events remain identifiable. Internal runbook notices are labeled Inbox only. A provider’s acceptance does not prove receipt.
+- History no longer returns message content, recipient details, names or raw provider errors. Rule and channel settings require an administrator. Personal inbox ownership and cooldowns are unchanged.
+- Database changes are additive. Update the API, web app and custom history clients together. These changes do not retry delivery.
+
 ### Recurring Scheduler calendar
 
 - [Scheduler → Calendar](README.md#browse-upcoming-scheduled-jobs) now counts all upcoming runs, including starts beyond the old 1,024-run interval limit. Select a local date to browse chronological pages of 30. Failed reads offer Retry instead of showing an empty calendar.

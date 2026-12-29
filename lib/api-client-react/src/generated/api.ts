@@ -9681,7 +9681,7 @@ export const useCancelUpgradeRun = <
 };
 
 /**
- * @summary List notification channels (secrets masked)
+ * @summary List notification channels (administrator only, secrets masked)
  */
 export const getListAlertChannelsUrl = () => {
   return `/api/alert-channels`;
@@ -9732,7 +9732,7 @@ export type ListAlertChannelsQueryResult = NonNullable<
 export type ListAlertChannelsQueryError = ErrorType<unknown>;
 
 /**
- * @summary List notification channels (secrets masked)
+ * @summary List notification channels (administrator only, secrets masked)
  */
 
 export function useListAlertChannels<
@@ -10097,7 +10097,7 @@ export const useTestAlertChannel = <
 };
 
 /**
- * @summary List alert rules
+ * @summary List alert rules (administrator only)
  */
 export const getListAlertRulesUrl = () => {
   return `/api/alert-rules`;
@@ -10148,7 +10148,7 @@ export type ListAlertRulesQueryResult = NonNullable<
 export type ListAlertRulesQueryError = ErrorType<unknown>;
 
 /**
- * @summary List alert rules
+ * @summary List alert rules (administrator only)
  */
 
 export function useListAlertRules<
@@ -10429,7 +10429,7 @@ export const useDeleteAlertRule = <
 };
 
 /**
- * @summary Alert delivery history (newest first)
+ * @summary Visible alert history, newest first. Only administrators receive channel results and can filter.
  */
 export const getListAlertEventsUrl = (params?: ListAlertEventsParams) => {
   const normalizedParams = new URLSearchParams();
@@ -10463,7 +10463,7 @@ export const getListAlertEventsQueryKey = (params?: ListAlertEventsParams) => {
 
 export const getListAlertEventsQueryOptions = <
   TData = Awaited<ReturnType<typeof listAlertEvents>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params?: ListAlertEventsParams,
   options?: {
@@ -10493,15 +10493,15 @@ export const getListAlertEventsQueryOptions = <
 export type ListAlertEventsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listAlertEvents>>
 >;
-export type ListAlertEventsQueryError = ErrorType<unknown>;
+export type ListAlertEventsQueryError = ErrorType<void>;
 
 /**
- * @summary Alert delivery history (newest first)
+ * @summary Visible alert history, newest first. Only administrators receive channel results and can filter.
  */
 
 export function useListAlertEvents<
   TData = Awaited<ReturnType<typeof listAlertEvents>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params?: ListAlertEventsParams,
   options?: {

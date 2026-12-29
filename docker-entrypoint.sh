@@ -119,6 +119,8 @@ const { Client } = require('pg');
     \"DO \$\$ BEGIN CREATE TYPE upgrade_task_status AS ENUM ('pending','backing_up','upgrading','rebooting','verifying','success','failed','skipped'); EXCEPTION WHEN duplicate_object THEN NULL; END \$\$\",
     \"DO \$\$ BEGIN CREATE TYPE channel_type AS ENUM ('telegram','email','webhook'); EXCEPTION WHEN duplicate_object THEN NULL; END \$\$\",
     \"DO \$\$ BEGIN CREATE TYPE alert_event_status AS ENUM ('sent','failed','suppressed'); EXCEPTION WHEN duplicate_object THEN NULL; END \$\$\",
+    \"ALTER TYPE alert_event_status ADD VALUE IF NOT EXISTS 'partial'\",
+    \"ALTER TYPE alert_event_status ADD VALUE IF NOT EXISTS 'no_destination'\",
     \"DO \$\$ BEGIN CREATE TYPE api_token_scope AS ENUM ('read','write'); EXCEPTION WHEN duplicate_object THEN NULL; END \$\$\",
     // ── users: 2.0.0 (TOTP 2FA) ───────────────────────────────────
     \"ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret text\",
@@ -233,6 +235,7 @@ const { Client } = require('pg');
     )\",
     // 2.3.0: additive fleet health, notification state and opt-in monitoring
     \"ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS entity_key text\",
+    \"ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS outcomes jsonb\",
     \"CREATE TABLE IF NOT EXISTS fleet_preferences(user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,days integer NOT NULL,widgets text[] NOT NULL)\",
     \"CREATE TABLE IF NOT EXISTS inbox_marks(user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,event_key text NOT NULL,seen boolean NOT NULL,acknowledged boolean NOT NULL,changed_at timestamptz NOT NULL DEFAULT now(),CONSTRAINT inbox_marks_user_id_event_key_pk PRIMARY KEY(user_id,event_key))\",
     \"CREATE TABLE IF NOT EXISTS health_monitors(router_id integer PRIMARY KEY REFERENCES routers(id) ON DELETE CASCADE,enabled boolean NOT NULL DEFAULT false,interval_minutes integer NOT NULL,next_at timestamptz NOT NULL DEFAULT now(),failures integer NOT NULL DEFAULT 0,version integer NOT NULL DEFAULT 1)\",

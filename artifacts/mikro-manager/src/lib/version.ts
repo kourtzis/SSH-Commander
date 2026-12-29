@@ -19,6 +19,15 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Alert delivery history",
+        items: [
+          "Follow the source ID to distinguish events for different devices, jobs, upgrades, baselines or changes.",
+          "See which alerts were sent, partially sent, failed, suppressed or had no enabled destination. Provider acceptance does not guarantee receipt.",
+          "Administrators can filter History by result and channel type. Expand a count to see channel IDs and outcomes at send time, without message bodies or provider errors.",
+          "Earlier records are labeled Legacy aggregate. Runbook notices are Inbox only. Channel and rule settings now require administrator access.",
+        ],
+      },
+      {
         title: "Recurring Scheduler calendar",
         items: [
           "See all upcoming runs through the end of the month, even for five-minute schedules. Select a date to browse 30 starts at a time.",

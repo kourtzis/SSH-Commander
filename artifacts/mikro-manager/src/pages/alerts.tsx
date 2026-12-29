@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { 
   useListAlertChannels, useCreateAlertChannel, useUpdateAlertChannel, useDeleteAlertChannel, useTestAlertChannel, getListAlertChannelsQueryKey,
   useListAlertRules, useCreateAlertRule, useUpdateAlertRule, useDeleteAlertRule, getListAlertRulesQueryKey,
-  useListAlertEvents, getListAlertEventsQueryKey,
   useListRouters, getListRoutersQueryKey,
   useListGroups, getListGroupsQueryKey
 } from "@workspace/api-client-react";
@@ -20,7 +19,8 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BellRing, Plus, Edit2, Trash2, Send, Activity, ChevronLeft, ChevronRight, CheckCircle2, XCircle } from "lucide-react";
+import { BellRing, Plus, Edit2, Trash2, Send } from "lucide-react";
+import AlertHistoryTab from "./alert-history";
 import { formatDate } from "@/lib/utils";
 
 const EVENT_TYPES = [
@@ -167,12 +167,12 @@ function AlertChannelsTab() {
     try {
       const res = await testMut.mutateAsync({ id } as any);
       if (res.success) {
-        toast({ title: "Test successful", description: "A test message was delivered." });
+        toast({ title: "Test successful", description: "The provider accepted the test message." });
       } else {
         toast({ title: "Test failed", description: res.error, variant: "destructive" });
       }
     } catch (err: any) {
-      toast({ title: "Test error", description: err.message, variant: "destructive" });
+      toast({ title: "Could not confirm the test result", variant: "destructive" });
     }
   };
 
@@ -199,7 +199,7 @@ function AlertChannelsTab() {
               {channels.map((c: any) => (
                 <tr key={c.id} className="hover:bg-white/[0.02]">
                   <td className="px-6 py-4">
-                    <div className="font-medium text-foreground">{c.name}</div>
+                    <div className="font-medium text-foreground">{c.name} <span className="text-xs text-muted-foreground">#{c.id}</span></div>
                     {c.lastError && <div className="text-xs text-destructive mt-1 max-w-xs truncate" title={c.lastError}>Error: {c.lastError}</div>}
                   </td>
                   <td className="px-6 py-4">
@@ -463,7 +463,7 @@ function AlertRulesTab() {
             <tbody className="divide-y divide-white/5">
               {rules.map((r: any) => (
                 <tr key={r.id} className="hover:bg-white/[0.02]">
-                  <td className="px-6 py-4 font-medium text-foreground">{r.name}</td>
+                  <td className="px-6 py-4 font-medium text-foreground">{r.name} <span className="text-xs text-muted-foreground">#{r.id}</span></td>
                   <td className="px-6 py-4">
                     <div className="flex flex-wrap gap-1 max-w-[200px]">
                       {r.eventTypes.slice(0, 2).map((et: string) => (
@@ -611,87 +611,10 @@ function AlertRulesTab() {
   );
 }
 
-function AlertHistoryTab() {
-  const [page, setPage] = useState(1);
-  const limit = 50;
-  const params = { limit, offset: (page - 1) * limit };
-  const { data: pageData, isLoading } = useListAlertEvents(params, {
-    query: { queryKey: getListAlertEventsQueryKey(params), placeholderData: (prev: any) => prev }
-  });
-
-  const items = pageData?.items || [];
-  const total = pageData?.total || 0;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
-
-  return (
-    <div className="space-y-4">
-      <Card className="glass-panel overflow-hidden">
-        <CardContent className="p-0 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-xs uppercase text-muted-foreground border-b border-white/5 bg-black/20">
-              <tr>
-                <th className="px-6 py-3 text-left">Timestamp</th>
-                <th className="px-6 py-3 text-left">Event Type</th>
-                <th className="px-6 py-3 text-left">Rule & Subject</th>
-                <th className="px-6 py-3 text-left">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {items.map((item: any) => (
-                <tr key={item.id} className="hover:bg-white/[0.02]">
-                  <td className="px-6 py-4 text-muted-foreground whitespace-nowrap">
-                    {formatDate(item.createdAt)}
-                  </td>
-                  <td className="px-6 py-4">
-                    <Badge variant="outline" className="font-mono text-[10px] bg-primary/5 text-primary border-primary/20">{item.eventType}</Badge>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="font-medium text-foreground">{item.subject}</div>
-                    <div className="text-xs text-muted-foreground mt-0.5 max-w-sm truncate" title={item.message}>
-                      <span className="font-semibold text-foreground/60 mr-1">[{item.ruleName}]</span>
-                      {item.message}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    {item.status === 'sent' && <Badge className="bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border-0"><CheckCircle2 className="w-3 h-3 mr-1"/> Sent</Badge>}
-                    {item.status === 'failed' && <Badge variant="destructive" className="border-0"><XCircle className="w-3 h-3 mr-1"/> Failed</Badge>}
-                    {item.status === 'suppressed' && <Badge variant="outline" className="text-muted-foreground"><Activity className="w-3 h-3 mr-1"/> Suppressed</Badge>}
-                    {item.error && <p className="text-xs text-destructive mt-1 max-w-xs truncate" title={item.error}>{item.error}</p>}
-                  </td>
-                </tr>
-              ))}
-              {items.length === 0 && !isLoading && (
-                <tr><td colSpan={4} className="px-6 py-8 text-center text-muted-foreground">No alerts history available.</td></tr>
-              )}
-            </tbody>
-          </table>
-          
-          {totalPages > 1 && (
-            <div className="p-4 border-t border-white/5 flex items-center justify-between text-sm">
-              <div className="text-muted-foreground">
-                Showing {items.length} of {total} events
-              </div>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>
-                  <ChevronLeft className="w-4 h-4" />
-                </Button>
-                <div className="flex items-center px-4 font-mono text-xs">
-                  {page} / {totalPages}
-                </div>
-                <Button variant="outline" size="sm" disabled={page === totalPages} onClick={() => setPage(p => p + 1)}>
-                  <ChevronRight className="w-4 h-4" />
-                </Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
 export default function AlertsPage() {
   const tab=new URLSearchParams(useSearch()).get("tab");
+  const { user } = useAuth();
+  const admin = user?.role === "admin";
   return (
     <div className="space-y-6">
       <div>
@@ -703,16 +626,16 @@ export default function AlertsPage() {
           Automate notifications for offline devices, failed jobs, configuration drift, and scheduled backup outcomes.
         </p>
       </div>
-      <Tabs key={tab} defaultValue={tab==="history"?"history":"inbox"} className="w-full">
+      <Tabs key={`${tab}:${user?.id}:${user?.role}:${user?.accessRevision}`} defaultValue={tab==="history"?"history":"inbox"} className="w-full">
         <TabsList className="bg-black/20 flex flex-wrap h-auto justify-start">
           <TabsTrigger value="inbox">Inbox</TabsTrigger>
-          <TabsTrigger value="rules">Alert Rules</TabsTrigger>
-          <TabsTrigger value="channels">Channels</TabsTrigger>
+          {admin && <TabsTrigger value="rules">Alert Rules</TabsTrigger>}
+          {admin && <TabsTrigger value="channels">Channels</TabsTrigger>}
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <TabsContent value="inbox" className="mt-6"><Inbox /></TabsContent>
-        <TabsContent value="rules" className="mt-6"><AlertRulesTab /></TabsContent>
-        <TabsContent value="channels" className="mt-6"><AlertChannelsTab /></TabsContent>
+        {admin && <TabsContent value="rules" className="mt-6"><AlertRulesTab /></TabsContent>}
+        {admin && <TabsContent value="channels" className="mt-6"><AlertChannelsTab /></TabsContent>}
         <TabsContent value="history" className="mt-6"><AlertHistoryTab /></TabsContent>
       </Tabs>
     </div>

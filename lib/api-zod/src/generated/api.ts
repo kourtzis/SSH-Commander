@@ -4234,7 +4234,7 @@ export const CancelUpgradeRunResponse = zod.object({
 });
 
 /**
- * @summary List notification channels (secrets masked)
+ * @summary List notification channels (administrator only, secrets masked)
  */
 export const ListAlertChannelsResponseItem = zod.object({
   id: zod.number(),
@@ -4324,7 +4324,7 @@ export const TestAlertChannelResponse = zod.object({
 });
 
 /**
- * @summary List alert rules
+ * @summary List alert rules (administrator only)
  */
 export const ListAlertRulesResponseItem = zod.object({
   id: zod.number(),
@@ -4444,25 +4444,106 @@ export const DeleteAlertRuleResponse = zod.object({
 });
 
 /**
- * @summary Alert delivery history (newest first)
+ * @summary Visible alert history, newest first. Only administrators receive channel results and can filter.
  */
+export const listAlertEventsQueryLimitMax = 100;
+
+export const listAlertEventsQueryOffsetMin = 0;
+export const listAlertEventsQueryOffsetMax = 2147483647;
+
 export const ListAlertEventsQueryParams = zod.object({
-  limit: zod.coerce.number().optional(),
-  offset: zod.coerce.number().optional(),
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listAlertEventsQueryLimitMax)
+    .optional(),
+  offset: zod.coerce
+    .number()
+    .min(listAlertEventsQueryOffsetMin)
+    .max(listAlertEventsQueryOffsetMax)
+    .optional(),
+  status: zod
+    .enum([
+      "sent",
+      "partial",
+      "failed",
+      "suppressed",
+      "no_destination",
+      "legacy",
+      "inbox_only",
+    ])
+    .optional(),
+  channelType: zod.enum(["telegram", "email", "webhook", "unknown"]).optional(),
 });
+
+export const listAlertEventsResponseItemsItemSourceIdMax = 2147483647;
 
 export const ListAlertEventsResponse = zod.object({
   items: zod.array(
     zod.object({
       id: zod.number(),
       ruleId: zod.number().nullish(),
-      ruleName: zod.string(),
       eventType: zod.string(),
-      subject: zod.string(),
-      message: zod.string(),
-      status: zod.enum(["sent", "failed", "suppressed"]),
-      error: zod.string().nullish(),
-      createdAt: zod.date(),
+      source: zod
+        .object({
+          kind: zod.enum(["router", "job", "upgrade", "golden", "change"]),
+          id: zod
+            .number()
+            .min(1)
+            .max(listAlertEventsResponseItemsItemSourceIdMax),
+        })
+        .optional()
+        .describe(
+          "Validated source reference, omitted for absent or unrecognized identities",
+        ),
+      status: zod.enum([
+        "sent",
+        "partial",
+        "failed",
+        "suppressed",
+        "no_destination",
+        "legacy",
+        "inbox_only",
+      ]),
+      legacyStatus: zod
+        .enum(["sent", "failed", "suppressed", "no_destination"])
+        .optional(),
+      createdAt: zod.string().describe("UTC ISO 8601 timestamp"),
+      delivery: zod
+        .object({
+          intended: zod.number(),
+          sent: zod.number(),
+          partial: zod.number(),
+          failed: zod.number(),
+          skipped: zod.number(),
+          channels: zod.array(
+            zod.object({
+              channelId: zod.number(),
+              type: zod.enum(["telegram", "email", "webhook", "unknown"]),
+              outcome: zod.enum([
+                "sent",
+                "partial",
+                "failed",
+                "disabled",
+                "missing",
+                "suppressed",
+              ]),
+              reason: zod
+                .enum([
+                  "timeout",
+                  "configuration",
+                  "rejected",
+                  "unavailable",
+                  "some_rejected",
+                ])
+                .optional(),
+            }),
+          ),
+        })
+        .optional()
+        .describe(
+          "Administrator-only snapshot of distinct intended channels at dispatch",
+        ),
     }),
   ),
   total: zod.number(),

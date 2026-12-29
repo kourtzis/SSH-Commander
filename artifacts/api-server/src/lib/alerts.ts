@@ -19,6 +19,7 @@ import {
 import { eq, inArray } from "drizzle-orm";
 import { resolveRouterIds } from "./resolve-routers.js";
 import { childLogger } from "./logger.js";
+import { alertDiagnostic, DeliveryError, deliverRule } from "./alert-outcomes.js";
 
 const log = childLogger("alerts");
 
@@ -57,40 +58,39 @@ setInterval(pruneCooldowns, 60 * 60 * 1000).unref();
 
 interface ChannelRow {
   id: number;
-  name: string;
   type: "telegram" | "email" | "webhook";
   config: string;
   enabled: boolean;
 }
 
 function parseChannelConfig(row: ChannelRow): Record<string, unknown> {
-  const raw = decryptSecret(row.config) ?? row.config;
   try {
-    return JSON.parse(raw) as Record<string, unknown>;
+    const cfg = JSON.parse(decryptSecret(row.config) ?? row.config);
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) throw new DeliveryError("configuration");
+    return cfg;
   } catch {
-    throw new Error("Channel config is corrupted (not valid JSON)");
+    throw new DeliveryError("configuration");
   }
 }
 
 async function sendTelegram(cfg: Record<string, unknown>, subject: string, message: string): Promise<void> {
   const botToken = String(cfg.botToken ?? "");
   const chatId = String(cfg.chatId ?? "");
-  if (!botToken || !chatId) throw new Error("Telegram channel is missing botToken or chatId");
+  if (!botToken || !chatId) throw new DeliveryError("configuration");
   const resp = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, text: `${subject}\n\n${message}` }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (!resp.ok) {
-    const body = await resp.text().catch(() => "");
-    throw new Error(`Telegram API ${resp.status}: ${body.slice(0, 200)}`);
-  }
+  if (!resp.ok) throw new DeliveryError("rejected");
+  const result = await resp.json() as {ok?: boolean};
+  if (result?.ok !== true) throw new DeliveryError(result?.ok === false ? "rejected" : "unavailable");
 }
 
 async function sendWebhook(cfg: Record<string, unknown>, eventType: string, subject: string, message: string): Promise<void> {
   const url = String(cfg.url ?? "");
-  if (!url) throw new Error("Webhook channel is missing url");
+  if (!url) throw new DeliveryError("configuration");
   const payload = JSON.stringify({
     event: eventType,
     subject,
@@ -105,7 +105,7 @@ async function sendWebhook(cfg: Record<string, unknown>, eventType: string, subj
     headers["X-SSHC-Signature"] = createHmac("sha256", secret).update(payload).digest("hex");
   }
   const resp = await fetch(url, { method: "POST", headers, body: payload, signal: AbortSignal.timeout(10_000) });
-  if (!resp.ok) throw new Error(`Webhook responded ${resp.status}`);
+  if (!resp.ok) throw new DeliveryError("rejected");
 }
 
 async function sendEmail(cfg: Record<string, unknown>, subject: string, message: string): Promise<void> {
@@ -113,7 +113,7 @@ async function sendEmail(cfg: Record<string, unknown>, subject: string, message:
   const port = Number(cfg.port ?? 587);
   const to = String(cfg.to ?? "");
   const from = String(cfg.from ?? cfg.username ?? "ssh-commander@localhost");
-  if (!host || !to) throw new Error("Email channel is missing host or to");
+  if (!host || !to) throw new DeliveryError("configuration");
   const username = String(cfg.username ?? "");
   const password = String(cfg.password ?? "");
   const transport = nodemailer.createTransport({
@@ -126,13 +126,15 @@ async function sendEmail(cfg: Record<string, unknown>, subject: string, message:
     socketTimeout: 15_000,
   });
   try {
-    await transport.sendMail({ from, to, subject: `[SSH Commander] ${subject}`, text: message });
+    const info = await transport.sendMail({ from, to, subject: `[SSH Commander] ${subject}`, text: message });
+    if (!info.accepted?.length) throw new DeliveryError("rejected");
+    if (info.rejected?.length) throw new DeliveryError("some_rejected");
   } finally {
     transport.close();
   }
 }
 
-/** Deliver to one channel. Throws with a human-readable reason on failure. */
+/** Transport errors must go through failureReason before recording or displaying. */
 export async function deliverToChannel(
   row: ChannelRow,
   eventType: string,
@@ -143,7 +145,7 @@ export async function deliverToChannel(
   if (row.type === "telegram") return sendTelegram(cfg, subject, message);
   if (row.type === "webhook") return sendWebhook(cfg, eventType, subject, message);
   if (row.type === "email") return sendEmail(cfg, subject, message);
-  throw new Error(`Unknown channel type: ${row.type}`);
+  throw new DeliveryError("configuration");
 }
 
 // ─── Rule matching + emit ───────────────────────────────────────────
@@ -158,7 +160,7 @@ async function ruleMatchesScope(rule: { routerIds: number[]; groupIds: number[] 
       const members = await resolveRouterIds([], rule.groupIds);
       if (members.includes(routerId)) return true;
     } catch (err) {
-      log.warn({ err }, "group scope resolution failed — treating as non-matching");
+      log.warn({code:alertDiagnostic(err)}, "group scope resolution failed — treating as non-matching");
     }
   }
   return false;
@@ -177,43 +179,25 @@ export async function emitAlert(eventType: AlertEventType, ctx: AlertContext): P
         const cooldownKey = `${rule.id}:${eventType}:${ctx.entityKey ?? "-"}`;
         const cooldownMs = Math.max(0, rule.cooldownMinutes) * 60_000;
         const last = lastFired.get(cooldownKey) ?? 0;
-        if (cooldownMs > 0 && Date.now() - last < cooldownMs) {
-          await db.insert(alertEventsTable).values({
-            ruleId: rule.id,
-            ruleName: rule.name,
-            eventType,
-            entityKey: ctx.entityKey,
-            subject: ctx.subject,
-            message: ctx.message,
-            status: "suppressed",
-            error: null,
-          });
-          continue;
-        }
-        lastFired.set(cooldownKey, Date.now());
+        const suppressed = cooldownMs > 0 && Date.now() - last < cooldownMs;
+        if (!suppressed) lastFired.set(cooldownKey, Date.now());
 
-        const channels = (rule.channelIds?.length ?? 0) > 0
-          ? await db.select().from(notificationChannelsTable).where(inArray(notificationChannelsTable.id, rule.channelIds))
+        const c = notificationChannelsTable;
+        const channels = rule.channelIds.length
+          ? await db.select({id:c.id,type:c.type,enabled:c.enabled,config:c.config})
+              .from(c).where(inArray(c.id,rule.channelIds))
           : [];
-
-        const errors: string[] = [];
-        let sentCount = 0;
-        for (const ch of channels) {
-          if (!ch.enabled) continue;
-          try {
-            await deliverToChannel(ch, eventType, ctx.subject, ctx.message);
-            sentCount++;
-            await db.update(notificationChannelsTable)
-              .set({ lastUsedAt: new Date(), lastError: null })
-              .where(eq(notificationChannelsTable.id, ch.id));
-          } catch (err: any) {
-            const reason = err?.message ?? String(err);
-            errors.push(`${ch.name}: ${reason}`);
-            await db.update(notificationChannelsTable)
-              .set({ lastUsedAt: new Date(), lastError: reason })
-              .where(eq(notificationChannelsTable.id, ch.id));
-          }
-        }
+        const delivery = await deliverRule(
+          rule.channelIds, channels, suppressed,
+          ch => deliverToChannel(ch,eventType,ctx.subject,ctx.message),
+          async (ch,lastError) => {
+            try {
+              await db.update(c).set({lastUsedAt:new Date(),lastError}).where(eq(c.id,ch.id));
+            } catch (err) {
+              log.warn({channelId:ch.id,code:alertDiagnostic(err)},"Channel usage update failed");
+            }
+          },
+        );
 
         await db.insert(alertEventsTable).values({
           ruleId: rule.id,
@@ -221,15 +205,14 @@ export async function emitAlert(eventType: AlertEventType, ctx: AlertContext): P
           eventType,
           entityKey: ctx.entityKey,
           subject: ctx.subject,
-          message: ctx.message,
-          status: errors.length > 0 ? "failed" : "sent",
-          error: errors.length > 0 ? errors.join("; ") : sentCount === 0 ? "No enabled channels" : null,
+          message: "", // the inbox needs a subject, never the outbound message
+          ...delivery,
         });
       } catch (err) {
-        log.warn({ err, rule: rule.name }, "alert rule processing failed");
+        log.warn({ ruleId: rule.id, code:alertDiagnostic(err) }, "alert rule processing failed");
       }
     }
   } catch (err) {
-    log.warn({ err, eventType }, "emitAlert failed");
+    log.warn({ eventType, code:alertDiagnostic(err) }, "emitAlert failed");
   }
 }

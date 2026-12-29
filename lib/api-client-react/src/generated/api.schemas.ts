@@ -2040,27 +2040,117 @@ export interface AlertRuleUpdate {
   enabled?: boolean;
 }
 
+export type ChannelDeliveryType =
+  (typeof ChannelDeliveryType)[keyof typeof ChannelDeliveryType];
+
+export const ChannelDeliveryType = {
+  telegram: "telegram",
+  email: "email",
+  webhook: "webhook",
+  unknown: "unknown",
+} as const;
+
+export type ChannelDeliveryOutcome =
+  (typeof ChannelDeliveryOutcome)[keyof typeof ChannelDeliveryOutcome];
+
+export const ChannelDeliveryOutcome = {
+  sent: "sent",
+  partial: "partial",
+  failed: "failed",
+  disabled: "disabled",
+  missing: "missing",
+  suppressed: "suppressed",
+} as const;
+
+export type ChannelDeliveryReason =
+  (typeof ChannelDeliveryReason)[keyof typeof ChannelDeliveryReason];
+
+export const ChannelDeliveryReason = {
+  timeout: "timeout",
+  configuration: "configuration",
+  rejected: "rejected",
+  unavailable: "unavailable",
+  some_rejected: "some_rejected",
+} as const;
+
+export interface ChannelDelivery {
+  channelId: number;
+  type: ChannelDeliveryType;
+  outcome: ChannelDeliveryOutcome;
+  reason?: ChannelDeliveryReason;
+}
+
+export type AlertEventSourceKind =
+  (typeof AlertEventSourceKind)[keyof typeof AlertEventSourceKind];
+
+export const AlertEventSourceKind = {
+  router: "router",
+  job: "job",
+  upgrade: "upgrade",
+  golden: "golden",
+  change: "change",
+} as const;
+
+/**
+ * Validated source reference, omitted for absent or unrecognized identities
+ */
+export type AlertEventSource = {
+  kind: AlertEventSourceKind;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  id: number;
+};
+
 export type AlertEventStatus =
   (typeof AlertEventStatus)[keyof typeof AlertEventStatus];
 
 export const AlertEventStatus = {
   sent: "sent",
+  partial: "partial",
   failed: "failed",
   suppressed: "suppressed",
+  no_destination: "no_destination",
+  legacy: "legacy",
+  inbox_only: "inbox_only",
 } as const;
+
+export type AlertEventLegacyStatus =
+  (typeof AlertEventLegacyStatus)[keyof typeof AlertEventLegacyStatus];
+
+export const AlertEventLegacyStatus = {
+  sent: "sent",
+  failed: "failed",
+  suppressed: "suppressed",
+  no_destination: "no_destination",
+} as const;
+
+/**
+ * Administrator-only snapshot of distinct intended channels at dispatch
+ */
+export type AlertEventDelivery = {
+  intended: number;
+  sent: number;
+  partial: number;
+  failed: number;
+  skipped: number;
+  channels: ChannelDelivery[];
+};
 
 export interface AlertEvent {
   id: number;
   /** @nullable */
   ruleId?: number | null;
-  ruleName: string;
   eventType: string;
-  subject: string;
-  message: string;
+  /** Validated source reference, omitted for absent or unrecognized identities */
+  source?: AlertEventSource;
   status: AlertEventStatus;
-  /** @nullable */
-  error?: string | null;
+  legacyStatus?: AlertEventLegacyStatus;
+  /** UTC ISO 8601 timestamp */
   createdAt: string;
+  /** Administrator-only snapshot of distinct intended channels at dispatch */
+  delivery?: AlertEventDelivery;
 }
 
 export interface AlertEventPage {
@@ -2434,9 +2524,42 @@ export type DiffBackupsParams = {
 };
 
 export type ListAlertEventsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
   limit?: number;
+  /**
+   * @minimum 0
+   * @maximum 2147483647
+   */
   offset?: number;
+  status?: ListAlertEventsStatus;
+  channelType?: ListAlertEventsChannelType;
 };
+
+export type ListAlertEventsStatus =
+  (typeof ListAlertEventsStatus)[keyof typeof ListAlertEventsStatus];
+
+export const ListAlertEventsStatus = {
+  sent: "sent",
+  partial: "partial",
+  failed: "failed",
+  suppressed: "suppressed",
+  no_destination: "no_destination",
+  legacy: "legacy",
+  inbox_only: "inbox_only",
+} as const;
+
+export type ListAlertEventsChannelType =
+  (typeof ListAlertEventsChannelType)[keyof typeof ListAlertEventsChannelType];
+
+export const ListAlertEventsChannelType = {
+  telegram: "telegram",
+  email: "email",
+  webhook: "webhook",
+  unknown: "unknown",
+} as const;
 
 export type ListAuditLogParams = {
   userId?: number;

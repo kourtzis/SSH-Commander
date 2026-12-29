@@ -5,18 +5,22 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+import type { AlertEventDelivery } from "./alertEventDelivery";
+import type { AlertEventLegacyStatus } from "./alertEventLegacyStatus";
+import type { AlertEventSource } from "./alertEventSource";
 import type { AlertEventStatus } from "./alertEventStatus";
 
 export interface AlertEvent {
   id: number;
   /** @nullable */
   ruleId?: number | null;
-  ruleName: string;
   eventType: string;
-  subject: string;
-  message: string;
+  /** Validated source reference, omitted for absent or unrecognized identities */
+  source?: AlertEventSource;
   status: AlertEventStatus;
-  /** @nullable */
-  error?: string | null;
-  createdAt: Date;
+  legacyStatus?: AlertEventLegacyStatus;
+  /** UTC ISO 8601 timestamp */
+  createdAt: string;
+  /** Administrator-only snapshot of distinct intended channels at dispatch */
+  delivery?: AlertEventDelivery;
 }

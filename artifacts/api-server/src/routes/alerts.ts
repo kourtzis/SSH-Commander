@@ -6,15 +6,18 @@
 
 import { Router, type IRouter } from "express";
 import { db, notificationChannelsTable, alertRulesTable, alertEventsTable, encryptSecret, decryptSecret } from "@workspace/db";
-import { desc, eq, inArray, count } from "drizzle-orm";
-import { CreateAlertChannelBody, UpdateAlertChannelBody, CreateAlertRuleBody, UpdateAlertRuleBody } from "@workspace/api-zod";
-import {visibleAlert} from "../lib/fleet-insights.js";
+import { and, desc, eq, inArray, count, sql } from "drizzle-orm";
+import rateLimit from "express-rate-limit";
+import { CreateAlertChannelBody, UpdateAlertChannelBody, CreateAlertRuleBody, UpdateAlertRuleBody, ListAlertEventsQueryParams, ListAlertEventsResponse } from "@workspace/api-zod";
+import { visibleAlert, deliveryStatus, recordedStatus } from "../lib/fleet-insights.js";
 import { requireAuth, requireAdminAuth, getCurrentUser } from "../lib/auth.js";
-import { parsePagination } from "../lib/pagination.js";
 import { deliverToChannel } from "../lib/alerts.js";
+import { alertDiagnostic, DeliveryError, failureReason, identifyAlert, safeChannelError, summarize } from "../lib/alert-outcomes.js";
+import { childLogger } from "../lib/logger.js";
 import { logAudit } from "../lib/audit.js";
 
 const router: IRouter = Router();
+const log = childLogger("alert-history");
 
 type ChannelType = "telegram" | "email" | "webhook";
 
@@ -100,7 +103,7 @@ function sanitizeChannel(row: typeof notificationChannelsTable.$inferSelect) {
     enabled: row.enabled,
     config: publicConfig,
     lastUsedAt: row.lastUsedAt,
-    lastError: row.lastError,
+    lastError: safeChannelError(row.lastError),
     createdAt: row.createdAt,
   };
 }
@@ -108,7 +111,8 @@ function sanitizeChannel(row: typeof notificationChannelsTable.$inferSelect) {
 // ─── Channels ───────────────────────────────────────────────────────
 
 router.get("/alert-channels", async (req, res) => {
-  requireAuth(req);
+  await requireAdminAuth(req);
+  res.set("Cache-Control", "private, no-store");
   const rows = await db.select().from(notificationChannelsTable).orderBy(notificationChannelsTable.name);
   res.json(rows.map(sanitizeChannel));
 });
@@ -185,8 +189,7 @@ router.delete("/alert-channels/:id", async (req, res) => {
     res.status(404).json({ error: "Channel not found" });
     return;
   }
-  // Rules keep the stale channel id in channelIds — delivery simply skips
-  // ids that no longer resolve, and the UI shows them as missing.
+  // Retain the ID so future rule matches can report a missing destination.
   void logAudit(req, "alert.channel_delete", { resourceType: "alert_channel", resourceId: id, resourceName: deleted.name });
   res.json({ message: "Channel deleted" });
 });
@@ -204,15 +207,16 @@ router.post("/alert-channels/:id/test", async (req, res) => {
     return;
   }
   void logAudit(req, "alert.channel_test", { resourceType: "alert_channel", resourceId: id, resourceName: channel.name });
+  let reason: string | null = null;
   try {
     await deliverToChannel(channel, "test", "Test notification", `This is a test message from SSH Commander (channel: ${channel.name}).`);
-    await db.update(notificationChannelsTable).set({ lastUsedAt: new Date(), lastError: null }).where(eq(notificationChannelsTable.id, id));
-    res.json({ success: true, error: null });
-  } catch (err: any) {
-    const reason = err?.message ?? String(err);
-    await db.update(notificationChannelsTable).set({ lastUsedAt: new Date(), lastError: reason }).where(eq(notificationChannelsTable.id, id));
-    res.json({ success: false, error: reason });
+  } catch (err) {
+    reason = new DeliveryError(failureReason(err)).message;
   }
+  await db.update(notificationChannelsTable).set({ lastUsedAt: new Date(), lastError: reason })
+    .where(eq(notificationChannelsTable.id, id))
+    .catch(err => log.warn({ channelId: id, code: alertDiagnostic(err) }, "Channel usage update failed"));
+  res.json({ success: !reason, error: reason });
 });
 
 // ─── Rules ──────────────────────────────────────────────────────────
@@ -226,7 +230,7 @@ async function validateRuleChannels(channelIds: number[]): Promise<string | null
 }
 
 router.get("/alert-rules", async (req, res) => {
-  requireAuth(req);
+  await requireAdminAuth(req);
   const rows = await db.select().from(alertRulesTable).orderBy(alertRulesTable.name);
   res.json(rows);
 });
@@ -311,17 +315,54 @@ router.delete("/alert-rules/:id", async (req, res) => {
 
 // ─── History ────────────────────────────────────────────────────────
 
-router.get("/alert-events", async (req, res) => {
+const historyLimit = rateLimit({
+  limit: 90, windowMs: 60_000,
+  keyGenerator: async req => String((await getCurrentUser(req))?.id ?? "guest"),
+  message: {error:"Wait a minute before loading history again."},
+});
+router.get("/alert-events", historyLimit, async (req, res) => {
   requireAuth(req);
-  const user=await getCurrentUser(req);
-  if(!user){res.status(401).json({error:"Unauthorized"});return;}
-  const visible=visibleAlert(user);
-  const page = parsePagination(req) ?? { limit: 50, offset: 0 };
-  const [items, [{ value: total }]] = await Promise.all([
-    db.select().from(alertEventsTable).where(visible).orderBy(desc(alertEventsTable.createdAt)).limit(page.limit).offset(page.offset),
-    db.select({ value: count() }).from(alertEventsTable).where(visible),
-  ]);
-  res.json({ items, total });
+  res.set("Cache-Control","private, no-store");
+  const user = await getCurrentUser(req);
+  if (!user) { res.status(401).json({error:"Unauthorized"}); return; }
+  const admin = user.role === "admin";
+  const valid = Object.entries(req.query).every(([k,v]) =>
+    typeof v === "string" && (k==="status" || k==="channelType" || /^\d{1,10}$/.test(v)));
+  const parsed = valid && ListAlertEventsQueryParams.strict().safeParse(req.query);
+  if (!parsed || !parsed.success) {
+    res.status(400).json({error:"Invalid delivery history filters."}); return;
+  }
+  const {limit=50,offset=0,status,channelType}=parsed.data;
+  if (!admin && (status || channelType)) {
+    res.status(403).json({error:"Delivery filters require administrator access."}); return;
+  }
+  const events = alertEventsTable;
+  const where = and(visibleAlert(user), status && eq(deliveryStatus,status),
+    channelType && sql`${events.outcomes} @> ${JSON.stringify([{type:channelType}])}::jsonb`);
+  try {
+    const page = await db.transaction(async tx=>{
+      await tx.execute(sql`set local statement_timeout = '5s'`);
+      const [{value:total}]=await tx.select({value:count()}).from(events).where(where);
+      // Explicit projection, no message, subject, channel/rule names, provider
+      // errors or destination lookup. Strip unexpected snapshot fields below.
+      const rows = await tx.select({
+        id:events.id,eventType:events.eventType,entityKey:events.entityKey,createdAt:events.createdAt,
+        status:deliveryStatus,recorded:recordedStatus,
+        ...(admin ? {ruleId:events.ruleId,outcomes:events.outcomes} : {}),
+      }).from(events).where(where).orderBy(desc(events.createdAt),desc(events.id)).limit(limit).offset(offset);
+      const items = rows.map(({id,eventType,entityKey,createdAt,status,recorded,ruleId,outcomes})=>({
+        id, ...identifyAlert(eventType,entityKey), createdAt:createdAt.toISOString(),status,
+        ...(status==="legacy" ? {legacyStatus:recorded} : {}),
+        ...(admin && {ruleId}),
+        ...(admin && outcomes && status!=="inbox_only" && {delivery:summarize(outcomes)}),
+      }));
+      return ListAlertEventsResponse.parse({items,total});
+    }, {isolationLevel:"repeatable read",accessMode:"read only"});
+    res.json(page);
+  } catch (err) {
+    log.warn({code:alertDiagnostic(err)}, "Alert history read failed");
+    res.status(503).json({error:"Delivery history is unavailable. Try again."});
+  }
 });
 
 export default router;

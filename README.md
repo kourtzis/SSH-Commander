@@ -159,6 +159,26 @@ Full lifecycle control over your batch jobs:
 - **Cancel** — cancel a scheduled job before it runs
 - **Bulk delete** — select and remove multiple jobs at once
 
+### Alert delivery history
+
+Each event links to its device, job, upgrade, baseline or change by numeric ID when a valid source is recorded. Otherwise History shows the event number. Links still require access to the source, and an older source might no longer exist. The API returns an optional `source` object with `kind` and `id`, never the raw source key.
+
+Open **Alerts → History**. Administrators can filter the full history by **Delivery result** and **Channel type**. Expand a count such as **1 of 3 sent** to see each channel’s type, numeric ID and outcome. Match IDs against **Channels** and **Alert Rules**. A type filter finds matching events and still shows every channel for each match. A deleted channel may have an **Unknown type** on subsequent events. Renaming, disabling or deleting a channel does not change earlier records.
+
+| Result | Meaning |
+| --- | --- |
+| Sent | Every intended channel’s provider accepted the notification. This is not confirmation of arrival or reading. |
+| Partially sent | At least one channel accepted the notification but others failed or were skipped, or an email provider accepted only some recipients. |
+| Failed | A send was attempted, but none was confirmed. A timeout leaves acceptance unknown. |
+| Suppressed | The rule’s cooldown was active. No send was attempted. |
+| No enabled destination | The rule had no usable channels. Missing and disabled channels count as skipped, not sent. |
+| Legacy aggregate | The earlier aggregate is shown without claiming per-channel results. Old “No enabled channels” entries are identified, not counted as confirmed sends. |
+| Inbox only | A runbook notice, not an external notification. |
+
+Each channel ID counts once per matched rule. **Refresh** and **Retry** reload history only; neither sends anything. Rule cooldowns remain per process and event source. History follows the existing 90-day retention policy. The personal Inbox keeps its own visibility, grouping and acknowledgement rules.
+
+`GET /api/alert-events` returns visible events in newest-first pages (`limit` 1–100, default 50; `offset` starts at 0). Administrators can combine `status=partial` and `channelType=email`, for example. Only administrators receive the `delivery` breakdown and rule IDs. History omits free-text names, addresses, subjects, messages, configuration and provider responses. The channel and rule configuration endpoints require administrator access.
+
 ### Job Scheduler
 Automate recurring network tasks with flexible scheduling:
 - **Filter & sort bar** — search by name, filter by type (once/interval/daily/weekly/monthly) and status (active/paused), sort by name, type, or next run
@@ -764,6 +784,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 ### Release-specific upgrade notes
 
 **3.3.0:** Use the source checkout’s `Preflight` command before `Update`, and `Check` afterward. Keep all Windows helper scripts together when updating. Update any device deletion clients to use the [required impact preview](#review-device-deletion). Update the API and web app together, then refresh open tabs. Scheduler calendar clients now receive a summary object instead of a flat array; no schedule migration is needed.
+
+Back up the database before updating. Docker startup adds alert result values and a nullable channel snapshot without rewriting existing history. For a local source installation, run `pnpm --filter @workspace/db run push` before restarting. Update [alert history clients](#alert-delivery-history) to use `status` and the optional `delivery` record instead of free-text fields.
 
 **3.2.1:** Update the Windows helper and its startup script together. Confirm the local Docker Desktop context before running `Update`. No schema or data migration is required for this fix.
 

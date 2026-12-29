@@ -2048,7 +2048,7 @@ paths:
   /alert-channels:
     get:
       tags: [alerts]
-      summary: List notification channels (secrets masked)
+      summary: List notification channels (administrator only, secrets masked)
       operationId: listAlertChannels
       responses:
         "200":
@@ -2141,7 +2141,7 @@ paths:
   /alert-rules:
     get:
       tags: [alerts]
-      summary: List alert rules
+      summary: List alert rules (administrator only)
       operationId: listAlertRules
       responses:
         "200":
@@ -2217,17 +2217,13 @@ paths:
   /alert-events:
     get:
       tags: [alerts]
-      summary: Alert delivery history (newest first)
+      summary: Visible alert history, newest first. Only administrators receive channel results and can filter.
       operationId: listAlertEvents
       parameters:
-        - name: limit
-          in: query
-          required: false
-          schema: { type: integer }
-        - name: offset
-          in: query
-          required: false
-          schema: { type: integer }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 2147483647 } }
+        - { name: status, in: query, schema: { type: string, enum: [sent, partial, failed, suppressed, no_destination, legacy, inbox_only] } }
+        - { name: channelType, in: query, schema: { type: string, enum: [telegram, email, webhook, unknown] } }
       responses:
         "200":
           description: Page of alert events
@@ -2235,6 +2231,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AlertEventPage"
+        "400": { description: Invalid history selection }
+        "401": { description: Authentication required }
+        "403": { description: Delivery filters require administrator permission }
+        "429": { description: Rate limit reached }
+        "503": { description: History temporarily unavailable }
 
   # ─── Audit Log (2.0.0) ───────────────────────────────────────────────
   /audit:
@@ -4246,19 +4247,42 @@ components:
           items: { type: integer }
         cooldownMinutes: { type: integer }
         enabled: { type: boolean }
+    ChannelDelivery:
+      type: object
+      required: [channelId, type, outcome]
+      properties:
+        channelId: { type: integer }
+        type: { type: string, enum: [telegram, email, webhook, unknown] }
+        outcome: { type: string, enum: [sent, partial, failed, disabled, missing, suppressed] }
+        reason: { type: string, enum: [timeout, configuration, rejected, unavailable, some_rejected] }
     AlertEvent:
       type: object
       properties:
         id: { type: integer }
         ruleId: { type: ["integer", "null"] }
-        ruleName: { type: string }
         eventType: { type: string }
-        subject: { type: string }
-        message: { type: string }
-        status: { type: string, enum: [sent, failed, suppressed] }
-        error: { type: ["string", "null"] }
-        createdAt: { type: string, format: date-time }
-      required: [id, ruleName, eventType, subject, message, status, createdAt]
+        source:
+          type: object
+          description: Validated source reference, omitted for absent or unrecognized identities
+          required: [kind, id]
+          properties:
+            kind: { type: string, enum: [router, job, upgrade, golden, change] }
+            id: { type: integer, minimum: 1, maximum: 2147483647 }
+        status: { type: string, enum: [sent, partial, failed, suppressed, no_destination, legacy, inbox_only] }
+        legacyStatus: { type: string, enum: [sent, failed, suppressed, no_destination] }
+        createdAt: { type: string, description: UTC ISO 8601 timestamp }
+        delivery:
+          type: object
+          description: Administrator-only snapshot of distinct intended channels at dispatch
+          required: [intended, sent, partial, failed, skipped, channels]
+          properties:
+            intended: { type: integer }
+            sent: { type: integer }
+            partial: { type: integer }
+            failed: { type: integer }
+            skipped: { type: integer }
+            channels: { type: array, items: { $ref: "#/components/schemas/ChannelDelivery" } }
+      required: [id, eventType, status, createdAt]
     AlertEventPage:
       type: object
       properties:
