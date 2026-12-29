@@ -6,6 +6,7 @@ import {
   changeReviews as reviews,
   batchJobsTable as jobs,
   jobTasksTable as tasks,
+  routersTable as routers,
   workQueue as q,
 } from "@workspace/db";
 import { eq, and, inArray, lte, sql } from "drizzle-orm";
@@ -290,6 +291,12 @@ export async function submit(u: Actor, x: SubmitRunbookInput) {
       "The calendar changed. Preview again to check overlapping requests before submitting.",
     );
   const id = await db.transaction(async (tx) => {
+    // Submission pins these devices even for a future start. Serialize with
+    // inventory removal between rendering the preview and saving the plan.
+    const ids = data.preview.devices.map((device) => device.id);
+    const existing = await tx.select({ id: routers.id }).from(routers)
+      .where(inArray(routers.id, ids)).orderBy(routers.id).for("share");
+    if (existing.length !== ids.length) throw invalid();
     const [c] = await tx
       .insert(changes)
       .values({

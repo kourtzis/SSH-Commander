@@ -464,6 +464,54 @@ paths:
               schema:
                 $ref: "#/components/schemas/Router"
 
+  /routers/delete-preview:
+    post:
+      operationId: previewDeviceRemoval
+      tags: [routers]
+      summary: Review a device selection without deleting or contacting devices (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceRemovalSelection' }
+      responses:
+        '200':
+          description: Current consequences and blockers for all requested IDs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceRemovalPreview' }
+        '400': { description: Invalid selection }
+        '401': { description: Authentication required }
+        '403': { description: Administrator permission required }
+        '429': { description: Rate limit reached }
+        '503': { description: Cannot verify all consequences }
+  /routers/delete-confirm:
+    post:
+      operationId: confirmDeviceRemoval
+      tags: [routers]
+      summary: Atomically remove an unchanged and unreserved selection (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceRemovalConfirmation' }
+      responses:
+        '200':
+          description: Committed removal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceRemovalReceipt' }
+        '409':
+          description: No devices removed. Refresh the preview and confirm again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceRemovalReceipt' }
+        '400': { description: Invalid selection or missing revision }
+        '401': { description: Authentication required }
+        '403': { description: Administrator permission required }
+        '429': { description: Rate limit reached }
+        '503': { description: Cannot verify all consequences }
+
   /routers/{id}/overview:
     get:
       operationId: getRouterOverview
@@ -588,20 +636,33 @@ paths:
     delete:
       operationId: deleteRouter
       tags: [routers]
-      summary: Delete a router
+      summary: Delete a single router with its reviewed one-device revision (admin only)
       parameters:
         - name: id
           in: path
           required: true
-          schema:
-            type: integer
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceRemovalRevision' }
       responses:
         "200":
           description: Deleted
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/MessageResponse"
+              schema: { $ref: '#/components/schemas/DeviceRemovalReceipt' }
+        '409':
+          description: Refresh the preview before deleting
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceRemovalReceipt' }
+        '400': { description: Invalid ID or missing revision }
+        '401': { description: Authentication required }
+        '403': { description: Administrator permission required }
+        '429': { description: Rate limit reached }
+        '503': { description: Cannot verify all consequences }
 
   /routers/import:
     post:
@@ -2422,6 +2483,63 @@ paths:
                   $ref: "#/components/schemas/OutputGroup"
 components:
   schemas:
+    DeviceRemovalIds:
+      type: array
+      minItems: 1
+      maxItems: 50
+      uniqueItems: true
+      items: { type: integer, minimum: 1, maximum: 2147483647 }
+    DeviceRemovalSelection:
+      type: object
+      required: [routerIds]
+      properties:
+        routerIds: { $ref: '#/components/schemas/DeviceRemovalIds' }
+    DeviceRemovalRevision:
+      type: object
+      required: [revision]
+      properties:
+        revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+    DeviceRemovalConfirmation:
+      type: object
+      required: [routerIds, revision]
+      properties:
+        routerIds: { $ref: '#/components/schemas/DeviceRemovalIds' }
+        revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+    DeviceRemovalEffect:
+      type: object
+      required: [effect, label, count, examples]
+      properties:
+        effect: { type: string, enum: [removed, retained, review, blocked] }
+        label: { type: string }
+        count: { type: integer, minimum: 1 }
+        examples: { type: array, maxItems: 3, items: { type: string } }
+    DeviceRemovalTarget:
+      type: object
+      required: [id, status, effects]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        address: { type: string }
+        status: { type: string, enum: [ready, blocked, missing] }
+        effects: { type: array, items: { $ref: '#/components/schemas/DeviceRemovalEffect' } }
+    DeviceRemovalPreview:
+      type: object
+      required: [revision, devices]
+      properties:
+        revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+        devices: { type: array, items: { $ref: '#/components/schemas/DeviceRemovalTarget' } }
+    DeviceRemovalOutcome:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: integer }
+        status: { type: string, enum: [deleted, blocked, missing, not_deleted] }
+    DeviceRemovalReceipt:
+      type: object
+      required: [message, results]
+      properties:
+        message: { type: string }
+        results: { type: array, items: { $ref: '#/components/schemas/DeviceRemovalOutcome' } }
     PersonalAction:
       type: object
       required: [id, action, subject]

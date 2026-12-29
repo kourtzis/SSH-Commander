@@ -5,6 +5,89 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+/**
+ * @minItems 1
+ * @maxItems 50
+ */
+export type DeviceRemovalIds = number[];
+
+export interface DeviceRemovalSelection {
+  routerIds: DeviceRemovalIds;
+}
+
+export interface DeviceRemovalRevision {
+  /** @pattern ^[a-f0-9]{64}$ */
+  revision: string;
+}
+
+export interface DeviceRemovalConfirmation {
+  routerIds: DeviceRemovalIds;
+  /** @pattern ^[a-f0-9]{64}$ */
+  revision: string;
+}
+
+export type DeviceRemovalEffectEffect =
+  (typeof DeviceRemovalEffectEffect)[keyof typeof DeviceRemovalEffectEffect];
+
+export const DeviceRemovalEffectEffect = {
+  removed: "removed",
+  retained: "retained",
+  review: "review",
+  blocked: "blocked",
+} as const;
+
+export interface DeviceRemovalEffect {
+  effect: DeviceRemovalEffectEffect;
+  label: string;
+  /** @minimum 1 */
+  count: number;
+  /** @maxItems 3 */
+  examples: string[];
+}
+
+export type DeviceRemovalTargetStatus =
+  (typeof DeviceRemovalTargetStatus)[keyof typeof DeviceRemovalTargetStatus];
+
+export const DeviceRemovalTargetStatus = {
+  ready: "ready",
+  blocked: "blocked",
+  missing: "missing",
+} as const;
+
+export interface DeviceRemovalTarget {
+  id: number;
+  name?: string;
+  address?: string;
+  status: DeviceRemovalTargetStatus;
+  effects: DeviceRemovalEffect[];
+}
+
+export interface DeviceRemovalPreview {
+  /** @pattern ^[a-f0-9]{64}$ */
+  revision: string;
+  devices: DeviceRemovalTarget[];
+}
+
+export type DeviceRemovalOutcomeStatus =
+  (typeof DeviceRemovalOutcomeStatus)[keyof typeof DeviceRemovalOutcomeStatus];
+
+export const DeviceRemovalOutcomeStatus = {
+  deleted: "deleted",
+  blocked: "blocked",
+  missing: "missing",
+  not_deleted: "not_deleted",
+} as const;
+
+export interface DeviceRemovalOutcome {
+  id: number;
+  status: DeviceRemovalOutcomeStatus;
+}
+
+export interface DeviceRemovalReceipt {
+  message: string;
+  results: DeviceRemovalOutcome[];
+}
+
 export type PersonalActionAction =
   (typeof PersonalActionAction)[keyof typeof PersonalActionAction];
 

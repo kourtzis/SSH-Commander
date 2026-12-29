@@ -100,7 +100,8 @@ export async function queueBackups(ids: number[], actorId: number | null, tokenI
       ).rows;
       if (prev) return 0;
     }
-    const devices = await tx.select().from(routers).where(inArray(routers.id, ids));
+    // Serialize the reservation with inventory removal, as for job dispatch.
+    const devices = await tx.select().from(routers).where(inArray(routers.id, ids)).orderBy(routers.id).for("share");
     if (devices.length !== new Set(ids).size) throw new PolicyError("Backup targets changed");
     for (let i = 0; i < devices.length; i += 300)
       await tx.insert(q).values(

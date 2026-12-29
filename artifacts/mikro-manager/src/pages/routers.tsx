@@ -1,4 +1,5 @@
 import { DeviceActions } from "@/components/fleet/device-actions";
+import { DeviceRemovalDialog } from "@/components/fleet/device-removal-dialog";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useListRouters, useImportRouters, useGetRoutersUptime, useFingerprintRouter, useFingerprintAllRouters, useListCredentialProfiles } from "@workspace/api-client-react";
 import { Link } from "wouter";
@@ -176,12 +177,10 @@ export default function Routers() {
   const { user } = useAuth();
   const { data: routers = [], isLoading } = useListRouters();
   const { data: uptimeMap } = useGetRoutersUptime();
-  const { createRouter, updateRouter, deleteRouter } = useRoutersMutations();
+  const { createRouter, updateRouter } = useRoutersMutations();
   const importRouters = useImportRouters();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const confirm = useConfirm();
-  
   const admin = user?.role === "admin";
   // In-memory and user-scoped. Logout clears the query cache.
   const [view] = useState(() => queryClient.getQueryData<{search:string; sort:ActiveSort; ids:number[]}>(["device-list-view", user?.id]));
@@ -189,7 +188,7 @@ export default function Routers() {
   const [sort, setSort] = useState<ActiveSort>(view?.sort ?? { key: "name", dir: "asc" });
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingRouter, setEditingRouter] = useState<number | null>(null);
-  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [removal, setRemoval] = useState<number[] | null>(null);
 
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [importStep, setImportStep] = useState<"upload" | "preview" | "results">("upload");
@@ -264,32 +263,6 @@ export default function Routers() {
       setIsDialogOpen(false);
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
-    }
-  };
-
-  const handleDelete = async (id: number) => {
-    const ok = await confirm({ title: "Delete Device", description: "Are you sure you want to delete this device? This action cannot be undone.", confirmLabel: "Delete", variant: "destructive" });
-    if (!ok) return;
-    try {
-      await deleteRouter.mutateAsync({ id });
-      toast({ title: "Device deleted" });
-    } catch (err: any) {
-      toast({ title: "Error deleting device", description: err.message, variant: "destructive" });
-    }
-  };
-
-  const handleBulkDelete = async () => {
-    const ok = await confirm({ title: "Delete Devices", description: `Delete ${visibleIds.length} selected device(s)? This action cannot be undone.`, confirmLabel: "Delete All", variant: "destructive" });
-    if (!ok) return;
-    setIsBulkDeleting(true);
-    try {
-      await Promise.all(visibleIds.map(id => deleteRouter.mutateAsync({ id })));
-      toast({ title: `${visibleIds.length} device(s) deleted` });
-      selection.clear();
-    } catch (err: any) {
-      toast({ title: "Error deleting devices", description: err.message, variant: "destructive" });
-    } finally {
-      setIsBulkDeleting(false);
     }
   };
 
@@ -432,7 +405,11 @@ export default function Routers() {
         />
       </div>
 
-      <SelectionBar count={visibleIds.length} label="devices" onDelete={admin ? handleBulkDelete : undefined} onClear={selection.clear} isDeleting={isBulkDeleting}>
+      {admin && removal && (
+        <DeviceRemovalDialog key={user.id} ids={removal} onClose={() => setRemoval(null)}
+          onRemoved={() => removal.forEach(id => { if (selection.selected.has(id)) selection.toggle(id); })} />
+      )}
+      <SelectionBar count={visibleIds.length} label="devices" onDelete={admin ? () => setRemoval(visibleIds) : undefined} onClear={selection.clear}>
         <DeviceActions ids={visibleIds} compact />
       </SelectionBar>
 
@@ -562,7 +539,7 @@ export default function Routers() {
                           <Button aria-label={`Edit ${router.name}`} variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleOpenDialog(router)}>
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10" aria-label={`Delete ${router.name}`} onClick={() => handleDelete(router.id)}>
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10" aria-label={`Delete ${router.name}`} onClick={() => setRemoval([router.id])}>
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                           </>}

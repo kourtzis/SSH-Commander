@@ -144,6 +144,10 @@ export async function reserveTerminal(r: typeof routers.$inferSelect, actorId: n
   const limits = await capacity();
   return db.transaction(async (tx) => {
     await mutex(tx);
+    // The device may have been removed while the terminal was waiting for
+    // admission. Never reserve a stale copy fetched before the queue lock.
+    const [current] = await tx.select().from(routers).where(eq(routers.id, r.id)).for("share");
+    if (!current || fingerprint(current) !== fingerprint(r)) return null;
     if (await reason(tx, r.id, "terminal", limits)) return null;
     const [item] = await tx
       .insert(q)

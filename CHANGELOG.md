@@ -14,6 +14,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.3.0] - 2026-12-29
 
+### Device deletion impact
+
+- Administrators can [review device deletion](README.md#review-device-deletion) for up to 50 devices. The preview distinguishes removed monitoring, group and topology data from retained history and saved targets that may stop resolving.
+- Deletion now checks the entire selection again and records a redacted audit summary in the same transaction. Missing devices, reservations, active work or changed evidence prevent partial deletion. No device commands or automatic reassignment.
+- Monitoring counts are a snapshot. Routine readings do not invalidate a review, but changes to monitor settings or Smart Group membership do.
+- API clients must preview first. The single-device DELETE route requires the reviewed revision, as does the new bulk confirmation endpoint.
+
 ### Windows update readiness
 
 - Run the read-only [Preflight check](docs/windows.md#check-update-readiness) from the original source checkout before Update. It checks the local Docker target, project, service health, recent dump evidence, estimated host and container space, and active work.

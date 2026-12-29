@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Review device deletion",
+        items: [
+          "Administrators can preview up to 50 devices before deleting. See what will be removed, what stays in history and which saved job or schedule targets need attention.",
+          "A missing, busy or reserved device stops the entire deletion. Changes to settings or targets require a new review; routine monitoring readings alone do not. Results are shown per device.",
+          "API clients must supply the reviewed revision, including for single-device deletion.",
+        ],
+      },
+      {
         title: "Windows update readiness",
         items: [
           "Run Preflight before Update to check your local installation, service health, backup evidence, estimated free space needs and active operations without changing anything.",

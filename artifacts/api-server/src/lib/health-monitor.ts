@@ -98,6 +98,11 @@ async function sample({ router_id: id, version }: { router_id: number; version: 
   }
   const failures = snapshot ? 0 : Math.min(row.config.failures + 1, 6);
   await db.transaction(async (tx) => {
+    // Match inventory removal's parent-before-child lock order. The sample
+    // FK would otherwise take this lock only after updating the monitor.
+    const [present] = await tx.select({ id: devices.id }).from(devices)
+      .where(eq(devices.id, id)).for("key share");
+    if (!present) return;
     const [valid] = await tx
       .update(monitors)
       .set({

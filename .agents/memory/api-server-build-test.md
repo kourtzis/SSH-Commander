@@ -35,6 +35,12 @@ at runtime; plain stdout JSON is also the correct behaviour for a container
 
 **How to apply:** Start an isolated test-only PostgreSQL instance and stop it in the same bounded shell run, including failure paths (an EXIT trap). Confirm it exited before closing a milestone. Never stop the application's database to clear an Agent status.
 
+When using a fresh cluster with default `initdb` options, specify the OS user's role explicitly for disposable socket clients (for example `createdb -U "$(id -un)" -h "$testSocket" …`).
+
+**Why:** In this workspace the PostgreSQL client's default role can differ from the cluster owner. Even a correctly isolated connection can fail with a missing role before the schema is created.
+
+**How to apply:** Match the disposable client and test URL to the fresh cluster's owner. Do not change application roles or credentials.
+
 ## Separate independent scenarios in the change integration fixture
 
 **Why:** The real per-operator HTTP limit applies across scenarios. A combined scenario can fail with a plain-text response where the fixture expects JSON. On a cold workspace, transforming imports alone can also consume the original test deadline even when PostgreSQL starts promptly.

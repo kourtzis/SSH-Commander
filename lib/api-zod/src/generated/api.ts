@@ -1662,6 +1662,77 @@ export const CreateRouterBody = zod.object({
 });
 
 /**
+ * @summary Review a device selection without deleting or contacting devices (admin only)
+ */
+export const previewDeviceRemovalBodyRouterIdsItemMax = 2147483647;
+
+export const previewDeviceRemovalBodyRouterIdsMax = 50;
+
+export const PreviewDeviceRemovalBody = zod.object({
+  routerIds: zod
+    .array(zod.number().min(1).max(previewDeviceRemovalBodyRouterIdsItemMax))
+    .min(1)
+    .max(previewDeviceRemovalBodyRouterIdsMax),
+});
+
+export const previewDeviceRemovalResponseRevisionRegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
+export const previewDeviceRemovalResponseDevicesItemEffectsItemExamplesMax = 3;
+
+export const PreviewDeviceRemovalResponse = zod.object({
+  revision: zod.string().regex(previewDeviceRemovalResponseRevisionRegExp),
+  devices: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string().optional(),
+      address: zod.string().optional(),
+      status: zod.enum(["ready", "blocked", "missing"]),
+      effects: zod.array(
+        zod.object({
+          effect: zod.enum(["removed", "retained", "review", "blocked"]),
+          label: zod.string(),
+          count: zod.number().min(1),
+          examples: zod
+            .array(zod.string())
+            .max(previewDeviceRemovalResponseDevicesItemEffectsItemExamplesMax),
+        }),
+      ),
+    }),
+  ),
+});
+
+/**
+ * @summary Atomically remove an unchanged and unreserved selection (admin only)
+ */
+export const confirmDeviceRemovalBodyRouterIdsItemMax = 2147483647;
+
+export const confirmDeviceRemovalBodyRouterIdsMax = 50;
+
+export const confirmDeviceRemovalBodyRevisionRegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
+export const ConfirmDeviceRemovalBody = zod.object({
+  routerIds: zod
+    .array(zod.number().min(1).max(confirmDeviceRemovalBodyRouterIdsItemMax))
+    .min(1)
+    .max(confirmDeviceRemovalBodyRouterIdsMax),
+  revision: zod.string().regex(confirmDeviceRemovalBodyRevisionRegExp),
+});
+
+export const ConfirmDeviceRemovalResponse = zod.object({
+  message: zod.string(),
+  results: zod.array(
+    zod.object({
+      id: zod.number(),
+      status: zod.enum(["deleted", "blocked", "missing", "not_deleted"]),
+    }),
+  ),
+});
+
+/**
  * @summary Authorized device status and recent activity
  */
 export const getRouterOverviewPathIdMax = 2147483647;
@@ -1791,14 +1862,28 @@ export const UpdateRouterResponse = zod.object({
 });
 
 /**
- * @summary Delete a router
+ * @summary Delete a single router with its reviewed one-device revision (admin only)
  */
+export const deleteRouterPathIdMax = 2147483647;
+
 export const DeleteRouterParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.number().min(1).max(deleteRouterPathIdMax),
+});
+
+export const deleteRouterBodyRevisionRegExp = new RegExp("^[a-f0-9]{64}$");
+
+export const DeleteRouterBody = zod.object({
+  revision: zod.string().regex(deleteRouterBodyRevisionRegExp),
 });
 
 export const DeleteRouterResponse = zod.object({
   message: zod.string(),
+  results: zod.array(
+    zod.object({
+      id: zod.number(),
+      status: zod.enum(["deleted", "blocked", "missing", "not_deleted"]),
+    }),
+  ),
 });
 
 /**

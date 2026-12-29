@@ -88,7 +88,25 @@ Maintain a centralized inventory of all your network devices:
 - Add routers individually with name, IP address, SSH credentials, and optional description
 - **Mass import** devices from `.xlsx`, `.xls`, or `.csv` files with intelligent column mapping — the importer recognizes dozens of column name variations (e.g., "hostname", "device_name", "ip", "address", "user", etc.) and provides a full data preview with row-by-row validation before importing
 - **Filter & sort bar** — search by name or IP, sort by name, IP address, or date added with ascending/descending toggle
-- Bulk select and delete operations for easy cleanup
+- Review [device deletion impact](#review-device-deletion) for one device or a selection.
+
+### Review device deletion
+
+In **Fleet → Devices**, administrators can choose the trash icon on one row or select up to **50 devices** and choose **Delete**. The first step only reads saved data. Review each name, address and ID. The preview shows counts and up to three examples per category where available.
+
+| What happens | Records |
+| --- | --- |
+| **Deleted** | The inventory entry including inline credentials and pinned host key, direct group memberships, reachability days, health monitor settings and samples, outage periods, site assignment and links to other devices. |
+| **Kept** | Groups and shared credential profiles, configuration backups, job tasks, upgrades, drift and compliance results, operation history, approvals and change records. Historical records may still contain names and addresses. Normal retention policies still apply. |
+| **Review targets** | Jobs, schedules, templates, runbooks and other saved references are not rewritten. A direct device ID can stop resolving. Parent and Smart Groups can lose a member, so future group runs may reach fewer devices. Check the affected schedules before continuing. |
+
+**The selection is all-or-nothing.** Active work, open terminals, queued or interrupted work, pending approvals, open or scheduled fleet changes, or missing devices prevent removal. Finish or resolve work in **Operations**, close terminals, or cancel this dialog and change the selection. **Refresh impact** does not delete anything. Changes to device identity, monitor settings, memberships, related targets or work require a fresh review and confirmation.
+
+Monitoring counts are a snapshot. Routine reachability checks, health samples and outage updates do not require a new review unless they change Smart Group membership. Deletion includes readings collected while the dialog is open.
+
+Choose **Cancel** to leave everything unchanged, or **Delete _N_ devices** to permanently remove the reviewed entries. No commands are sent to devices. The result lists each device. If the connection drops during confirmation, check **Devices** and the **Audit Log** before retrying. Each committed removal records the actor, device ID and counts, not the device name, address, credentials or command output.
+
+**API clients:** First post `{"routerIds":[12,15]}` to `/api/routers/delete-preview`. After review, post the same ordered IDs and the returned `revision` to `/api/routers/delete-confirm`. The single-device `DELETE` route now requires a JSON body containing the revision from a one-device preview. A missing revision is rejected. On `409`, nothing was removed: preview again and obtain fresh confirmation. These administrator endpoints share a 30-request-per-minute limit per account. The preview stops rather than reporting partial results on a database timeout or more than 1,000 Smart Group definitions.
 
 ### Hierarchical Device Groups
 Organize devices into a flexible tree structure:
@@ -736,7 +754,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.3.0:** Use the source checkout’s `Preflight` command before `Update`, and `Check` afterward. Keep all Windows helper scripts together when updating.
+**3.3.0:** Use the source checkout’s `Preflight` command before `Update`, and `Check` afterward. Keep all Windows helper scripts together when updating. Update any device deletion clients to use the [required impact preview](#review-device-deletion).
 
 **3.2.1:** Update the Windows helper and its startup script together. Confirm the local Docker Desktop context before running `Update`. No schema or data migration is required for this fix.
 
@@ -873,6 +891,9 @@ pnpm --filter @workspace/api-spec run codegen
 |--------|------|-------------|
 | `POST` | `/api/auth/login` | User authentication (rate-limited: 10/IP/15min) |
 | `GET` | `/api/routers` | List all routers |
+| `POST` | `/api/routers/delete-preview` | Review removal for 1–50 unique device IDs (admin) |
+| `POST` | `/api/routers/delete-confirm` | Confirm the exact reviewed selection and revision (admin) |
+| `DELETE` | `/api/routers/:id` | Confirm a single removal with its reviewed revision (admin) |
 | `GET` | `/api/routers/:id/overview` | Read device status and authorized recent history |
 | `POST` | `/api/routers/import` | Mass import routers from file data |
 | `POST` | `/api/routers/:id/fingerprint` | Probe device for vendor / model / OS |

@@ -60,6 +60,134 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+for (const width of [390, 768, 1280]) {
+  it(`${width}px: reviews a fixed selection, cancels, blocks mixed results and requires a fresh confirmation`, async () => {
+    vi.resetModules();
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    vi.stubGlobal("innerWidth", width);
+    vi.stubGlobal("matchMedia", () => ({
+      matches: width < 768,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const posts: Array<{ routerIds: number[]; revision: string }> = [];
+    const previews: number[][] = [];
+    let inventory = [...routers];
+    const dialog = () => document.querySelector("[role=dialog]")?.textContent;
+    let denied = false;
+    vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+      const key = new URL(path, location.origin).pathname;
+      if (key === "/api/auth/me")
+        return Response.json({ id: 1, role: "admin", username: "fixture", createdAt });
+      if (key === "/api/routers") return Response.json(inventory);
+      if (key === "/api/routers/uptime") return Response.json({});
+      if (key === "/api/routers/delete-preview") {
+        const { routerIds } = JSON.parse(String(options?.body));
+        if (denied) return Response.json({ error: "Forbidden" }, { status: 403 });
+        previews.push(routerIds);
+        const blocked = previews.length === 2;
+        return Response.json({
+          revision: String(previews.length).repeat(64),
+          devices: routerIds.map((id: number) => ({
+            id,
+            name: routers[id - 1].name,
+            address: routers[id - 1].ipAddress,
+            status: id === 2 && blocked ? "blocked" : "ready",
+            effects: [
+              { effect: "removed", label: "Health samples", count: 2, examples: [] },
+              { effect: "review", label: "Schedules", count: 1, examples: ["Nightly"] },
+              { effect: "retained", label: "Configuration backup records", count: 4, examples: [] },
+              ...(id === 2 && blocked
+                ? [{ effect: "blocked", label: "Open terminal", count: 1, examples: [] }]
+                : []),
+            ],
+          })),
+        });
+      }
+      if (key === "/api/routers/delete-confirm") {
+        posts.push(JSON.parse(String(options?.body)));
+        if (posts.length === 1)
+          return Response.json(
+            {
+              message: "Review again",
+              results: [
+                { id: 1, status: "not_deleted" },
+                { id: 2, status: "blocked" },
+              ],
+            },
+            { status: 409 },
+          );
+        inventory = inventory.filter((r) => r.id === 3);
+        return Response.json({
+          message: "Removed",
+          results: [
+            { id: 1, status: "deleted" },
+            { id: 2, status: "deleted" },
+          ],
+        });
+      }
+      if (options?.method === "DELETE") throw Error("Unexpected direct deletion");
+      return Response.json([]);
+    });
+    history.replaceState(null, "", "/routers");
+    const { default: App } = await import("../src/App");
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    root.render(<App />);
+    await wait(() => expect(text()).toContain("East 1"));
+    click('button[aria-label="Delete East 1"]');
+    await wait(() => expect(dialog()).toContain("Nightly"));
+    expect(document.activeElement).toBe(button("Cancel"));
+    expect(dialog()).toContain("192.0.2.1");
+    expect(dialog()).toContain("Deleted with this device");
+    expect(dialog()).toContain("History kept");
+    expect(button("Delete 1 device").disabled).toBe(false);
+    button("Cancel").click();
+    await wait(() => expect(dialog()).toBeUndefined());
+    expect(previews).toEqual([[1]]);
+    expect(posts).toEqual([]);
+    click('[aria-label="Select East 1"]');
+    click('[aria-label="Select East 2"]');
+    await wait(() => expect(text()).toContain("2 devices selected"));
+    button("Delete").click();
+    await wait(() => expect(dialog()).toContain("Open terminal"));
+    expect(dialog()).not.toContain("West 3");
+    expect(() => button("Delete 2 devices")).toThrow();
+    button("Refresh impact").click();
+    await wait(() => expect(button("Delete 2 devices").disabled).toBe(false));
+    const confirm = button("Delete 2 devices");
+    confirm.click();
+    confirm.click();
+    await wait(() => expect(dialog()).toContain("Nothing was deleted"));
+    expect(dialog()).toContain("Not deleted");
+    expect(dialog()).toContain("Blocked");
+    expect(posts).toEqual([{ routerIds: [1, 2], revision: "3".repeat(64) }]);
+    expect(() => button("Delete 2 devices")).toThrow();
+    button("Refresh impact").click();
+    await wait(() => expect(button("Delete 2 devices").disabled).toBe(false));
+    expect(posts).toHaveLength(1);
+    button("Delete 2 devices").click();
+    await wait(() => expect(dialog()).toContain("Deleted 2 devices"));
+    expect(posts[1]).toEqual({ routerIds: [1, 2], revision: "4".repeat(64) });
+    expect(document.querySelectorAll("[role=dialog] section")).toHaveLength(2);
+    button("Done").click();
+    await wait(() => expect(text()).not.toContain("East 1"));
+    expect(text()).not.toContain("devices selected");
+    denied = true;
+    click('button[aria-label="Delete West 3"]');
+    await wait(() => expect(dialog()).toContain("Administrator access is required"));
+    expect(() => button("Delete 1 device")).toThrow();
+    expect(posts).toHaveLength(2);
+  });
+}
+
 for (const [width, role] of [
   [390, "operator"],
   [768, "operator"],

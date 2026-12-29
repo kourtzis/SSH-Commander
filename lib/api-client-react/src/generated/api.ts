@@ -61,6 +61,11 @@ import type {
   CredentialProfileRequest,
   DeviceHealth,
   DeviceOverview,
+  DeviceRemovalConfirmation,
+  DeviceRemovalPreview,
+  DeviceRemovalReceipt,
+  DeviceRemovalRevision,
+  DeviceRemovalSelection,
   DiffBackupsParams,
   DriftCheckResponse,
   DriftResult,
@@ -3296,6 +3301,180 @@ export const useCreateRouter = <
 };
 
 /**
+ * @summary Review a device selection without deleting or contacting devices (admin only)
+ */
+export const getPreviewDeviceRemovalUrl = () => {
+  return `/api/routers/delete-preview`;
+};
+
+export const previewDeviceRemoval = async (
+  deviceRemovalSelection: DeviceRemovalSelection,
+  options?: RequestInit,
+): Promise<DeviceRemovalPreview> => {
+  return customFetch<DeviceRemovalPreview>(getPreviewDeviceRemovalUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(deviceRemovalSelection),
+  });
+};
+
+export const getPreviewDeviceRemovalMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewDeviceRemoval>>,
+    TError,
+    { data: BodyType<DeviceRemovalSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewDeviceRemoval>>,
+  TError,
+  { data: BodyType<DeviceRemovalSelection> },
+  TContext
+> => {
+  const mutationKey = ["previewDeviceRemoval"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewDeviceRemoval>>,
+    { data: BodyType<DeviceRemovalSelection> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewDeviceRemoval(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewDeviceRemovalMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewDeviceRemoval>>
+>;
+export type PreviewDeviceRemovalMutationBody = BodyType<DeviceRemovalSelection>;
+export type PreviewDeviceRemovalMutationError = ErrorType<void>;
+
+/**
+ * @summary Review a device selection without deleting or contacting devices (admin only)
+ */
+export const usePreviewDeviceRemoval = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewDeviceRemoval>>,
+    TError,
+    { data: BodyType<DeviceRemovalSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewDeviceRemoval>>,
+  TError,
+  { data: BodyType<DeviceRemovalSelection> },
+  TContext
+> => {
+  return useMutation(getPreviewDeviceRemovalMutationOptions(options));
+};
+
+/**
+ * @summary Atomically remove an unchanged and unreserved selection (admin only)
+ */
+export const getConfirmDeviceRemovalUrl = () => {
+  return `/api/routers/delete-confirm`;
+};
+
+export const confirmDeviceRemoval = async (
+  deviceRemovalConfirmation: DeviceRemovalConfirmation,
+  options?: RequestInit,
+): Promise<DeviceRemovalReceipt> => {
+  return customFetch<DeviceRemovalReceipt>(getConfirmDeviceRemovalUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(deviceRemovalConfirmation),
+  });
+};
+
+export const getConfirmDeviceRemovalMutationOptions = <
+  TError = ErrorType<void | DeviceRemovalReceipt>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmDeviceRemoval>>,
+    TError,
+    { data: BodyType<DeviceRemovalConfirmation> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof confirmDeviceRemoval>>,
+  TError,
+  { data: BodyType<DeviceRemovalConfirmation> },
+  TContext
+> => {
+  const mutationKey = ["confirmDeviceRemoval"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof confirmDeviceRemoval>>,
+    { data: BodyType<DeviceRemovalConfirmation> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return confirmDeviceRemoval(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConfirmDeviceRemovalMutationResult = NonNullable<
+  Awaited<ReturnType<typeof confirmDeviceRemoval>>
+>;
+export type ConfirmDeviceRemovalMutationBody =
+  BodyType<DeviceRemovalConfirmation>;
+export type ConfirmDeviceRemovalMutationError =
+  ErrorType<void | DeviceRemovalReceipt>;
+
+/**
+ * @summary Atomically remove an unchanged and unreserved selection (admin only)
+ */
+export const useConfirmDeviceRemoval = <
+  TError = ErrorType<void | DeviceRemovalReceipt>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmDeviceRemoval>>,
+    TError,
+    { data: BodyType<DeviceRemovalConfirmation> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof confirmDeviceRemoval>>,
+  TError,
+  { data: BodyType<DeviceRemovalConfirmation> },
+  TContext
+> => {
+  return useMutation(getConfirmDeviceRemovalMutationOptions(options));
+};
+
+/**
  * @summary Authorized device status and recent activity
  */
 export const getGetRouterOverviewUrl = (id: number) => {
@@ -3729,7 +3908,7 @@ export const useUpdateRouter = <
 };
 
 /**
- * @summary Delete a router
+ * @summary Delete a single router with its reviewed one-device revision (admin only)
  */
 export const getDeleteRouterUrl = (id: number) => {
   return `/api/routers/${id}`;
@@ -3737,29 +3916,32 @@ export const getDeleteRouterUrl = (id: number) => {
 
 export const deleteRouter = async (
   id: number,
+  deviceRemovalRevision: DeviceRemovalRevision,
   options?: RequestInit,
-): Promise<MessageResponse> => {
-  return customFetch<MessageResponse>(getDeleteRouterUrl(id), {
+): Promise<DeviceRemovalReceipt> => {
+  return customFetch<DeviceRemovalReceipt>(getDeleteRouterUrl(id), {
     ...options,
     method: "DELETE",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(deviceRemovalRevision),
   });
 };
 
 export const getDeleteRouterMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void | DeviceRemovalReceipt>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteRouter>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<DeviceRemovalRevision> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof deleteRouter>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<DeviceRemovalRevision> },
   TContext
 > => {
   const mutationKey = ["deleteRouter"];
@@ -3773,11 +3955,11 @@ export const getDeleteRouterMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof deleteRouter>>,
-    { id: number }
+    { id: number; data: BodyType<DeviceRemovalRevision> }
   > = (props) => {
-    const { id } = props ?? {};
+    const { id, data } = props ?? {};
 
-    return deleteRouter(id, requestOptions);
+    return deleteRouter(id, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -3786,27 +3968,27 @@ export const getDeleteRouterMutationOptions = <
 export type DeleteRouterMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteRouter>>
 >;
-
-export type DeleteRouterMutationError = ErrorType<unknown>;
+export type DeleteRouterMutationBody = BodyType<DeviceRemovalRevision>;
+export type DeleteRouterMutationError = ErrorType<void | DeviceRemovalReceipt>;
 
 /**
- * @summary Delete a router
+ * @summary Delete a single router with its reviewed one-device revision (admin only)
  */
 export const useDeleteRouter = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void | DeviceRemovalReceipt>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteRouter>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<DeviceRemovalRevision> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof deleteRouter>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<DeviceRemovalRevision> },
   TContext
 > => {
   return useMutation(getDeleteRouterMutationOptions(options));

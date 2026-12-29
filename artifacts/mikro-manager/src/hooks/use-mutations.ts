@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { 
-  useCreateRouter, useUpdateRouter, useDeleteRouter, getListRoutersQueryKey, getGetRouterQueryKey,
+  useCreateRouter, useUpdateRouter, getListRoutersQueryKey, getGetRouterQueryKey,
   useCreateGroup, useUpdateGroup, useDeleteGroup, getListGroupsQueryKey, getGetGroupQueryKey, useAddGroupMember, useRemoveGroupMember, getGetGroupsCountsQueryKey,
   useCreateSnippet, useUpdateSnippet, useDeleteSnippet, getListSnippetsQueryKey, getGetSnippetQueryKey,
   useCreateJob, useUpdateJob, useCancelJob, useRerunJob, useDeleteJob, getListJobsQueryKey, getGetJobQueryKey,
@@ -26,11 +26,7 @@ export function useRoutersMutations() {
     }
   });
 
-  const deleteRouter = useDeleteRouter({
-    mutation: { onSuccess: () => qc.invalidateQueries({ queryKey: getListRoutersQueryKey() }) }
-  });
-
-  return { createRouter, updateRouter, deleteRouter };
+  return { createRouter, updateRouter };
 }
 
 export function useGroupsMutations() {

@@ -5,14 +5,17 @@ import {
   configBackupsTable as backups,
   driftResultsTable as drift,
 } from "@workspace/db";
-import { eq, desc, sql, isNotNull } from "drizzle-orm";
+import { and, eq, desc, sql, isNotNull, inArray } from "drizzle-orm";
 import { PreviewSmartGroupBody, type SmartFilter } from "@workspace/api-zod";
 
 // Read only inventory metadata. A rule must never initiate a scan or load a
 // configuration, credential, connection log or diff into a membership preview.
-export async function inventoryFacts() {
-  const [devices, latest, dates, checks] = await Promise.all([
-    db
+export async function inventoryFacts(
+  source: Pick<typeof db, "select" | "selectDistinctOn"> = db,
+  ids?: number[],
+) {
+  const queries = [
+    source
       .select({
         id: routers.id,
         name: routers.name,
@@ -22,13 +25,14 @@ export async function inventoryFacts() {
         osVersion: routers.osVersion,
       })
       .from(routers)
+      .where(ids && inArray(routers.id, ids))
       .orderBy(routers.id),
-    db
+    source
       .selectDistinctOn([reach.routerId], { id: reach.routerId, value: reach.lastReachable })
       .from(reach)
-      .where(isNotNull(reach.lastCheckedAt))
+      .where(and(isNotNull(reach.lastCheckedAt), ids && inArray(reach.routerId, ids)))
       .orderBy(reach.routerId, desc(reach.lastCheckedAt)),
-    db
+    source
       .select({
         id: backups.routerId,
         at: sql<number>`extract(epoch from max(coalesce(${backups.lastSeenAt},${backups.createdAt})))*1000`.mapWith(
@@ -36,13 +40,19 @@ export async function inventoryFacts() {
         ),
       })
       .from(backups)
-      .where(eq(backups.status, "success"))
+      .where(and(eq(backups.status, "success"), ids && inArray(backups.routerId, ids)))
       .groupBy(backups.routerId),
-    db
+    source
       .select({ id: drift.routerId, value: sql<boolean>`bool_or(not ${drift.inSync})` })
       .from(drift)
+      .where(ids && inArray(drift.routerId, ids))
       .groupBy(drift.routerId),
-  ]);
+  ] as const;
+  // A transaction owns one pg connection. Never submit overlapping reads
+  // on that connection; keep the normal pooled lookup parallel.
+  const [devices, latest, dates, checks] = source === db
+    ? await Promise.all(queries)
+    : [await queries[0], await queries[1], await queries[2], await queries[3]] as const;
   const online = new Map(latest.map((x) => [x.id, x.value])),
     saved = new Map(dates.map((x) => [x.id, x.at])),
     changed = new Map(checks.map((x) => [x.id, x.value]));

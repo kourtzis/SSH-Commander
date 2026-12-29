@@ -5,6 +5,7 @@
 import { Router, type IRouter } from "express";
 import { logAudit } from "../lib/audit.js";
 import { deviceOverview } from "./device-overview.js";
+import deviceRemoval from "./device-removal.js";
 import { db, routersTable, deviceReachabilityTable, encryptSecret } from "@workspace/db";
 import { eq, inArray, and, gte, sql } from "drizzle-orm";
 import { CreateRouterBody, UpdateRouterBody } from "@workspace/api-zod";
@@ -169,15 +170,8 @@ router.put("/routers/:id", async (req, res) => {
   res.json(sanitizeRouter(updated));
 });
 
-// DELETE /routers/:id — Remove a router
-router.delete("/routers/:id", async (req, res) => {
-  await requireAdminAuth(req);
-  const id = parseInt(req.params.id);
-  if (isNaN(id)) { res.status(400).json({ error: "Invalid router id" }); return; }
-  await db.delete(routersTable).where(eq(routersTable.id, id));
-  void logAudit(req, "router.delete", { resourceType: "router", resourceId: id });
-  res.json({ message: "Router deleted" });
-});
+// Single and bulk deletion share the same preview and transaction guard.
+router.use(deviceRemoval);
 
 // POST /routers/import — Bulk import routers from CSV/Excel data.
 // Attempts a single batch insert first; if that fails (e.g. duplicate name),
