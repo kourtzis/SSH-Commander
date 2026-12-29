@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.1.0** · [Release notes](CHANGELOG.md)
+**Version 3.1.1** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -17,6 +17,7 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 ### Runbooks and fleet changes
 
 - **Automation → Runbooks & changes**: select a saved Job Template, bind inventory inputs, choose the pre-check failure path and preview per-device differences. A second person must approve; the requester releases. Track starts in Calendar and outcomes in History.
+- **Rechecking a proposal**: Approve, Release and the final start button wait for a fresh inspection. You can still reject or withdraw. A successful check never starts the change on its own.
 - **Changed proposals**: if the snapshot no longer matches, the reviewer can reject the request or the requester can withdraw it. Submit a fresh proposal instead of approving or releasing the old one. See the [simulated checks](artifacts/mikro-manager/e2e/README.md#runbooks-and-topology).
 - **Fleet → Topology**: document sites and links, filter affected devices, and open a device from the keyboard-accessible map or list.
 - **Change records**: inspect batches, compare snapshots, add notes, export a redacted report and plan separately approved recovery.
@@ -616,6 +617,8 @@ These are read by the API server container at startup. Production deployments **
 ---
 
 ## Upgrading
+
+**3.1.1:** No schema or configuration changes from 3.1.0. Refresh open approval tabs after updating.
 
 **3.1.0:** No database changes from 3.0.0. Drain active runs before upgrading. Review any earlier Cisco hostname runbooks and withdraw pending requests; these templates cannot run as configuration changes. Refresh open tabs before scheduling.
 

@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.1.0";
+export const APP_VERSION = "3.1.1";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.1.1",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Approval and release during a proposal recheck",
+        items: [
+          "Approval and release now wait for a fresh inspection when a proposal is reopened. Cached details stay hidden while the check runs. Rejection and withdrawal remain available.",
+          "If a recheck starts while the release confirmation is open, the start button waits. A valid result enables it again without starting anything. A mismatch closes the dialog.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.1.0",
     date: "2026-12-29",

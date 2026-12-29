@@ -12,6 +12,15 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.1.1] - 2026-12-29
+
+### Approval and release during a proposal recheck
+
+- Approval and release now wait for a fresh inspection when a proposal is reopened. Cached details stay hidden while the check runs. Rejection and withdrawal remain available.
+- If a recheck starts while the release confirmation is open, the start button waits. A valid result enables it again without starting anything. A mismatch closes the dialog.
+
+---
+
 ## [3.1.0] - 2026-12-29
 
 ### Maintenance window overlap warnings

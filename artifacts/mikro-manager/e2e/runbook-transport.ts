@@ -183,6 +183,23 @@ export function createTransport(
   const changes: ChangeRecord[] = [];
   const writes: { actor: Actor; path: string; body: unknown }[] = [];
   const stale = new Set<number>();
+  const held = new Map<number, Promise<void>>();
+  // Hold just the selected read, not the inbox or unrelated API requests.
+  // Resolve the response against the snapshot state at delivery time.
+  function holdInspection(id: number) {
+    if (held.has(id)) throw new Error(`Inspection ${id} already held`);
+    let unblock!: () => void;
+    held.set(
+      id,
+      new Promise<void>((resolve) => {
+        unblock = resolve;
+      }),
+    );
+    return () => {
+      held.delete(id);
+      unblock();
+    };
+  }
   if (initial !== "empty") {
     const previous = record(original, { bookId: original.id, values: { node: "north-new" } });
     if (initial === "approved") approve(previous);
@@ -322,8 +339,9 @@ export function createTransport(
     }
     throw new Error(`Unexpected simulated request: ${actor} ${method} ${path}`);
   }
-  function respond(actor: Actor, method: string, path: string, body?: unknown) {
+  async function respond(actor: Actor, method: string, path: string, body?: unknown) {
     const inspection = /^\/api\/governance\/reviews\/(\d+)$/.exec(path);
+    if (method === "GET" && inspection) await held.get(Number(inspection[1]));
     if (method === "GET" && inspection && stale.has(Number(inspection[1]))) {
       return {
         status: 409,
@@ -332,5 +350,5 @@ export function createTransport(
     }
     return { status: 200, json: resolve(actor, method, path, body) };
   }
-  return { respond, writes, invalidateSnapshot: (id: number) => stale.add(id) };
+  return { respond, writes, holdInspection, invalidateSnapshot: (id: number) => stale.add(id) };
 }

@@ -135,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `3.1.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `3.1.1` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.1.1: Never allow cached inspection data alone to enable approval, release or the final start confirmation during a recheck.
 - v3.1.0: Preview only authorized scheduled runbooks, never expose matching information through shared approval records or count hidden schedules. Window estimates are not reservations. The queue controls dispatch. Configuration runbooks are RouterOS-only.
 - v3.0.0: Runbooks use reviewed, bounded setting templates only. Revalidate the exact target set and rendered plan on release and dispatch. Never infer topology, replay ambiguous writes or restore devices from a database backup. CHANGE_TEST_DB is only for a disposable local change_test instance. See docs/runbooks.md.
 - v2.5.0: Only durable queue claims may start device work. Parent, targets and review or queue entries commit together. Never replay a lost prompt or an ambiguous operation. Check both transport paths. QUEUE_TEST_DB is for a disposable socket-only queue_test database. Keep both Docker Compose databases private and test the same built image before push.

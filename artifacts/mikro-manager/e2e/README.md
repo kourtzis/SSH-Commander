@@ -33,4 +33,6 @@ The changed-proposal checks first inspect a valid pending or approved request. R
 
 The map-limit check starts with 151 simulated devices and verifies the fallback list reaches the final device. Typing `Router` removes one switch and restores the 150-device map without moving focus. Only connections between visible devices should remain in the map and connection list. Run just this check by appending `runbooks.spec.ts -g "151 devices"` to `test:navigation`.
 
+The delayed inspection checks hold the response to an already inspected proposal. They verify that both decision buttons wait for revalidation and that an open release confirmation cannot start a change during a focus refresh. They cover both a valid response and a mismatch. Filter with `runbooks.spec.ts -g "during a recheck"`.
+
 All API requests are intercepted before navigation. The simulated release completes immediately; no application server, database, accounts, device credentials or live routers are needed. To run only the original navigation checks, append `navigation.spec.ts` to `test:navigation`.

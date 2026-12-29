@@ -14,7 +14,7 @@ async function signIn(page: Page, api: ReturnType<typeof createTransport>, actor
     }
     let response;
     try {
-      response = api.respond(actor, request.method(), pathname, request.postDataJSON());
+      response = await api.respond(actor, request.method(), pathname, request.postDataJSON());
     } catch (error) {
       await route.abort();
       throw error;
@@ -239,6 +239,87 @@ for (const actor of ["reviewer", "requester"] as const) {
     ]);
   });
 }
+
+for (const actor of ["reviewer", "requester"] as const) {
+  test(`a cached inspection cannot authorize the ${actor} during a recheck`, async ({ page }) => {
+    const reviewing = actor === "reviewer";
+    const api = createTransport(reviewing ? "pending" : "approved");
+    await signIn(page, api, actor);
+    await page.goto("/governance?tab=approvals&review=7");
+    const command = page.getByText("/system identity set name=north-new", { exact: true });
+    const start = button(page, reviewing ? "Approve" : "Release approved change");
+    const safe = button(page, reviewing ? "Reject" : "Withdraw");
+    const reason = page.getByRole("textbox", { name: "Decision reason" });
+    await expect(command).toBeVisible();
+    if (reviewing) await reason.fill("Checked target");
+    await expect(start).toBeEnabled();
+    for (const mismatch of [false, true]) {
+      await button(page, "Close").press("Enter");
+      const deliver = api.holdInspection(7);
+      try {
+        const request = page.waitForRequest("**/api/governance/reviews/7");
+        await button(page, "Inspect change").press("Enter");
+        await request;
+        if (reviewing) await reason.fill("Checked target");
+        await expect(page.getByText("Checking the snapshot…", { exact: true })).toBeVisible();
+        await expect(command).toHaveCount(0);
+        await expect(safe).toBeEnabled();
+        await expect(start).toBeDisabled();
+        await start.evaluate((element: HTMLButtonElement) => element.click());
+        await expect(page.getByRole("alertdialog")).toHaveCount(0);
+        if (mismatch) api.invalidateSnapshot(7);
+      } finally {
+        deliver();
+      }
+      if (mismatch) {
+        await expect(page.getByText(/The snapshot no longer matches/)).toBeVisible();
+        await expect(start).toBeDisabled();
+        await expect(command).toHaveCount(0);
+      } else {
+        await expect(command).toBeVisible();
+        await expect(start).toBeEnabled();
+      }
+      expect(api.writes).toEqual([]);
+    }
+  });
+}
+
+test("an open release confirmation cannot start a change during a recheck", async ({ page }) => {
+  const api = createTransport("approved");
+  await signIn(page, api, "requester");
+  await page.goto("/governance?tab=approvals&review=7");
+  const release = button(page, "Release approved change");
+  await expect(release).toBeEnabled();
+  await release.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Release this exact change?" });
+  const confirm = dialog.getByRole("button", { name: "Start approved change" });
+  await expect(confirm).toBeEnabled();
+  for (const mismatch of [false, true]) {
+    const deliver = api.holdInspection(7);
+    try {
+      // Exercise the application's normal refetch-on-focus subscription.
+      const request = page.waitForRequest("**/api/governance/reviews/7");
+      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+      await request;
+      await expect(confirm).toBeDisabled();
+      await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
+      await confirm.evaluate((element: HTMLButtonElement) => element.click());
+      await expect(dialog).toBeVisible();
+      if (mismatch) api.invalidateSnapshot(7);
+    } finally {
+      deliver();
+    }
+    if (mismatch) {
+      await expect(dialog).toBeHidden();
+      await expect(page.getByText(/The snapshot no longer matches/)).toBeVisible();
+      await expect(release).toBeDisabled();
+      await expect(button(page, "Withdraw")).toBeEnabled();
+    } else {
+      await expect(confirm).toBeEnabled();
+    }
+    expect(api.writes).toEqual([]);
+  }
+});
 
 test("recovery preserves evidence and creates a linked record needing a new approval", async ({ page }) => {
   const api = createTransport("completed");

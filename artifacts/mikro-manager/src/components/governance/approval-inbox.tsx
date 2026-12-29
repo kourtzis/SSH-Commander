@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   decideChange,
@@ -9,6 +9,17 @@ import {
   type ReviewRequirements,
 } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils";
@@ -90,24 +101,37 @@ function Requirements({ current }: { current: ReviewRequirements }) {
   );
 }
 function Inspection({ r }: { r: ChangeReview }) {
-  const { data, isError } = useInspectChange(r.id, {
-    query: { queryKey: getInspectChangeQueryKey(r.id), retry: false, staleTime: 0 },
+  const queryKey = getInspectChangeQueryKey(r.id);
+  const { data, isError, fetchStatus, isFetchedAfterMount } = useInspectChange(r.id, {
+    query: { queryKey, retry: false, staleTime: 0, refetchOnMount: "always" },
   });
   const [reason, setReason] = useState(""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [confirming, setConfirming] = useState(false);
+  const withdraw = useRef<HTMLButtonElement>(null);
   const client = useQueryClient();
-  const confirm = useConfirm();
+  // Cached data is still present on a background fetch, even when paused
+  // offline. Never offer it as a successfully revalidated inspection.
+  const checking = !isFetchedAfterMount || fetchStatus !== "idle";
+  const ready = !busy && !checking && !isError && !!data;
+  useEffect(() => {
+    if (isError) setConfirming(false);
+  }, [isError]);
+
+  function current() {
+    // A refetch can start before React commits the disabled button state.
+    const live = client.getQueryState(queryKey);
+    return (
+      ready &&
+      live?.status === "success" &&
+      live.fetchStatus === "idle" &&
+      !live.isInvalidated &&
+      live.data === data
+    );
+  }
   async function decide(action: string) {
-    if (
-      action === "release" &&
-      !(await confirm({
-        title: "Release this exact change?",
-        description: `Start a live ${r.kind} on ${r.count} reviewed devices. This can interrupt connectivity.`,
-        confirmLabel: "Start approved change",
-      }))
-    )
-      return;
+    if (busy || ((action === "approve" || action === "release") && !current())) return;
     setBusy(true);
     setError("");
     try {
@@ -125,7 +149,7 @@ function Inspection({ r }: { r: ChangeReview }) {
         <p role="alert">
           The snapshot no longer matches. Withdraw or reject this request and submit a fresh change.
         </p>
-      ) : !data ? (
+      ) : checking || !data ? (
         <p role="status">Checking the snapshot…</p>
       ) : (
         <>
@@ -170,7 +194,7 @@ function Inspection({ r }: { r: ChangeReview }) {
                 placeholder="Explain your decision without including secrets"
               />
             </label>
-            <Button disabled={!data || isError || reason.trim().length < 3} onClick={() => decide("approve")}>
+            <Button disabled={!ready || reason.trim().length < 3} onClick={() => decide("approve")}>
               Approve
             </Button>
             <Button variant="outline" disabled={reason.trim().length < 3} onClick={() => decide("reject")}>
@@ -179,12 +203,39 @@ function Inspection({ r }: { r: ChangeReview }) {
           </>
         )}
         {r.mine && r.state === "approved" && (
-          <Button disabled={!data || isError} onClick={() => decide("release")}>
-            Release approved change
-          </Button>
+          <AlertDialog
+            open={confirming && !isError}
+            onOpenChange={(open) => setConfirming(open && current())}
+          >
+            <AlertDialogTrigger asChild>
+              <Button disabled={!ready}>Release approved change</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent
+              onCloseAutoFocus={(event) => {
+                if (!ready && withdraw.current) {
+                  event.preventDefault();
+                  withdraw.current.focus();
+                }
+              }}
+            >
+              <AlertDialogHeader>
+                <AlertDialogTitle>Release this exact change?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Start a live {r.kind} on {r.count} reviewed devices. This can interrupt connectivity.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {checking && <p role="status">Checking the snapshot…</p>}
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction disabled={!ready} onClick={() => decide("release")}>
+                  Start approved change
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
         {r.mine && (
-          <Button variant="outline" onClick={() => decide("withdraw")}>
+          <Button ref={withdraw} variant="outline" onClick={() => decide("withdraw")}>
             Withdraw
           </Button>
         )}
