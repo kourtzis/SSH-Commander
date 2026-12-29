@@ -179,4 +179,69 @@ for (const role of ["admin", "operator"] as const) {
     await expect(drawer).toBeHidden();
     await expect(trigger).toBeFocused();
   });
+
+  test(`${role}: tablet rotation preserves the page and collapsed groups`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.use.viewport?.width !== 768, "Tablet profile only");
+    const portrait = { width: 767, height: 768 };
+    await page.setViewportSize(portrait);
+    await fixtures(page, role, 0);
+    await page.goto("/jobs/17");
+    const heading = page.getByRole("heading", { name: "Example job" });
+    await expect(heading).toBeVisible();
+
+    const trigger = page.getByRole("button", { name: "Open menu" });
+    const drawer = page.getByRole("dialog", { name: "Main navigation" });
+    // The sheet backdrop is a separate, unlabelled portal beside the dialog.
+    const overlay = page.locator("body > .fixed.inset-0[data-state]");
+    const desktop = page.getByRole("complementary");
+    const nav = await openMenu(page, true);
+    const fleet = nav.getByRole("button", { name: "Fleet" });
+    const devices = nav.getByRole("link", { name: "Devices" });
+    async function expectCollapsedFleet() {
+      await expect(fleet).toHaveAttribute("aria-expanded", "false");
+      await expect(devices).toBeHidden();
+    }
+
+    await expect(overlay).toBeVisible();
+    await expect(devices).toBeVisible();
+    await fleet.press("Space");
+    await expectCollapsedFleet();
+    await expect(fleet).toBeFocused();
+
+    await page.setViewportSize({ width: 768, height: 767 });
+    await openMenu(page, false);
+    await expect(drawer).toBeHidden();
+    await expect(overlay).toHaveCount(0);
+    await expectCollapsedFleet();
+    await expect(page).toHaveURL("/jobs/17");
+    await expect(heading).toBeVisible();
+
+    // Tab from the dismissed drawer, without forcing focus onto the sidebar.
+    const focusedItem = desktop.locator("nav :focus");
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press("Tab");
+      if (await focusedItem.count()) break;
+    }
+    await expect(focusedItem).toBeVisible();
+
+    await page.setViewportSize(portrait);
+    await expect(desktop).toBeHidden();
+    await expect(trigger).toBeVisible();
+    await expect(drawer).toBeHidden();
+    await expect(overlay).toHaveCount(0);
+    await expect(page).toHaveURL("/jobs/17");
+    await openMenu(page, true);
+    await expect(overlay).toBeVisible();
+    await expectCollapsedFleet();
+    await fleet.press("Enter");
+    await expect(devices).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(overlay).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(page).toHaveURL("/jobs/17");
+    await expect(heading).toBeVisible();
+  });
 }
