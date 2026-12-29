@@ -101,6 +101,8 @@ import type {
   ImportRoutersRequest,
   ImportRoutersResponse,
   InboxAction,
+  InboxSnoozeRequest,
+  InboxSnoozeResult,
   InspectOperationsParams,
   JobBlueprintRecord,
   LaunchTemplate,
@@ -2469,6 +2471,92 @@ export function useListFleetInbox<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Defer one eligible inbox occurrence for this account, or return it early with zero minutes
+ */
+export const getSetInboxSnoozeUrl = () => {
+  return `/api/fleet/snooze`;
+};
+
+export const setInboxSnooze = async (
+  inboxSnoozeRequest: InboxSnoozeRequest,
+  options?: RequestInit,
+): Promise<InboxSnoozeResult> => {
+  return customFetch<InboxSnoozeResult>(getSetInboxSnoozeUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(inboxSnoozeRequest),
+  });
+};
+
+export const getSetInboxSnoozeMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setInboxSnooze>>,
+    TError,
+    { data: BodyType<InboxSnoozeRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setInboxSnooze>>,
+  TError,
+  { data: BodyType<InboxSnoozeRequest> },
+  TContext
+> => {
+  const mutationKey = ["setInboxSnooze"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setInboxSnooze>>,
+    { data: BodyType<InboxSnoozeRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return setInboxSnooze(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetInboxSnoozeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setInboxSnooze>>
+>;
+export type SetInboxSnoozeMutationBody = BodyType<InboxSnoozeRequest>;
+export type SetInboxSnoozeMutationError = ErrorType<void>;
+
+/**
+ * @summary Defer one eligible inbox occurrence for this account, or return it early with zero minutes
+ */
+export const useSetInboxSnooze = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setInboxSnooze>>,
+    TError,
+    { data: BodyType<InboxSnoozeRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setInboxSnooze>>,
+  TError,
+  { data: BodyType<InboxSnoozeRequest> },
+  TContext
+> => {
+  return useMutation(getSetInboxSnoozeMutationOptions(options));
+};
 
 export const getSaveInboxReceiptUrl = () => {
   return `/api/fleet/receipts`;

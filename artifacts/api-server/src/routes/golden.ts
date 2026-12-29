@@ -22,6 +22,11 @@ import { logAudit } from "../lib/audit.js";
 
 const router: IRouter = Router();
 
+// Incident revisions are internal to the inbox, not part of the drift API.
+function publicResult({ incidentRevision: _, ...result }: typeof driftResultsTable.$inferSelect) {
+  return result;
+}
+
 async function goldenWithStats(golden: typeof goldenConfigsTable.$inferSelect, groupName: string) {
   const memberIds = await resolveRouterIds([], [golden.groupId]);
   const results = await db
@@ -144,7 +149,7 @@ router.post("/golden-configs/:id/check", async (req, res) => {
     resourceName: golden.name,
     details: { checked: summary.checked, drifted: summary.drifted, skipped: summary.skipped },
   });
-  res.json(summary);
+  res.json({ ...summary, results: summary.results.map(publicResult) });
 });
 
 // GET /golden-configs/:id/results — latest verdicts (drifted first).
@@ -158,7 +163,7 @@ router.get("/golden-configs/:id/results", async (req, res) => {
   const rows = await db.select().from(driftResultsTable)
     .where(eq(driftResultsTable.goldenConfigId, id))
     .orderBy(driftResultsTable.inSync, driftResultsTable.routerName);
-  res.json(rows);
+  res.json(rows.map(publicResult));
 });
 
 export default router;

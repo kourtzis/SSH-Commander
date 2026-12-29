@@ -848,17 +848,60 @@ export interface FleetRecord {
   href: string;
   seen?: boolean;
   acknowledged?: boolean;
+  /** Event identity for a deferrable item */
+  occurrence?: string | null;
+  snoozedUntil?: string | null;
 }
 
 export interface FleetPage {
   items: FleetRecord[];
   total: number;
   unread: number;
+  viewerId?: number;
+  serverTime?: string;
+  snoozed?: number;
+  nextReturnAt?: string | null;
+}
+
+export type InboxSnoozeRequestMinutes =
+  (typeof InboxSnoozeRequestMinutes)[keyof typeof InboxSnoozeRequestMinutes];
+
+export const InboxSnoozeRequestMinutes = {
+  NUMBER_0: 0,
+  NUMBER_15: 15,
+  NUMBER_60: 60,
+  NUMBER_240: 240,
+  NUMBER_1440: 1440,
+} as const;
+
+export interface InboxSnoozeRequest {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  viewerId: number;
+  /**
+   * @minLength 1
+   * @maxLength 180
+   */
+  key: string;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  occurrence: string;
+  minutes: InboxSnoozeRequestMinutes;
+}
+
+export interface InboxSnoozeResult {
+  snoozedUntil: string | null;
 }
 
 export interface InboxAction {
   key: string;
   action: string;
+  viewerId?: number;
+  occurrence?: string;
 }
 
 export interface FleetDay {
@@ -2724,6 +2767,7 @@ export const ListFleetInboxFilter = {
   unread: "unread",
   acknowledged: "acknowledged",
   open: "open",
+  snoozed: "snoozed",
 } as const;
 
 export type GetGroupsCounts200 = {

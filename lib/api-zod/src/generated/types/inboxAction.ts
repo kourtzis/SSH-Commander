@@ -9,4 +9,6 @@
 export interface InboxAction {
   key: string;
   action: string;
+  viewerId?: number;
+  occurrence?: string;
 }

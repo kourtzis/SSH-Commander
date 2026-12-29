@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Personal alert snoozes",
+        items: [
+          "In Alerts → Inbox, snooze an eligible item for 15 minutes, 1 hour, 4 hours or 24 hours. Open Snoozed for local return times or choose Bring back. Retry a failed save without losing the item.",
+          "Snoozing temporarily removes the item from your active list and unread count without acknowledging it or changing delivery. Only still-relevant items return. New incidents, prompts, active upgrades, approvals and compliance findings stay visible.",
+          "Repeat deliveries keep the group's read and acknowledgement state. An unchanged drift check preserves your snooze; a changed or recurring difference appears immediately.",
+        ],
+      },
+      {
         title: "Unsaved batch job warning",
         items: [
           "When leaving a modified job, going Back or signing out, choose Stay to keep editing or Discard to leave without saving or running the job.",

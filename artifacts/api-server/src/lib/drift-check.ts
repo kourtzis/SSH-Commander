@@ -15,7 +15,7 @@ import {
   configBackupsTable,
   routersTable,
 } from "@workspace/db";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { resolveRouterIds } from "./resolve-routers.js";
 import { normalizeForCompare, computeConfigDiff } from "./config-normalize.js";
 import { emitAlert } from "./alerts.js";
@@ -86,6 +86,16 @@ export async function runDriftCheckForGolden(golden: GoldenRow): Promise<DriftCh
         addedLines: cmp.addedLines,
         removedLines: cmp.removedLines,
         diff: cmp.inSync ? null : cmp.diff,
+        // Use the previous committed verdict within the upsert. Ignore the
+        // patch's display labels (notably backup #) before the first hunk.
+        // A recovery followed by the very same difference is a new incident.
+        incidentRevision: sql`case
+          when excluded.in_sync then drift_results.incident_revision
+          when drift_results.in_sync or
+            substring(drift_results.diff from position(E'\\n@@ ' in drift_results.diff))
+            is distinct from substring(excluded.diff from position(E'\\n@@ ' in excluded.diff))
+          then coalesce(drift_results.incident_revision, 0) + 1
+          else drift_results.incident_revision end`,
         checkedAt: new Date(),
       },
     }).returning();

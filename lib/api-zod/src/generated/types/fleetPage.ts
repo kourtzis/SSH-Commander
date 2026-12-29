@@ -11,4 +11,8 @@ export interface FleetPage {
   items: FleetRecord[];
   total: number;
   unread: number;
+  viewerId?: number;
+  serverTime?: string;
+  snoozed?: number;
+  nextReturnAt?: string | null;
 }

@@ -15,4 +15,7 @@ export interface FleetRecord {
   href: string;
   seen?: boolean;
   acknowledged?: boolean;
+  /** Event identity for a deferrable item */
+  occurrence?: string | null;
+  snoozedUntil?: string | null;
 }

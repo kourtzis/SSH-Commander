@@ -250,7 +250,7 @@ paths:
       tags: [health]
       parameters:
         - { name: kind, in: query, required: false, schema: { type: string, enum: [prompts, outages, failures, drift, backups, upgrades, alerts] } }
-        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, acknowledged, open] } }
+        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, acknowledged, open, snoozed] } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 1000000 } }
       responses:
         "200":
@@ -263,6 +263,28 @@ paths:
         "403": { description: Permission denied }
         "404": { description: Record unavailable }
         "429": { description: Rate limit reached }
+  /fleet/snooze:
+    put:
+      operationId: setInboxSnooze
+      tags: [health]
+      summary: Defer one eligible inbox occurrence for this account, or return it early with zero minutes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InboxSnoozeRequest' }
+      responses:
+        '200':
+          description: Server-calculated return time, or null for an early return
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboxSnoozeResult' }
+        '400': { description: Invalid selection or duration }
+        '401': { description: Sign in required }
+        '403': { description: Session or permission changed }
+        '404': { description: Event unavailable or no longer eligible }
+        '429': { description: Rate limit reached }
+        '503': { description: Could not update the inbox }
   /fleet/receipts:
     put:
       operationId: saveInboxReceipt
@@ -2947,6 +2969,8 @@ components:
         href: { type: string }
         seen: { type: boolean }
         acknowledged: { type: boolean }
+        occurrence: { type: string, nullable: true, description: Event identity for a deferrable item }
+        snoozedUntil: { type: string, nullable: true }
     FleetPage:
       type: object
       required: [items, total, unread]
@@ -2954,12 +2978,31 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/FleetRecord" } }
         total: { type: integer }
         unread: { type: integer }
+        viewerId: { type: integer }
+        serverTime: { type: string }
+        snoozed: { type: integer }
+        nextReturnAt: { type: string, nullable: true }
+    InboxSnoozeRequest:
+      type: object
+      required: [viewerId, key, occurrence, minutes]
+      properties:
+        viewerId: { type: integer, minimum: 1, maximum: 2147483647 }
+        key: { type: string, minLength: 1, maxLength: 180 }
+        occurrence: { type: string, minLength: 1, maxLength: 100 }
+        minutes: { type: integer, enum: [0, 15, 60, 240, 1440] }
+    InboxSnoozeResult:
+      type: object
+      required: [snoozedUntil]
+      properties:
+        snoozedUntil: { type: string, nullable: true }
     InboxAction:
       type: object
       required: [key, action]
       properties:
         key: { type: string }
         action: { type: string }
+        viewerId: { type: integer }
+        occurrence: { type: string }
     FleetDay:
       type: object
       required: [day, checks, reachable, finished, successful]

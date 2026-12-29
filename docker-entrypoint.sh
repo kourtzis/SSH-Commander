@@ -170,6 +170,7 @@ const { Client } = require('pg');
       diff text,\
       checked_at timestamptz NOT NULL DEFAULT now()\
     )\",
+    \"ALTER TABLE drift_results ADD COLUMN IF NOT EXISTS incident_revision integer\",
     \"CREATE UNIQUE INDEX IF NOT EXISTS uq_drift_results_golden_router ON drift_results (golden_config_id, router_id)\",
     \"CREATE INDEX IF NOT EXISTS idx_drift_results_router_id ON drift_results (router_id)\",
     \"CREATE TABLE IF NOT EXISTS upgrade_runs (\
@@ -238,6 +239,8 @@ const { Client } = require('pg');
     \"ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS outcomes jsonb\",
     \"CREATE TABLE IF NOT EXISTS fleet_preferences(user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,days integer NOT NULL,widgets text[] NOT NULL)\",
     \"CREATE TABLE IF NOT EXISTS inbox_marks(user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,event_key text NOT NULL,seen boolean NOT NULL,acknowledged boolean NOT NULL,changed_at timestamptz NOT NULL DEFAULT now(),CONSTRAINT inbox_marks_user_id_event_key_pk PRIMARY KEY(user_id,event_key))\",
+    // 3.5.0: optional personal snooze; keep existing read and acknowledgement marks.
+    \"ALTER TABLE inbox_marks ADD COLUMN IF NOT EXISTS occurrence text, ADD COLUMN IF NOT EXISTS snoozed_until timestamptz\",
     \"CREATE TABLE IF NOT EXISTS health_monitors(router_id integer PRIMARY KEY REFERENCES routers(id) ON DELETE CASCADE,enabled boolean NOT NULL DEFAULT false,interval_minutes integer NOT NULL,next_at timestamptz NOT NULL DEFAULT now(),failures integer NOT NULL DEFAULT 0,version integer NOT NULL DEFAULT 1)\",
     \"CREATE INDEX IF NOT EXISTS idx_monitor_due ON health_monitors(enabled,next_at)\",
     \"CREATE TABLE IF NOT EXISTS health_samples(id serial PRIMARY KEY,router_id integer NOT NULL REFERENCES routers(id) ON DELETE CASCADE,at timestamptz NOT NULL DEFAULT now(),status text NOT NULL,snapshot jsonb)\",

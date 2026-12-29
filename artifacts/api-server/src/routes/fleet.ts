@@ -3,9 +3,9 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { z } from "zod/v4";
 import { getCurrentUser, requireAuth, requireAdminAuth } from "../lib/auth.js";
 import { logAudit } from "../lib/audit.js";
-import { summary, fleetPage, kinds, receipt, widgets, savePreferences } from "../lib/fleet-insights.js";
+import { summary, fleetPage, kinds, receipt, snooze, widgets, savePreferences } from "../lib/fleet-insights.js";
 import { deviceHealth, setMonitor } from "../lib/health-monitor.js";
-import { SetSetupVisibilityBody } from "@workspace/api-zod";
+import { SetSetupVisibilityBody, SetInboxSnoozeBody } from "@workspace/api-zod";
 import { firstSetup, saveSetupVisibility } from "../lib/first-setup.js";
 import { childLogger } from "../lib/logger.js";
 const router: IRouter = Router();
@@ -17,7 +17,7 @@ const offset = z.coerce.number().int().min(0).max(1000000).default(0);
 const issueQuery = z.object({ kind: z.enum(kinds), days, offset });
 const inboxQuery = z.object({
   kind: z.enum([...kinds, "alerts"]).optional(),
-  filter: z.enum(["all", "unread", "acknowledged", "open"]).optional(),
+  filter: z.enum(["all", "unread", "acknowledged", "open", "snoozed"]).optional(),
   offset,
 });
 const preference = z.object({
@@ -30,6 +30,8 @@ const preference = z.object({
 const mark = z.object({
   key: z.string().min(1).max(180),
   action: z.enum(["read", "unread", "acknowledge", "reopen"]),
+  viewerId: z.number().int().positive().optional(),
+  occurrence: z.string().min(1).max(100).optional(),
 });
 const monitor = z.object({
   enabled: z.boolean(),
@@ -139,11 +141,38 @@ router.get("/fleet/inbox", async (req, res) => {
   }
   res.json(await fleetPage(actor, true, p.data));
 });
+router.put("/fleet/snooze", async (req, res) => {
+  const actor = await viewer(req);
+  const p = SetInboxSnoozeBody.strict().safeParse(req.body);
+  if (!p.success || Object.keys(req.query).length) {
+    res.status(400).json({ error: "Invalid reminder selection." });
+    return;
+  }
+  if ((req as any).apiTokenAuth || p.data.viewerId !== actor.id) {
+    res.status(403).json({ error: "Matching browser session required." });
+    return;
+  }
+  try {
+    const result = await snooze(actor, p.data);
+    if (!result) {
+      res.status(404).json({ error: "Notification no longer available for this action." });
+      return;
+    }
+    res.json(result);
+  } catch {
+    childLogger("inbox").warn("Could not update personal reminder");
+    res.status(503).json({ error: "Could not update this reminder." });
+  }
+});
 router.put("/fleet/receipts", async (req, res) => {
   const actor = await viewer(req),
     p = mark.safeParse(req.body);
   if (!p.success) {
     res.status(400).json({ error: "Invalid notification action" });
+    return;
+  }
+  if (p.data.viewerId !== undefined && p.data.viewerId !== actor.id) {
+    res.status(403).json({ error: "Account changed." });
     return;
   }
   if (!(await receipt(actor, p.data))) {

@@ -35,6 +35,9 @@ export const driftResultsTable = pgTable("drift_results", {
   addedLines: integer("added_lines").notNull().default(0),   // on device, missing from golden
   removedLines: integer("removed_lines").notNull().default(0), // in golden, missing on device
   diff: text("diff"),
+  // Together with the stable result row ID, distinguishes an incident
+  // from a recheck of the same diff. Legacy results start at revision 0.
+  incidentRevision: integer("incident_revision"),
   checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   uniqueIndex("uq_drift_results_golden_router").on(table.goldenConfigId, table.routerId),

@@ -1,5 +1,12 @@
 import { db, type User, fleetPreferences } from "@workspace/db";
-import type { FleetSummary, FleetRecord, FleetDay, InboxAction, FleetPreferences } from "@workspace/api-zod";
+import type {
+  FleetSummary,
+  FleetRecord,
+  FleetDay,
+  InboxAction,
+  InboxSnoozeRequest,
+  FleetPreferences,
+} from "@workspace/api-zod";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { captures, currentCapture } from "./backup-freshness.js";
 
@@ -15,22 +22,27 @@ const recentReach = sql`select distinct on (router_id) router_id, last_reachable
 // only to historical failures: a live outage or prompt must not age out.
 function issues(u: Viewer, days: number) {
   return sql`
- select 'prompt:'||t.id as key,'prompts' as kind,j.name as title,t.router_name||' · Waiting for input' as detail,coalesce(t.started_at,j.created_at) as at,'/jobs/'||j.id as href
+ select 'prompt:'||t.id as key,'prompts' as kind,j.name as title,t.router_name||' · Waiting for input' as detail,coalesce(t.started_at,j.created_at) as at,'/jobs/'||j.id as href,
+   null::text as occurrence
  from job_tasks t join batch_jobs j on j.id=t.job_id where ${scope(u)} and j.status='running' and t.status='waiting_input'
  union all
- select 'down:'||r.id||':'||coalesce(o.id::text,'initial'),'outages',r.name,'Last check unreachable: '||r.ip_address,a.last_checked_at,'/routers/'||r.id
+ select 'down:'||r.id||':'||coalesce(o.id::text,'initial'),'outages',r.name,'Last check unreachable: '||r.ip_address,a.last_checked_at,'/routers/'||r.id,
+   'outage:'||coalesce(o.id::text,'initial:'||extract(epoch from a.last_checked_at)::text)
  from routers r join (${recentReach}) a on a.router_id=r.id left join device_outages o on o.router_id=r.id and o.ended_at is null where not a.last_reachable
  union all
- select 'failed:'||j.id,'failures',j.name,j.failed_tasks||' of '||j.total_tasks||' tasks failed',coalesce(j.completed_at,j.created_at),'/jobs/'||j.id from batch_jobs j
+ select 'failed:'||j.id,'failures',j.name,j.failed_tasks||' of '||j.total_tasks||' tasks failed',coalesce(j.completed_at,j.created_at),'/jobs/'||j.id,
+   'failure:'||extract(epoch from coalesce(j.completed_at,j.created_at))::text from batch_jobs j
  where ${scope(u)} and (j.status='failed' or (j.status='completed' and j.failed_tasks>0)) and coalesce(j.completed_at,j.created_at)>=${cutoff(days)}
  union all
- select 'drift:'||d.golden_config_id||':'||d.router_id,'drift',d.router_name,g.name||' · Configuration differs',d.checked_at,'/drift?baseline='||d.golden_config_id
+ select 'drift:'||d.golden_config_id||':'||d.router_id,'drift',d.router_name,g.name||' · Configuration differs',d.checked_at,'/drift?baseline='||d.golden_config_id,
+   'drift:'||d.id||':'||coalesce(d.incident_revision,0)
  from drift_results d join golden_configs g on g.id=d.golden_config_id where not d.in_sync
  union all
- select 'backup:'||r.id||':'||coalesce(extract(epoch from b.captured)::bigint::text,'none'),'backups',r.name,case when b.captured is null then 'No successful backup · added' else 'Last successful backup' end,coalesce(b.captured,r.created_at),'/backups?device='||r.id
+ select 'backup:'||r.id||':'||coalesce(extract(epoch from b.captured)::bigint::text,'none'),'backups',r.name,case when b.captured is null then 'No successful backup · added' else 'Last successful backup' end,coalesce(b.captured,r.created_at),'/backups?device='||r.id,
+   'backup:'||extract(epoch from coalesce(b.captured,r.created_at))::text
  from routers r left join (${captures}) b on b.router_id=r.id where not ${currentCapture}
  union all
- select 'upgrade:'||t.id,'upgrades',t.router_name,r.name||' · '||replace(t.status::text,'_',' '),coalesce(t.started_at,r.created_at),'/upgrades?run='||r.id
+ select 'upgrade:'||t.id,'upgrades',t.router_name,r.name||' · '||replace(t.status::text,'_',' '),coalesce(t.started_at,r.created_at),'/upgrades?run='||r.id,null
  from upgrade_tasks t join upgrade_runs r on t.run_id=r.id where r.status='running' and t.status in ('pending','backing_up','upgrading','rebooting','verifying')`;
 }
 
@@ -49,9 +61,14 @@ export const deliveryStatus = sql<string>`case
 export const recordedStatus = sql<string>`case
   when status='sent' and error='No enabled channels' then 'no_destination'
   else status::text end`;
-async function feed(u: Viewer) {
-  const members=await (await import('./governance/compliance.js')).policyMembers();
-  const pairs=JSON.stringify([...members].flatMap(([policy,ids])=>[...ids].map(router=>({policy,router}))));
+// A logical row can represent several deliveries in a day. Only the latest
+// occurrence may be snoozed. Unknown/urgent kinds have no occurrence token.
+// An open outage keeps its ID across polling ticks, unlike a new incident.
+async function feed(u: Viewer, clock: SQL = sql`now()`) {
+  const members = await (await import("./governance/compliance.js")).policyMembers();
+  const pairs = JSON.stringify(
+    [...members].flatMap(([policy, ids]) => [...ids].map((router) => ({ policy, router }))),
+  );
   return sql`
  with live as (${issues(u, 30)}), deliveries as (
  select distinct on (identity) identity as key,'alerts' as kind,subject as title,replace(event_type,'_',' ')||' · '||
@@ -61,14 +78,27 @@ async function feed(u: Viewer) {
  when entity_key ~ '^router:[0-9]+$' then '/routers/'||split_part(entity_key,':',2)
  when entity_key ~ '^upgrade:[0-9]+$' then '/upgrades?run='||split_part(entity_key,':',2)
  when entity_key ~ '^golden:[0-9]+$' then '/drift?baseline='||split_part(entity_key,':',2)
- else '/alerts?tab=history' end as href
+ else '/alerts?tab=history' end as href,
+ case when event_type in ('device_down','device_up','job_failed','job_completed','schedule_failed',
+   'backup_failed','drift_detected','upgrade_completed','upgrade_failed') then 'delivery:'||id end as occurrence
  from (select a.*,case when event_type in ('job_failed','schedule_failed') and entity_key like 'job:%' then 'failed:'||split_part(entity_key,':',2)
  else 'event:'||event_type||':'||coalesce(entity_key,md5(subject))||':'||(created_at at time zone 'UTC')::date end as identity
  from (select event_type,subject,${deliveryStatus} as delivery,created_at,entity_key,id from alert_events where status<>'suppressed' and ${visibleAlert(u)} and created_at>=${cutoff(30)}) a) events
  order by identity,created_at desc,id desc),
  findings as (select distinct on (c.policy_id,c.router_id) c.*,r.name,p.definition->>'name' policy from policy_checks c join jsonb_to_recordset(${pairs}::jsonb) as current_members(policy int,router int) on current_members.policy=c.policy_id and current_members.router=c.router_id join compliance_policies p on p.id=c.policy_id and p.revision=c.revision join routers r on r.id=c.router_id where p.retired_at is null order by c.policy_id,c.router_id,c.id desc),
- combined as (select * from live union all select 'policy:'||policy_id||':'||revision||':'||router_id||':'||status,'alerts',policy||' · '||name,case when valid_until<=now() then 'Evidence expired' else status||' · '||evidence end,checked_at,'/governance?tab=findings&device='||router_id from findings where status in ('noncompliant','unknown') or valid_until<=now() union all select d.* from deliveries d where not exists(select 1 from live l where l.key=d.key or (l.kind='outages' and d.key like 'event:device_down:%' and d.href=l.href)))
- select c.*,coalesce(m.seen,false) as seen,coalesce(m.acknowledged,false) as acknowledged from combined c left join inbox_marks m on m.user_id=${u.id} and m.event_key=c.key`;
+ combined as (
+   select * from live
+   union all select 'policy:'||policy_id||':'||revision||':'||router_id||':'||status,'alerts',policy||' · '||name,
+     case when valid_until<=now() then 'Evidence expired' else status||' · '||evidence end,checked_at,
+     '/governance?tab=findings&device='||router_id,null from findings
+     where status in ('noncompliant','unknown') or valid_until<=now()
+   union all select d.* from deliveries d where not exists(
+     select 1 from live l where l.key=d.key or (l.kind='outages' and d.key like 'event:device_down:%' and d.href=l.href))
+ )
+ select c.*,coalesce(m.seen,false) as seen,coalesce(m.acknowledged,false) as acknowledged,
+   case when m.occurrence=c.occurrence and not m.acknowledged and m.snoozed_until>${clock}
+     then m.snoozed_until end as "snoozedUntil"
+ from combined c left join inbox_marks m on m.user_id=${u.id} and m.event_key=c.key`;
 }
 
 export async function fleetPage(
@@ -80,10 +110,22 @@ export async function fleetPage(
     offset = 0,
     filter = "all",
   }: { kind?: string; days?: number; offset?: number; filter?: string },
+  asOf?: Date,
 ) {
+  // Production uses the database clock. The optional instant is for controlled
+  // expiry tests only; never accept a client clock or a requested end time.
+  const clock = asOf ? sql`${asOf.toISOString()}::timestamptz` : sql`now()`;
   const source = inbox
-    ? await feed(u)
-    : sql`select i.*,false as seen,false as acknowledged from (${issues(u, days)}) i`;
+    ? await feed(u, clock)
+    : sql`select key,kind,title,detail,at,href,false as seen,false as acknowledged from (${issues(u, days)}) i`;
+  const active = inbox ? sql`"snoozedUntil" is null` : sql`true`;
+  const bucket = inbox && filter === "snoozed" ? sql`"snoozedUntil" is not null` : active;
+  const metadata = inbox
+    ? sql`
+    ${u.id}::integer as "viewerId", to_json(${clock}) as "serverTime",
+    (select count("snoozedUntil")::int from records) as snoozed,
+    (select to_json(min("snoozedUntil")) from records) as "nextReturnAt",`
+    : sql``;
   const state =
     filter === "unread"
       ? sql`not seen`
@@ -98,16 +140,58 @@ export async function fleetPage(
     items: FleetRecord[];
     total: number;
     unread: number;
-  }>(sql`with records as (${source}),filtered as (select * from records where ${state} and ${kind ? sql`kind=${kind}` : sql`true`})
- select (select count(*)::int from filtered) as total,(select count(*)::int from records where not seen) as unread,
- coalesce((select json_agg(p) from (select * from filtered order by at desc,key limit 25 offset ${offset}) p),'[]') as items`);
+    viewerId?: number;
+    serverTime?: string;
+    snoozed?: number;
+    nextReturnAt?: string | null;
+  }>(sql`with records as (${source}),filtered as (
+    select * from records where ${bucket} and ${state} and ${kind ? sql`kind=${kind}` : sql`true`})
+ select ${metadata} (select count(*)::int from filtered) as total,
+ (select count(*)::int from records where ${active} and not seen) as unread,
+ coalesce((select json_agg(p) from (select * from filtered order by
+   ${inbox && filter === "snoozed" ? sql`"snoozedUntil",` : sql``} at desc,key limit 25 offset ${offset}) p),'[]') as items`);
   return page;
 }
-export async function receipt(u: Viewer, { key, action }: InboxAction) {
-  const row = await db.execute(sql`insert into inbox_marks(user_id,event_key,seen,acknowledged,changed_at)
- select ${u.id},key,${action !== "unread"},${action === "acknowledge"},now() from (${await feed(u)}) authorized where key=${key}
- on conflict(user_id,event_key) do update set seen=excluded.seen, acknowledged=case when ${action}='read' then inbox_marks.acknowledged else excluded.acknowledged end,changed_at=now() returning user_id`);
+export async function receipt(u: Viewer, { key, action, occurrence }: InboxAction) {
+  // Read/acknowledged belong to the logical group, not to the snooze.
+  // Validate a supplied occurrence against the live row before writing.
+  const row =
+    await db.execute(sql`with authorized as (
+   select key,occurrence from (${await feed(u)}) f where key=${key} ${occurrence ? sql`and occurrence=${occurrence}` : sql``}
+ )
+ insert into inbox_marks(user_id,event_key,seen,acknowledged,changed_at)
+ select ${u.id},key,${action !== "unread"},${action === "acknowledge"},now() from authorized where true
+ on conflict(user_id,event_key) do update set seen=excluded.seen,
+   acknowledged=case when ${action}='read' then inbox_marks.acknowledged else excluded.acknowledged end,
+   snoozed_until=case when not excluded.acknowledged and inbox_marks.occurrence=(select occurrence from authorized)
+     then inbox_marks.snoozed_until end,changed_at=now() returning user_id`);
   return row.rows.length === 1;
+}
+
+export async function snooze(u: Viewer, { key, occurrence, minutes, viewerId }: InboxSnoozeRequest) {
+  if (viewerId !== u.id || ![0, 15, 60, 240, 1440].includes(minutes)) return null;
+  // Authorize and write in one statement. Stale requests cannot hide a new
+  // delivery in an existing group, resurrect an issue or undo another user’s mark.
+  const eligible = sql`select key,occurrence,seen from (${await feed(u)}) f
+    where key=${key} and occurrence=${occurrence} and not acknowledged
+      and exists(select 1 from users u where u.id=${u.id} and u.role=${u.role}
+        and (u.role='admin' or not exists(select 1 from access_rules a where a.user_id=u.id)))`;
+  const result = await db.execute<{ snoozedUntil: string | null }>(
+    minutes === 0
+      ? sql`update inbox_marks m set snoozed_until=null,changed_at=now() from (${eligible}) f
+        where m.user_id=${u.id} and m.event_key=f.key and m.occurrence=f.occurrence and m.snoozed_until>now()
+        returning null::text as "snoozedUntil"`
+      : sql`insert into inbox_marks (user_id,event_key,occurrence,seen,acknowledged,snoozed_until,changed_at)
+        select ${u.id},key,occurrence,seen,false,now()+${minutes}::int*interval '1 minute',now()
+        from (${eligible}) f where true
+        on conflict(user_id,event_key) do update set occurrence=excluded.occurrence,
+          -- A retry after a lost response must not extend an existing reminder.
+          snoozed_until=case when inbox_marks.occurrence=excluded.occurrence and inbox_marks.snoozed_until>now()
+            then inbox_marks.snoozed_until else excluded.snoozed_until end,changed_at=now()
+        where not inbox_marks.acknowledged
+        returning to_json(snoozed_until) as "snoozedUntil"`,
+  );
+  return result.rows[0] ?? null;
 }
 export async function savePreferences(u: Viewer, p: FleetPreferences) {
   await db

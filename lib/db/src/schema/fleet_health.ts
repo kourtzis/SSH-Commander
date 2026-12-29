@@ -34,6 +34,10 @@ export const inboxMarks = pgTable(
     eventKey: text("event_key").notNull(),
     seen: boolean("seen").notNull(),
     acknowledged: boolean("acknowledged").notNull(),
+    // Existing marks remain valid. A snooze always requires an exact event
+    // match, even for deliveries grouped under one logical inbox key.
+    occurrence: text("occurrence"),
+    snoozedUntil: instant("snoozed_until"),
     changedAt: instant("changed_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.eventKey] })],

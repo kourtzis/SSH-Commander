@@ -14,6 +14,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.5.0] - 2026-12-29
 
+### Personal alert snoozes
+
+- In **Alerts → Inbox**, snooze an eligible notification for 15 minutes, 1 hour, 4 hours or 24 hours. **Snoozed** lists local return times and lets you **Bring back** an item early. A failed save keeps the item visible for retry.
+- Reminders affect only your active list and unread count, not acknowledgement or delivery. Only still-relevant items return. New occurrences, urgent prompts, approval notices, active upgrades and compliance findings stay visible.
+- Repeat deliveries keep the group's read and acknowledgement state. An unchanged drift check preserves your snooze; a changed or recurring difference appears immediately.
+- Docker adds optional columns to `inbox_marks` and `drift_results` without replacing existing marks. Source installs should update the database schema before restarting.
+
 ### Unsaved batch job warning
 
 - Choose **Stay** to keep editing or **Discard** to continue without saving or starting a job. The warning covers in-app navigation, Back and sign-out, including the restricted operator form. Reloads and tab closes use the browser's warning where supported.

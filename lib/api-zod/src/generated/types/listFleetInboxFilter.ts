@@ -14,4 +14,5 @@ export const ListFleetInboxFilter = {
   unread: "unread",
   acknowledged: "acknowledged",
   open: "open",
+  snoozed: "snoozed",
 } as const;

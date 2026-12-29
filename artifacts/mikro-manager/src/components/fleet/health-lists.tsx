@@ -1,17 +1,23 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams, useSearch } from "wouter";
-import { useQueryClient } from "@tanstack/react-query";
 import {
-  getListFleetInboxQueryKey,
   getListFleetIssuesQueryKey,
-  useListFleetInbox,
   useListFleetIssues,
-  saveInboxReceipt,
   type FleetRecord,
   type ListFleetInboxParams,
 } from "@workspace/api-client-react";
+import { AlarmClock, Undo2 } from "lucide-react";
+import { useInbox, useInboxActions } from "@/hooks/use-inbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
+export { useInbox };
 export const issues = {
   prompts: "Waiting for input",
   outages: "Outages",
@@ -30,11 +36,6 @@ const info = {
   upgrades: "Device upgrade tasks that have not finished.",
 };
 export const selectStyle = "min-h-10 min-w-0 rounded-md border border-border bg-background px-3 text-sm";
-export function useInbox(params: ListFleetInboxParams = {},enabled=true) {
-  return useListFleetInbox(params, {
-    query: { enabled,queryKey: getListFleetInboxQueryKey(params), refetchInterval: 30000 },
-  });
-}
 export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void }) {
   return (
     <Link
@@ -121,48 +122,63 @@ export function AttentionList() {
     </div>
   );
 }
+const durations = [
+  [15, "15 minutes"],
+  [60, "1 hour"],
+  [240, "4 hours"],
+  [1440, "24 hours"],
+] as const;
 export function Inbox() {
   const [params, setParams] = useState<ListFleetInboxParams>({});
-  const { data, isError } = useInbox(params),
-    query = useQueryClient();
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  async function act(key: string, action: string) {
-    setBusy(true);
-    setError("");
-    try {
-      await saveInboxReceipt({ key, action });
-      await query.invalidateQueries({ queryKey: ["/api/fleet/inbox"] });
-      if (params.offset && data?.items.length === 1) setParams({ ...params, offset: params.offset - 25 });
-    } catch {
-      setError("Could not update the notification. Refresh the inbox and try again.");
-    } finally {
-      setBusy(false);
+  const { data, isError, refetch } = useInbox(params);
+  const { act, busy, failed, notice, clearFeedback } = useInboxActions();
+  const deferred = params.filter === "snoozed";
+  const retry =
+    failed &&
+    data?.items.some((row) => row.key === failed.row.key && row.occurrence === failed.row.occurrence);
+  useEffect(() => {
+    if (data && params.offset && params.offset >= data.total) {
+      setParams((previous) => ({ ...previous, offset: Math.max(0, Math.floor((data.total - 1) / 25) * 25) }));
     }
+  }, [data, params.offset]);
+  function filter(next: ListFleetInboxParams) {
+    clearFeedback();
+    setParams({ ...next, offset: 0 });
   }
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap gap-3 items-center">
         <h2 className="font-semibold text-lg mr-auto">Inbox {data && `· ${data.unread} unread`}</h2>
-        <select
-          className={selectStyle}
-          aria-label="Notification status"
-          value={params.filter ?? "all"}
-          onChange={(e) =>
-            setParams({ ...params, filter: e.target.value as ListFleetInboxParams["filter"], offset: 0 })
-          }
+        <Button
+          variant={deferred ? "secondary" : "outline"}
+          aria-pressed={deferred}
+          disabled={busy}
+          onClick={() => filter({ ...params, filter: deferred ? "all" : "snoozed" })}
         >
-          <option value="all">All statuses</option>
-          <option value="unread">Unread</option>
-          <option value="open">Not acknowledged</option>
-          <option value="acknowledged">Acknowledged</option>
-        </select>
+          <AlarmClock aria-hidden />
+          {deferred ? "Back to inbox" : `Snoozed${data?.snoozed !== undefined ? ` (${data.snoozed})` : ""}`}
+        </Button>
+        {!deferred && (
+          <select
+            className={selectStyle}
+            aria-label="Notification status"
+            disabled={busy}
+            value={params.filter ?? "all"}
+            onChange={(e) => filter({ ...params, filter: e.target.value as ListFleetInboxParams["filter"] })}
+          >
+            <option value="all">All statuses</option>
+            <option value="unread">Unread</option>
+            <option value="open">Not acknowledged</option>
+            <option value="acknowledged">Acknowledged</option>
+          </select>
+        )}
         <select
           className={selectStyle}
           aria-label="Notification type"
+          disabled={busy}
           value={params.kind ?? ""}
           onChange={(e) =>
-            setParams({
+            filter({
               ...params,
               kind: (e.target.value || undefined) as ListFleetInboxParams["kind"],
               offset: 0,
@@ -178,19 +194,48 @@ export function Inbox() {
         </select>
       </div>
       <p className="text-muted-foreground text-sm">
-        Current issues and the last 30 days of alerts. Acknowledging an item only changes your inbox. It does
-        not answer a prompt or resolve an issue.
+        {deferred
+          ? "Snoozed notifications · Earliest return first. Times are local. Resolved issues do not return."
+          : "Current issues and 30 days of alerts. Snooze affects only your inbox. Acknowledging does not answer a prompt or resolve an issue."}
       </p>
-      {error && <p role="alert">{error}</p>}
+      {notice && (
+        <p role="status" className="text-sm">
+          {notice}
+        </p>
+      )}
+      {failed && !isError && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          Could not update the notification.
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => (retry ? void act(failed.row, failed.action) : void refetch())}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
       {isError ? (
-        <p role="alert">Inbox unavailable.</p>
+        <p role="alert">
+          Inbox unavailable.{" "}
+          <Button variant="outline" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        </p>
       ) : !data ? (
         <p role="status">Loading inbox…</p>
       ) : (
         <div className="rounded-xl border bg-card/60 divide-y px-4 pb-4">
-          {!data.items.length && <p className="py-6 text-muted-foreground">No matching notifications.</p>}
+          {!data.items.length && (
+            <p className="py-6 text-muted-foreground">
+              {deferred ? "No matching snoozed notifications." : "No matching notifications."}
+            </p>
+          )}
           {data.items.map((row) => (
-            <article key={row.key} className="flex flex-wrap items-center gap-3 py-3">
+            <article
+              key={`${row.key}:${row.occurrence ?? ""}`}
+              className="flex flex-wrap items-center gap-3 py-3"
+            >
               <div className="min-w-0 flex-1 basis-52">
                 <p className="px-2 text-xs font-semibold text-primary">
                   {issues[row.kind as keyof typeof issues] ?? "Alert"} ·{" "}
@@ -199,29 +244,69 @@ export function Inbox() {
                 <RecordLink
                   row={row}
                   mark={() => {
-                    if (!row.seen) void act(row.key, "read");
+                    if (!row.seen) void act(row, "read");
                   }}
                 />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {!row.acknowledged && (
-                  <Button
-                    size="sm"
-                    disabled={busy}
-                    variant="ghost"
-                    onClick={() => act(row.key, row.seen ? "unread" : "read")}
-                  >
-                    {row.seen ? "Mark unread" : "Mark read"}
-                  </Button>
+                {row.snoozedUntil && (
+                  <p className="px-2 text-sm font-medium">
+                    Returns <time dateTime={row.snoozedUntil}>{formatDate(row.snoozedUntil)}</time>
+                  </p>
                 )}
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  variant="outline"
-                  onClick={() => act(row.key, row.acknowledged ? "reopen" : "acknowledge")}
-                >
-                  {row.acknowledged ? "Reopen" : "Acknowledge"}
-                </Button>
+              </div>
+              <div className="flex flex-wrap gap-2 [&>button]:min-h-11">
+                {deferred ? (
+                  <Button disabled={busy} variant="outline" onClick={() => act(row, 0)}>
+                    <Undo2 aria-hidden />
+                    Bring back
+                  </Button>
+                ) : (
+                  <>
+                    {!row.acknowledged && (
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        variant="ghost"
+                        onClick={() => act(row, row.seen ? "unread" : "read")}
+                      >
+                        {row.seen ? "Mark unread" : "Mark read"}
+                      </Button>
+                    )}
+                    {row.occurrence && !row.acknowledged && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            variant="outline"
+                            aria-label={`Snooze ${row.title}`}
+                          >
+                            <AlarmClock aria-hidden /> Snooze
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuLabel>Snooze for</DropdownMenuLabel>
+                          {durations.map(([minutes, label]) => (
+                            <DropdownMenuItem
+                              key={minutes}
+                              className="min-h-11"
+                              onSelect={() => void act(row, minutes)}
+                            >
+                              {label}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      variant="outline"
+                      onClick={() => act(row, row.acknowledged ? "reopen" : "acknowledge")}
+                    >
+                      {row.acknowledged ? "Reopen" : "Acknowledge"}
+                    </Button>
+                  </>
+                )}
               </div>
             </article>
           ))}

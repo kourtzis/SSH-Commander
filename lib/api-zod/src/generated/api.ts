@@ -1378,6 +1378,11 @@ export const GetFleetSummaryResponse = zod.object({
       href: zod.string(),
       seen: zod.boolean().optional(),
       acknowledged: zod.boolean().optional(),
+      occurrence: zod
+        .string()
+        .nullish()
+        .describe("Event identity for a deferrable item"),
+      snoozedUntil: zod.string().nullish(),
     }),
   ),
   frequent: zod.array(
@@ -1390,6 +1395,11 @@ export const GetFleetSummaryResponse = zod.object({
       href: zod.string(),
       seen: zod.boolean().optional(),
       acknowledged: zod.boolean().optional(),
+      occurrence: zod
+        .string()
+        .nullish()
+        .describe("Event identity for a deferrable item"),
+      snoozedUntil: zod.string().nullish(),
     }),
   ),
   upcoming: zod.array(
@@ -1402,6 +1412,11 @@ export const GetFleetSummaryResponse = zod.object({
       href: zod.string(),
       seen: zod.boolean().optional(),
       acknowledged: zod.boolean().optional(),
+      occurrence: zod
+        .string()
+        .nullish()
+        .describe("Event identity for a deferrable item"),
+      snoozedUntil: zod.string().nullish(),
     }),
   ),
 });
@@ -1448,10 +1463,19 @@ export const ListFleetIssuesResponse = zod.object({
       href: zod.string(),
       seen: zod.boolean().optional(),
       acknowledged: zod.boolean().optional(),
+      occurrence: zod
+        .string()
+        .nullish()
+        .describe("Event identity for a deferrable item"),
+      snoozedUntil: zod.string().nullish(),
     }),
   ),
   total: zod.number(),
   unread: zod.number(),
+  viewerId: zod.number().optional(),
+  serverTime: zod.string().optional(),
+  snoozed: zod.number().optional(),
+  nextReturnAt: zod.string().nullish(),
 });
 
 export const listFleetInboxQueryOffsetMin = 0;
@@ -1469,7 +1493,9 @@ export const ListFleetInboxQueryParams = zod.object({
       "alerts",
     ])
     .optional(),
-  filter: zod.enum(["all", "unread", "acknowledged", "open"]).optional(),
+  filter: zod
+    .enum(["all", "unread", "acknowledged", "open", "snoozed"])
+    .optional(),
   offset: zod.coerce
     .number()
     .min(listFleetInboxQueryOffsetMin)
@@ -1488,20 +1514,59 @@ export const ListFleetInboxResponse = zod.object({
       href: zod.string(),
       seen: zod.boolean().optional(),
       acknowledged: zod.boolean().optional(),
+      occurrence: zod
+        .string()
+        .nullish()
+        .describe("Event identity for a deferrable item"),
+      snoozedUntil: zod.string().nullish(),
     }),
   ),
   total: zod.number(),
   unread: zod.number(),
+  viewerId: zod.number().optional(),
+  serverTime: zod.string().optional(),
+  snoozed: zod.number().optional(),
+  nextReturnAt: zod.string().nullish(),
+});
+
+/**
+ * @summary Defer one eligible inbox occurrence for this account, or return it early with zero minutes
+ */
+export const setInboxSnoozeBodyViewerIdMax = 2147483647;
+
+export const setInboxSnoozeBodyKeyMax = 180;
+
+export const setInboxSnoozeBodyOccurrenceMax = 100;
+
+export const SetInboxSnoozeBody = zod.object({
+  viewerId: zod.number().min(1).max(setInboxSnoozeBodyViewerIdMax),
+  key: zod.string().min(1).max(setInboxSnoozeBodyKeyMax),
+  occurrence: zod.string().min(1).max(setInboxSnoozeBodyOccurrenceMax),
+  minutes: zod.union([
+    zod.literal(0),
+    zod.literal(15),
+    zod.literal(60),
+    zod.literal(240),
+    zod.literal(1440),
+  ]),
+});
+
+export const SetInboxSnoozeResponse = zod.object({
+  snoozedUntil: zod.string().nullable(),
 });
 
 export const SaveInboxReceiptBody = zod.object({
   key: zod.string(),
   action: zod.string(),
+  viewerId: zod.number().optional(),
+  occurrence: zod.string().optional(),
 });
 
 export const SaveInboxReceiptResponse = zod.object({
   key: zod.string(),
   action: zod.string(),
+  viewerId: zod.number().optional(),
+  occurrence: zod.string().optional(),
 });
 
 export const getDeviceHealthPathIdMax = 2147483647;
