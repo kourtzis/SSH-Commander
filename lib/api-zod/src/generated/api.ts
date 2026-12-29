@@ -4298,6 +4298,78 @@ export const GetGoldenConfigResultsResponse = zod.array(
 );
 
 /**
+ * @summary Group permitted devices by recorded vendor, model and version, or read one matching device page
+ */
+export const getFirmwareInventoryQueryGroupRegExp = new RegExp(
+  "^(all|ungrouped|[1-9][0-9]{0,9})$",
+);
+export const getFirmwareInventoryQueryPageMax = 2147483647;
+
+export const getFirmwareInventoryQueryBucketRegExp = new RegExp(
+  "^[0-9a-f]{64}$",
+);
+
+export const GetFirmwareInventoryQueryParams = zod.object({
+  group: zod.coerce
+    .string()
+    .regex(getFirmwareInventoryQueryGroupRegExp)
+    .optional(),
+  page: zod.coerce
+    .number()
+    .min(1)
+    .max(getFirmwareInventoryQueryPageMax)
+    .optional(),
+  bucket: zod.coerce
+    .string()
+    .regex(getFirmwareInventoryQueryBucketRegExp)
+    .optional(),
+});
+
+export const getFirmwareInventoryResponseTotalDevicesMin = 0;
+
+export const getFirmwareInventoryResponseMissingVersionMin = 0;
+
+export const getFirmwareInventoryResponseMixedModelsMin = 0;
+
+export const getFirmwareInventoryResponseTotalBucketsMin = 0;
+
+export const GetFirmwareInventoryResponse = zod.object({
+  group: zod.string(),
+  groups: zod.array(
+    zod.object({
+      key: zod.string(),
+      name: zod.string(),
+    }),
+  ),
+  totalDevices: zod.number().min(getFirmwareInventoryResponseTotalDevicesMin),
+  missingVersion: zod
+    .number()
+    .min(getFirmwareInventoryResponseMissingVersionMin),
+  mixedModels: zod.number().min(getFirmwareInventoryResponseMixedModelsMin),
+  totalBuckets: zod.number().min(getFirmwareInventoryResponseTotalBucketsMin),
+  page: zod.number().min(1),
+  pages: zod.number().min(1),
+  buckets: zod.array(
+    zod.object({
+      key: zod.string(),
+      vendor: zod.string().nullable(),
+      model: zod.string().nullable(),
+      version: zod.string().nullable(),
+      count: zod.number().min(1),
+      mixed: zod.boolean(),
+    }),
+  ),
+  devices: zod.array(
+    zod.object({
+      id: zod.number().min(1),
+      name: zod.string(),
+      address: zod.string(),
+      observedAt: zod.date().nullable(),
+    }),
+  ),
+});
+
+/**
  * @summary Fleet firmware overview grouped by detected OS version
  */
 export const GetUpgradeOverviewResponseItem = zod.object({

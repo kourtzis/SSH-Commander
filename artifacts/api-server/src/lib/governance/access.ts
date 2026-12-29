@@ -55,12 +55,20 @@ export async function grantList(u: Actor) {
 }
 // Explicit grants replace legacy fleet access, never add to it. Matching
 // grants union their operations. Every non-view right requires view too.
-export async function access(u: Actor, provided?: Grants | null) {
+export async function access(
+  u: Actor,
+  provided?: Grants | null,
+  // Metadata reports can reuse group expansion from the same read snapshot
+  // as their grants. Other callers keep live resolution.
+  snapshotGroups?: ReadonlyMap<number, readonly number[]>,
+) {
   const grants = u.role === "admin" ? null : provided === undefined ? await grantList(u) : provided;
   const allowed = new Map<number, Set<Op>>();
   if (grants)
     for (const grant of grants) {
-      const ids = grant.type === "device" ? [grant.id] : await resolveRouterIds([], [grant.id]);
+      const ids = grant.type === "device" ? [grant.id] : snapshotGroups
+        ? snapshotGroups.get(grant.id) ?? []
+        : await resolveRouterIds([], [grant.id]);
       for (const id of ids) {
         const set = allowed.get(id) ?? new Set<Op>();
         grant.operations.forEach((op) => set.add(op));

@@ -1,17 +1,12 @@
 import { sql } from "drizzle-orm";
-import {
-  db,
-  routerGroupsTable as groups,
-  groupRoutersTable as direct,
-  groupSubgroupsTable as nested,
-} from "@workspace/db";
+import { db } from "@workspace/db";
+import { inventoryMembership } from "./inventory-membership.js";
 import {
   GetBackupCoverageResponse,
   type BackupCoverageCounts,
   type BackupCoverageDevice,
   type BackupCoveragePage,
 } from "@workspace/api-zod";
-import { inventoryFacts, members, validRules } from "./smart-groups.js";
 import { coverageEvidence } from "./backup-freshness.js";
 import type { Tx } from "./operations/queue.js";
 
@@ -22,62 +17,8 @@ function add(counts: BackupCoverageCounts, row: BackupCoverageDevice) {
   counts[row.freshness]++;
   if (row.latestFailed) counts.failed++;
 }
-// Never truncate a group, or present devices as ungrouped because a rule
-// could not be evaluated. Bounds also limit legacy cyclic graph traversal.
 function requireComplete(ok: boolean) {
   if (!ok) throw Error("Incomplete coverage snapshot");
-}
-
-async function membership(tx: Tx, deviceCount: number, asOf: Date) {
-  const definitions = await tx
-    .select({ id: groups.id, name: groups.name, rules: groups.smartRules })
-    .from(groups)
-    .orderBy(groups.name, groups.id)
-    .limit(1001);
-  const links = await tx
-    .select({ device: direct.routerId, group: direct.groupId })
-    .from(direct)
-    .limit(200001);
-  const edges = await tx
-    .select({ child: nested.childGroupId, parent: nested.parentGroupId })
-    .from(nested)
-    .limit(200001);
-  const smart = definitions.filter((g) => g.rules !== null);
-  requireComplete(
-    definitions.length <= 1000 &&
-      links.length + edges.length <= 200000 &&
-      smart.length * deviceCount <= 2000000,
-  );
-  const groupsByDevice = new Map<number, Set<number>>();
-  const parents = new Map<number, number[]>();
-  for (const { parent, child } of edges) {
-    const ids = parents.get(child) ?? [];
-    ids.push(parent);
-    parents.set(child, ids);
-  }
-  let visits = 0;
-  function assign(device: number, group: number) {
-    const ids = groupsByDevice.get(device) ?? new Set<number>();
-    const pending = [group];
-    while (pending.length) {
-      requireComplete(++visits <= 2000000);
-      const id = pending.pop()!;
-      if (ids.has(id)) continue;
-      ids.add(id);
-      pending.push(...(parents.get(id) ?? []));
-    }
-    groupsByDevice.set(device, ids);
-  }
-  for (const { device, group } of links) assign(device, group);
-  if (smart.length) {
-    const facts = await inventoryFacts(tx);
-    requireComplete(facts.length === deviceCount);
-    for (const { id, rules } of smart) {
-      requireComplete(validRules(rules));
-      for (const device of members(rules, facts, +asOf)) assign(device.id, id);
-    }
-  }
-  return { groupsByDevice, definitions };
 }
 
 async function readCoverage(tx: Tx, { group, status, page }: Filters) {
@@ -93,7 +34,7 @@ async function readCoverage(tx: Tx, { group, status, page }: Filters) {
   };
   const { rows } = await tx.execute<Evidence>(sql`${coverageEvidence} limit 50001`);
   requireComplete(rows.length <= 50000);
-  const { groupsByDevice, definitions } = await membership(tx, rows.length, asOf);
+  const { groupsByDevice, definitions } = await inventoryMembership(tx, rows.length, asOf);
   const counters = new Map(
     definitions.map((g) => [String(g.id), { key: String(g.id), name: g.name, counts: blank() }]),
   );

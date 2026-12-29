@@ -35,6 +35,7 @@ const AdminTerminals = React.lazy(() => import("@/pages/admin-terminals"));
 const Backups = React.lazy(() => import("@/pages/backups"));
 const Drift = React.lazy(() => import("@/pages/drift"));
 const Upgrades = React.lazy(() => import("@/pages/upgrades"));
+const FirmwareInventory = React.lazy(() => import("@/pages/firmware-inventory"));
 const AlertsCenter = React.lazy(() => import("@/pages/alerts"));
 const AuditLog = React.lazy(() => import("@/pages/audit"));
 const Security = React.lazy(() => import("@/pages/security"));
@@ -77,7 +78,7 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
 
   return (
     <AppLayout>
-      {user.scoped && Component!==Security && Component!==Topology && Component!==Governance && Component!==RouterTerminal ? <ScopedFleet key={path}/> : <Component />}
+      {user.scoped && Component!==Security && Component!==Topology && Component!==Governance && Component!==RouterTerminal && Component!==FirmwareInventory ? <ScopedFleet key={path}/> : <Component />}
     </AppLayout>
   );
 }
@@ -102,6 +103,7 @@ const ProtectedAdminTerminals = () => <ProtectedRoute component={AdminTerminals}
 const ProtectedBackups = () => <ProtectedRoute component={Backups} />;
 const ProtectedDrift = () => <ProtectedRoute component={Drift} />;
 const ProtectedUpgrades = () => <ProtectedRoute component={Upgrades} />;
+const ProtectedFirmware = () => <ProtectedRoute component={FirmwareInventory} />;
 const ProtectedAttention = () => <ProtectedRoute component={Attention} />;
 const ProtectedAlerts = () => <ProtectedRoute component={AlertsCenter} />;
 const ProtectedAudit = () => <ProtectedRoute component={AuditLog} />;
@@ -133,6 +135,7 @@ function Router() {
         <Route path="/backups" component={ProtectedBackups} />
         <Route path="/drift" component={ProtectedDrift} />
         <Route path="/upgrades" component={ProtectedUpgrades} />
+        <Route path="/firmware" component={ProtectedFirmware} />
         <Route path="/attention/:kind" component={ProtectedAttention} />
         <Route path="/governance" component={ProtectedGovernance} />
         <Route path="/alerts" component={ProtectedAlerts} />

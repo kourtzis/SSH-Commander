@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Recorded firmware inventory",
+        items: [
+          "Fleet → Firmware inventory groups permitted devices by recorded vendor, model and version. Filter by group to find mixed versions and unknown values without contacting devices.",
+          "Open a count to see its matching devices and available observation dates. Browse 25 rows at a time and return to the same breakdown page. A changed selection requires a fresh count.",
+          "This view uses saved observations. It does not check for updates or assess vendor support.",
+        ],
+      },
+      {
         title: "Configuration backup coverage",
         items: [
           "Open Backups → Coverage to compare nested and Smart Groups with ungrouped devices. Fleet totals count each device once.",

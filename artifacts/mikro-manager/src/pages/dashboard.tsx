@@ -224,6 +224,7 @@ export default function Dashboard() {
             ))}
             <p className="text-sm text-muted-foreground">
               Firmware coverage means a version is on record, not that it is current.
+              {" "}<Link className="underline underline-offset-4 hover:text-primary" href="/firmware">View firmware inventory</Link>
             </p>
           </Card>
         )}

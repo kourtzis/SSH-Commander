@@ -1890,6 +1890,52 @@ export interface DriftCheckResponse {
   skipped: number;
 }
 
+export interface FirmwareInventoryBucket {
+  key: string;
+  /** @nullable */
+  vendor: string | null;
+  /** @nullable */
+  model: string | null;
+  /** @nullable */
+  version: string | null;
+  /** @minimum 1 */
+  count: number;
+  mixed: boolean;
+}
+
+export interface FirmwareInventoryDevice {
+  /** @minimum 1 */
+  id: number;
+  name: string;
+  address: string;
+  /** @nullable */
+  observedAt: string | null;
+}
+
+export interface FirmwareInventoryGroup {
+  key: string;
+  name: string;
+}
+
+export interface FirmwareInventoryPage {
+  group: string;
+  groups: FirmwareInventoryGroup[];
+  /** @minimum 0 */
+  totalDevices: number;
+  /** @minimum 0 */
+  missingVersion: number;
+  /** @minimum 0 */
+  mixedModels: number;
+  /** @minimum 0 */
+  totalBuckets: number;
+  /** @minimum 1 */
+  page: number;
+  /** @minimum 1 */
+  pages: number;
+  buckets: FirmwareInventoryBucket[];
+  devices: FirmwareInventoryDevice[];
+}
+
 export interface UpgradeOverviewRouter {
   id: number;
   name: string;
@@ -2656,6 +2702,22 @@ export const GetBackupCoverageStatus = {
 export type DiffBackupsParams = {
   fromId: number;
   toId: number;
+};
+
+export type GetFirmwareInventoryParams = {
+  /**
+   * @pattern ^(all|ungrouped|[1-9][0-9]{0,9})$
+   */
+  group?: string;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  page?: number;
+  /**
+   * @pattern ^[0-9a-f]{64}$
+   */
+  bucket?: string;
 };
 
 export type ListAlertEventsParams = {

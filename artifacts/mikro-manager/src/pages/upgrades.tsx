@@ -1,7 +1,7 @@
+import { Link } from "wouter";
 import { recordParam, useDeviceTargets } from "@/components/fleet/device-actions";
 import { useState, useMemo } from "react";
 import {
-  useGetUpgradeOverview,
   useListRouters,
   useListUpgradeRuns,
   useCreateUpgradeRun,
@@ -9,7 +9,6 @@ import {
   useCancelUpgradeRun,
   useDeleteUpgradeRun,
   getListUpgradeRunsQueryKey,
-  getGetUpgradeOverviewQueryKey,
   getGetUpgradeRunQueryKey
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -36,13 +35,11 @@ export default function Upgrades() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
 
-  const { data: overview = [], isLoading: isOverviewLoading } = useGetUpgradeOverview();
   const { data: runs = [], isLoading: isRunsLoading } = useListUpgradeRuns();
   
   const fromDevices = useDeviceTargets();
   const [selectedRunId, setSelectedRunId] = useState(() => recordParam("run"));
   const [draft, setDraft] = useState<number[] | null>(user?.role === "admin" && fromDevices.length ? fromDevices : null);
-  const [activeTab, setActiveTab] = useState<"runs" | "fleet">("runs");
 
   const { data: selectedRun, isLoading: isRunLoading } = useGetUpgradeRun(selectedRunId || 0, {
     query: { 
@@ -124,23 +121,13 @@ export default function Upgrades() {
         <div className="w-full flex flex-col lg:flex-row">
           <div className="w-full max-lg:max-h-72 lg:w-1/3 border-r border-border/50 flex flex-col bg-card/10">
             <div className="p-4 border-b border-border/50">
-              <div className="flex bg-black/40 rounded-lg p-1 text-muted-foreground text-sm font-medium">
-                <button 
-                  className={`flex-1 py-1.5 rounded-md transition-colors ${activeTab === "runs" ? "bg-background text-foreground shadow" : "hover:text-foreground"}`}
-                  onClick={() => setActiveTab("runs")}
-                >
-                  Runs
-                </button>
-                <button 
-                  className={`flex-1 py-1.5 rounded-md transition-colors ${activeTab === "fleet" ? "bg-background text-foreground shadow" : "hover:text-foreground"}`}
-                  onClick={() => setActiveTab("fleet")}
-                >
-                  Fleet OS Versions
-                </button>
+              <div className="flex flex-wrap gap-2 items-center justify-between">
+                <h2 className="font-semibold">Runs</h2>
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/firmware">Firmware inventory</Link>
+                </Button>
               </div>
             </div>
-            
-            {activeTab === "runs" && (
               <div className="flex-1 min-h-0 mt-0 flex flex-col">
                 <div className="flex-1 overflow-y-auto">
                   {isRunsLoading ? (
@@ -189,42 +176,6 @@ export default function Upgrades() {
                 )}
                 </div>
               </div>
-            )}
-
-            {activeTab === "fleet" && (
-              <div className="flex-1 min-h-0 mt-0 flex flex-col">
-                <div className="flex-1 overflow-y-auto">
-                  {isOverviewLoading ? (
-                    <div className="p-4 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-                  ) : overview.length === 0 ? (
-                  <div className="p-8 text-center text-muted-foreground text-sm">
-                    No fingerprinted devices found.
-                  </div>
-                ) : (
-                  <div className="p-4 space-y-4">
-                    {overview.map((group: any, i: number) => (
-                      <div key={i} className="border border-white/5 rounded-lg bg-black/20 overflow-hidden">
-                        <div className="px-3 py-2 bg-black/40 border-b border-white/5 flex items-center justify-between">
-                          <span className="font-mono text-sm text-primary/80">
-                            {group.osVersion || "Unknown OS"}
-                          </span>
-                          <Badge variant="outline" className="text-xs">{group.count} devices</Badge>
-                        </div>
-                        <div className="p-2 max-h-[200px] overflow-y-auto space-y-1">
-                          {group.routers.map((r: any) => (
-                            <div key={r.id} className="flex justify-between items-center px-2 py-1 text-xs hover:bg-white/5 rounded">
-                              <span className="truncate pr-2">{r.name}</span>
-                              <span className="text-muted-foreground font-mono shrink-0">{r.ipAddress}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="w-full min-w-0 lg:w-2/3 flex flex-col bg-background relative">

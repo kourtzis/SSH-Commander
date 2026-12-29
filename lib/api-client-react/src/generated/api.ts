@@ -77,11 +77,13 @@ import type {
   ExportJobParams,
   FingerprintAllRouters200,
   FingerprintResult,
+  FirmwareInventoryPage,
   FleetPage,
   FleetPreferences,
   FleetSummary,
   GetBackupCoverageParams,
   GetChangeCalendarParams,
+  GetFirmwareInventoryParams,
   GetGroupsCounts200,
   GetMyNextActionsParams,
   GetRouterUptimeParams,
@@ -9368,6 +9370,109 @@ export function useGetGoldenConfigResults<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetGoldenConfigResultsQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Group permitted devices by recorded vendor, model and version, or read one matching device page
+ */
+export const getGetFirmwareInventoryUrl = (
+  params?: GetFirmwareInventoryParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/firmware-inventory?${stringifiedParams}`
+    : `/api/firmware-inventory`;
+};
+
+export const getFirmwareInventory = async (
+  params?: GetFirmwareInventoryParams,
+  options?: RequestInit,
+): Promise<FirmwareInventoryPage> => {
+  return customFetch<FirmwareInventoryPage>(
+    getGetFirmwareInventoryUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetFirmwareInventoryQueryKey = (
+  params?: GetFirmwareInventoryParams,
+) => {
+  return [`/api/firmware-inventory`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetFirmwareInventoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getFirmwareInventory>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetFirmwareInventoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFirmwareInventory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetFirmwareInventoryQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getFirmwareInventory>>
+  > = ({ signal }) =>
+    getFirmwareInventory(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getFirmwareInventory>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetFirmwareInventoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getFirmwareInventory>>
+>;
+export type GetFirmwareInventoryQueryError = ErrorType<void>;
+
+/**
+ * @summary Group permitted devices by recorded vendor, model and version, or read one matching device page
+ */
+
+export function useGetFirmwareInventory<
+  TData = Awaited<ReturnType<typeof getFirmwareInventory>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetFirmwareInventoryParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getFirmwareInventory>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetFirmwareInventoryQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

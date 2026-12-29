@@ -14,6 +14,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.4.0] - 2026-12-29
 
+### Recorded firmware inventory
+
+- **Fleet → Firmware inventory** replaces the small OS list in Upgrades. Compare recorded vendor, model and version, including missing values. Mixed models have multiple known versions within the selected group.
+- Select a count to browse exactly the matching devices and their observation dates. Return to the same group and page. Both lists show 25 rows per page. Counts are deduplicated across nested and Smart Groups and limited to permitted devices.
+- This is a read-only inventory, not an update or support check. A changed set requires a fresh count; incomplete reads do not show partial results.
+
 ### Configuration backup coverage
 
 - **Maintenance → Backups → Coverage** shows current, overdue and never-backed-up devices by group, including nested groups, Smart Groups and ungrouped devices. The fleet total counts each device once.

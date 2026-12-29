@@ -1984,6 +1984,28 @@ paths:
                   $ref: "#/components/schemas/DriftResult"
 
   # ─── RouterOS Upgrades (2.0.0) ───────────────────────────────────────
+  /firmware-inventory:
+    get:
+      operationId: getFirmwareInventory
+      tags: [upgrades]
+      summary: Group permitted devices by recorded vendor, model and version, or read one matching device page
+      parameters:
+        - { name: group, in: query, schema: { type: string, pattern: '^(all|ungrouped|[1-9][0-9]{0,9})$' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+        - { name: bucket, in: query, schema: { type: string, pattern: '^[0-9a-f]{64}$' } }
+      responses:
+        "200":
+          description: Selection totals and 25 recorded combinations, or the exact selected combination and 25 matching devices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FirmwareInventoryPage" }
+        "400": { description: Invalid selection }
+        "401": { description: Authentication required }
+        "403": { description: No device access }
+        "404": { description: Group unavailable }
+        "409": { description: Inventory or permitted membership changed }
+        "429": { description: Rate limit reached }
+        "503": { description: Inventory unavailable }
   /upgrades/overview:
     get:
       tags: [upgrades]
@@ -4166,6 +4188,50 @@ components:
       required: [results, checked, drifted, skipped]
 
     # ─── RouterOS Upgrades (2.0.0) ──────────────────────────────────────
+    FirmwareInventoryBucket:
+      type: object
+      required: [key, vendor, model, version, count, mixed]
+      properties:
+        key: { type: string }
+        vendor: { type: ["string", "null"] }
+        model: { type: ["string", "null"] }
+        version: { type: ["string", "null"] }
+        count: { type: integer, minimum: 1 }
+        mixed: { type: boolean }
+    FirmwareInventoryDevice:
+      type: object
+      required: [id, name, address, observedAt]
+      properties:
+        id: { type: integer, minimum: 1 }
+        name: { type: string }
+        address: { type: string }
+        observedAt: { type: ["string", "null"], format: date-time }
+    FirmwareInventoryGroup:
+      type: object
+      required: [key, name]
+      properties:
+        key: { type: string }
+        name: { type: string }
+    FirmwareInventoryPage:
+      type: object
+      required: [group, groups, totalDevices, missingVersion, mixedModels, totalBuckets, page, pages, buckets, devices]
+      properties:
+        group: { type: string }
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/FirmwareInventoryGroup" }
+        totalDevices: { type: integer, minimum: 0 }
+        missingVersion: { type: integer, minimum: 0 }
+        mixedModels: { type: integer, minimum: 0 }
+        totalBuckets: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        pages: { type: integer, minimum: 1 }
+        buckets:
+          type: array
+          items: { $ref: "#/components/schemas/FirmwareInventoryBucket" }
+        devices:
+          type: array
+          items: { $ref: "#/components/schemas/FirmwareInventoryDevice" }
     UpgradeOverviewRouter:
       type: object
       properties:

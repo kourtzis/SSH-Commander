@@ -53,6 +53,15 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 - **Alerts → Inbox** combines current issues and 30 days of alert history. Delivery duplicates are grouped by type, source and UTC day; job failures share the job identity. Read and acknowledgement states are personal. Acknowledging never answers an SSH prompt or suppresses delivery. Operators see only their own job events; legacy job alerts without an owner link remain admin-only. Current data refreshes every 30 seconds.
 - **Devices → device name → Device health** shows daily checks and up to 30 outage periods. The duration starts at the first observed failed check and ends at recovery or the last check. Completed outages are retained for 90 days. Admins can opt individual identified RouterOS devices into read-only monitoring every 5, 15, 30 or 60 minutes using existing SSH settings. No discovery or changes are performed. The collector claims up to 12 devices per pass with three concurrent reads, bounded output and timeouts, and backs off on failures up to six hours. The page offers the latest 24 samples from 30 days of history. Stale readings include samples older than two intervals or followed by a failed attempt. Sensor availability and interface counters depend on the device and permissions. Interface readings cover up to 64 interfaces. Tunnel status reflects the running flag, not end-to-end reachability. Missing values, incomplete pool ranges and incomplete expiry data are not treated as healthy.
 
+### Recorded firmware inventory
+
+Open **Fleet → Firmware inventory** or follow **Firmware inventory** from Upgrades. Select a **Device group** to compare stored versions for the same vendor and model. **Refresh inventory** rereads saved metadata only. This view does not contact devices, check vendor feeds, assess support, recommend releases or start upgrades.
+
+- Counts cover the entire permitted selection, not just the current page. Devices in overlapping, nested or Smart Groups count once. Administrators and unrestricted operators can filter by any group or **Ungrouped**. Scoped operators see only devices with view permission and filters for groups explicitly granted view access. **All permitted devices** also includes direct grants.
+- A **mixed model** has the same known vendor and model but more than one known recorded version. Blank or missing values display as *Unknown*; missing versions do not count as a second known version. Comparisons trim surrounding spaces and otherwise preserve recorded spelling and case.
+- Choose a device count to see its exact device list. The observation date is the last saved device identification time, shown locally, not an installation date. If it is absent the list says **Observation date unavailable**. Open a device by name, or choose **Back to breakdown** to recover the group and page. If the matching device set changes, reopen the count from the refreshed breakdown.
+- Both lists show up to 25 rows per page. The read stops instead of returning partial results above 50,000 inventory devices, 1,000 groups, 200,000 direct or nesting links combined, 2 million Smart Group–device pairs or 2 million membership traversal steps. Each query has a six-second limit; each account can make 45 inventory requests per minute.
+
 ### Configuration backup coverage
 
 Open **Maintenance → Backups → Coverage** as an administrator or an unrestricted operator. The same whole-fleet permission protects History and Coverage. Scoped operators cannot read either. **Refresh** reads saved metadata only. It does not contact devices, queue a capture, change retention or check the Windows database backup.
@@ -961,6 +970,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `POST` | `/api/routers/delete-confirm` | Confirm the exact reviewed selection and revision (admin) |
 | `DELETE` | `/api/routers/:id` | Confirm a single removal with its reviewed revision (admin) |
 | `GET` | `/api/routers/:id/overview` | Read device status and authorized recent history |
+| `GET` | `/api/firmware-inventory` | Recorded combinations for permitted devices. Optional `group` (`all`, group ID or `ungrouped`), one-based `page`, and `bucket` key returned with a count to list its devices. A changed selection returns 409. |
 | `POST` | `/api/routers/import-preview` | Compare mapped device rows without passwords or writes (admin) |
 | `POST` | `/api/routers/import` | Recheck selected rows and insert only new endpoints (admin) |
 | `POST` | `/api/routers/:id/fingerprint` | Probe device for vendor / model / OS |
