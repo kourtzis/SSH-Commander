@@ -12,6 +12,15 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.5.0] - 2026-12-29
+
+### First setup checklist
+
+- The administrator Dashboard links to two-factor authentication, the first device, group membership and a successful configuration backup. Returning to Dashboard rechecks saved evidence. Unknown status is distinct from unfinished work.
+- Hide or reopen the checklist for your account. Established fleets start with a small control instead of an expanded checklist. The checklist does not contact devices or start operations.
+
+---
+
 ## [3.4.0] - 2026-12-29
 
 ### Device access review

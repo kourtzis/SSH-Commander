@@ -810,6 +810,30 @@ export interface GovernanceOverview {
   findings: PolicyFinding[];
 }
 
+export interface SetupVisibility {
+  /**
+   * Must match the current session
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  viewerId: number;
+  visible: boolean;
+}
+
+export interface FirstSetup {
+  /** @minimum 1 */
+  viewerId: number;
+  visible: boolean;
+  protectedAccount: boolean;
+  device: boolean;
+  /**
+   * Null if current membership cannot be confirmed
+   * @nullable
+   */
+  grouped: boolean | null;
+  backup: boolean;
+}
+
 export interface FleetPreferences {
   days: number;
   widgets: string[];

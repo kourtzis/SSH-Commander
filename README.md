@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.4.0** · [Release notes](CHANGELOG.md)
+**Version 3.5.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -9,6 +9,17 @@ While built with Mikrotik RouterOS devices in mind, it works with any SSH-enable
 ---
 
 ## Key Features
+
+### First setup checklist
+
+Open **Dashboard** as an administrator. The optional checklist opens for an empty fleet or when all current devices are less than seven days old and a group membership or a successful backup is missing. For established fleets, choose **Show setup checklist**. **Hide checklist** and **Show setup checklist** save only your own preference, even across browsers. Other administrators keep their own settings.
+
+1. **Account & Security** — confirm two-factor authentication for your administrator account. Starting enrollment alone does not complete the step.
+2. **Devices** — save at least one managed device.
+3. **Groups** — add a current device to a group or match it with a Smart Group. An empty group does not count.
+4. **Backups** — confirm at least one successful configuration backup remains in history for a current device. This milestone does not assess freshness, restore readiness or coverage of the entire fleet. Use [Backup coverage](#configuration-backup-coverage) for freshness.
+
+Opening a link does not mark a step complete. Return to **Dashboard** or select **Refresh status** to recheck saved evidence. Membership can show **Status unknown** if rules cannot be verified or a bounded check of 100 Smart Groups and 500 devices finds no match in a larger inventory. **Retry setup** retries an unavailable read. The checklist never polls devices, runs a backup, collects passwords or starts any setup operation.
 
 ### My next actions
 
@@ -834,6 +845,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
+**3.5.0:** Update the web app and API together and refresh open tabs. The optional [first setup checklist](#first-setup-checklist) uses the existing settings store. No schema change or fleet reconfiguration is required for the checklist.
+
 **3.4.0:** Update the web app and API together and refresh open tabs. [Device import](#review-device-imports) clients should handle per-row statuses and skipped counts instead of relying on an echoed name. No inventory migration or cleanup is required.
 
 **3.3.0:** Use the source checkout’s `Preflight` command before `Update`, and `Check` afterward. Keep all Windows helper scripts together when updating. Update any device deletion clients to use the [required impact preview](#review-device-deletion). Update the API and web app together, then refresh open tabs. Scheduler calendar clients now receive a summary object instead of a flat array; no schedule migration is needed.
@@ -942,6 +955,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 ---
 
 ## API Documentation
+
+`GET /api/fleet/setup` returns the signed-in administrator’s checklist visibility and four evidence flags. Group membership may be `null` (unknown). `PUT /api/fleet/setup` accepts only `viewerId` (must match the session) and `visible` (boolean). Neither route accepts API tokens or operator accounts.
 
 `GET /api/governance/device-access?deviceId=1&page=1` requires an administrator browser session. Optional `q` is a literal, case-insensitive username search of at most 100 characters. Results are limited to ten matching accounts per page. API tokens are not accepted. The read returns no email, authentication material, unrelated grants or device credentials.
 

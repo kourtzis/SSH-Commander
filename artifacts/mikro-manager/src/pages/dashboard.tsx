@@ -25,6 +25,8 @@ import {
 import { Link } from "wouter";
 import { issues, RecordLink, selectStyle } from "@/components/fleet/health-lists";
 import { Trends } from "@/components/fleet/health-trends";
+import { FirstSetupChecklist } from "@/components/fleet/first-setup";
+import { useAuth } from "@/contexts/auth-context";
 const icons = {
   prompts: MessageCircleWarning,
   outages: Unplug,
@@ -42,8 +44,9 @@ const options = {
   upcoming: "Upcoming maintenance",
 };
 export default function Dashboard() {
+  const { user } = useAuth();
   const { data, isError, refetch } = useGetFleetSummary({
-    query: { queryKey: getGetFleetSummaryQueryKey(), refetchInterval: 30000 },
+    query: { queryKey: getGetFleetSummaryQueryKey(), refetchInterval: 30000, refetchOnMount: "always" },
   });
   const [edit, setEdit] = useState<FleetPreferences>(),
     [saving, setSaving] = useState(false),
@@ -103,6 +106,9 @@ export default function Dashboard() {
           <SlidersHorizontal className="mr-2 size-4" />
           Customize
         </Button>
+        {user?.role === "admin" && (
+          <FirstSetupChecklist key={`${user.id}:${user.accessRevision}`} viewerId={user.id} />
+        )}
       </header>
       <GovernanceSummary/>
       {error && <p role="alert">{error}</p>}

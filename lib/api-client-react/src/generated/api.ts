@@ -79,6 +79,7 @@ import type {
   FingerprintAllRouters200,
   FingerprintResult,
   FirmwareInventoryPage,
+  FirstSetup,
   FleetPage,
   FleetPreferences,
   FleetSummary,
@@ -143,6 +144,7 @@ import type {
   Schedule,
   ScheduleCalendar,
   SearchJobOutputsParams,
+  SetupVisibility,
   SmartFilter,
   SmartGroupDraft,
   Snippet,
@@ -1982,6 +1984,167 @@ export const useManagePolicy = <
   TContext
 > => {
   return useMutation(getManagePolicyMutationOptions(options));
+};
+
+/**
+ * @summary Read setup evidence for the signed-in administrator
+ */
+export const getGetFirstSetupUrl = () => {
+  return `/api/fleet/setup`;
+};
+
+export const getFirstSetup = async (
+  options?: RequestInit,
+): Promise<FirstSetup> => {
+  return customFetch<FirstSetup>(getGetFirstSetupUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetFirstSetupQueryKey = () => {
+  return [`/api/fleet/setup`] as const;
+};
+
+export const getGetFirstSetupQueryOptions = <
+  TData = Awaited<ReturnType<typeof getFirstSetup>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getFirstSetup>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetFirstSetupQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getFirstSetup>>> = ({
+    signal,
+  }) => getFirstSetup({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getFirstSetup>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetFirstSetupQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getFirstSetup>>
+>;
+export type GetFirstSetupQueryError = ErrorType<void>;
+
+/**
+ * @summary Read setup evidence for the signed-in administrator
+ */
+
+export function useGetFirstSetup<
+  TData = Awaited<ReturnType<typeof getFirstSetup>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getFirstSetup>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetFirstSetupQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Show or hide the current administrator's setup checklist
+ */
+export const getSetSetupVisibilityUrl = () => {
+  return `/api/fleet/setup`;
+};
+
+export const setSetupVisibility = async (
+  setupVisibility: SetupVisibility,
+  options?: RequestInit,
+): Promise<SetupVisibility> => {
+  return customFetch<SetupVisibility>(getSetSetupVisibilityUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(setupVisibility),
+  });
+};
+
+export const getSetSetupVisibilityMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setSetupVisibility>>,
+    TError,
+    { data: BodyType<SetupVisibility> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setSetupVisibility>>,
+  TError,
+  { data: BodyType<SetupVisibility> },
+  TContext
+> => {
+  const mutationKey = ["setSetupVisibility"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setSetupVisibility>>,
+    { data: BodyType<SetupVisibility> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return setSetupVisibility(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetSetupVisibilityMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setSetupVisibility>>
+>;
+export type SetSetupVisibilityMutationBody = BodyType<SetupVisibility>;
+export type SetSetupVisibilityMutationError = ErrorType<void>;
+
+/**
+ * @summary Show or hide the current administrator's setup checklist
+ */
+export const useSetSetupVisibility = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setSetupVisibility>>,
+    TError,
+    { data: BodyType<SetupVisibility> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setSetupVisibility>>,
+  TError,
+  { data: BodyType<SetupVisibility> },
+  TContext
+> => {
+  return useMutation(getSetSetupVisibilityMutationOptions(options));
 };
 
 export const getGetFleetSummaryUrl = () => {

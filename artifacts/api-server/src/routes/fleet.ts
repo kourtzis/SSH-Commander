@@ -5,6 +5,9 @@ import { getCurrentUser, requireAuth, requireAdminAuth } from "../lib/auth.js";
 import { logAudit } from "../lib/audit.js";
 import { summary, fleetPage, kinds, receipt, widgets, savePreferences } from "../lib/fleet-insights.js";
 import { deviceHealth, setMonitor } from "../lib/health-monitor.js";
+import { SetSetupVisibilityBody } from "@workspace/api-zod";
+import { firstSetup, saveSetupVisibility } from "../lib/first-setup.js";
+import { childLogger } from "../lib/logger.js";
 const router: IRouter = Router();
 const days = z.coerce
   .number()
@@ -57,6 +60,54 @@ router.use(
     next();
   },
 );
+// Do not expose an administrator's onboarding evidence in normal fleet
+// responses or allow automation credentials to change personal preferences.
+router
+  .route("/fleet/setup")
+  .all(async (req, res, next) => {
+    await requireAdminAuth(req);
+    if ((req as any).apiTokenAuth) {
+      res.status(403).json({ error: "Administrator session required." });
+      return;
+    }
+    next();
+  })
+  .get(async (req, res) => {
+    const admin = await viewer(req);
+    try {
+      const evidence = await firstSetup(admin.id);
+      if (!evidence) {
+        res.status(403).json({ error: "Administrator session required." });
+        return;
+      }
+      res.json(evidence);
+    } catch {
+      childLogger("first-setup").warn("Could not verify setup status");
+      res.status(503).json({ error: "Setup status unavailable." });
+    }
+  })
+  .put(async (req, res) => {
+    const admin = await viewer(req);
+    const body = SetSetupVisibilityBody.strict().safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "Invalid checklist preference." });
+      return;
+    }
+    if (body.data.viewerId !== admin.id) {
+      res.status(403).json({ error: "Administrator session changed." });
+      return;
+    }
+    try {
+      if (!(await saveSetupVisibility(admin.id, body.data.visible))) {
+        res.status(403).json({ error: "Administrator session required." });
+        return;
+      }
+      res.json(body.data);
+    } catch {
+      childLogger("first-setup").warn("Could not save setup visibility");
+      res.status(503).json({ error: "Checklist preference could not be saved." });
+    }
+  });
 router.get("/fleet/summary", async (req, res) => {
   res.json(await summary(await viewer(req)));
 });

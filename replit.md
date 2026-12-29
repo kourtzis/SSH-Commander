@@ -135,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `3.4.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `3.5.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.5.0: First setup is for administrator browser sessions only. Keep evidence reads separate from normal fleet summaries. Store only the personal visibility preference, never inferred progress. Unknown Smart Group status is not a failed step. Use `SETUP_TEST_DB` only with a disposable socket-only `setup_test` database.
 - v3.4.0: Device access review requires an administrator browser session. Resolve live device membership and effective operations with the same evaluator as the user access preview. Keep counts, accounts and grant sources out of ordinary device responses. Use only the isolated `governance_test` suite for membership and revocation checks.
 - v3.4.0: Recorded firmware inventory is a separate view-only projection. Authorize counts and matching devices in the same snapshot as live group membership. Scoped filters name only groups explicitly granted view. Never expose upgrade runs through this view. Use `FIRMWARE_TEST_DB` only for a disposable socket-only `firmware_test` database.
 - v3.4.0: Keep Backups → Coverage behind the same fleet-wide permission as History. Use a single read-only snapshot of current inventory, group memberships and retained backup metadata. Share the inclusive 24-hour rule with Dashboard and count latest failures separately. `COVERAGE_TEST_DB` is for a disposable, socket-only `coverage_test` database only.

@@ -1299,6 +1299,47 @@ export const ManagePolicyResponseItem = zod.object({
 });
 export const ManagePolicyResponse = zod.array(ManagePolicyResponseItem);
 
+/**
+ * @summary Read setup evidence for the signed-in administrator
+ */
+
+export const GetFirstSetupResponse = zod.object({
+  viewerId: zod.number().min(1),
+  visible: zod.boolean(),
+  protectedAccount: zod.boolean(),
+  device: zod.boolean(),
+  grouped: zod
+    .boolean()
+    .nullable()
+    .describe("Null if current membership cannot be confirmed"),
+  backup: zod.boolean(),
+});
+
+/**
+ * @summary Show or hide the current administrator's setup checklist
+ */
+export const setSetupVisibilityBodyViewerIdMax = 2147483647;
+
+export const SetSetupVisibilityBody = zod.object({
+  viewerId: zod
+    .number()
+    .min(1)
+    .max(setSetupVisibilityBodyViewerIdMax)
+    .describe("Must match the current session"),
+  visible: zod.boolean(),
+});
+
+export const setSetupVisibilityResponseViewerIdMax = 2147483647;
+
+export const SetSetupVisibilityResponse = zod.object({
+  viewerId: zod
+    .number()
+    .min(1)
+    .max(setSetupVisibilityResponseViewerIdMax)
+    .describe("Must match the current session"),
+  visible: zod.boolean(),
+});
+
 export const GetFleetSummaryResponse = zod.object({
   preferences: zod.object({
     days: zod.number(),

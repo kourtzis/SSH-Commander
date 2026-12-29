@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.4.0";
+export const APP_VERSION = "3.5.0";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.5.0",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "First setup checklist",
+        items: [
+          "Administrators can follow Dashboard links to protect their account, add a device, organize a group and confirm a successful configuration backup.",
+          "Return to Dashboard or refresh status to check saved evidence. Unknown results are not counted as unfinished steps. The checklist never contacts devices.",
+          "Hide or reopen the checklist for your account. Established fleets start with the checklist collapsed.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.4.0",
     date: "2026-12-29",

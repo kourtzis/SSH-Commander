@@ -155,6 +155,41 @@ paths:
     post: {"operationId": "previewAccess", "tags": ["governance"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessRequest"}}}}, "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessPreview"}}}}}}
   /governance/policies:
     post: {"operationId": "managePolicy", "tags": ["governance"], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PolicyRequest"}}}}, "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyFinding"}}}}}}}
+  /fleet/setup:
+    get:
+      operationId: getFirstSetup
+      tags: [health]
+      summary: Read setup evidence for the signed-in administrator
+      responses:
+        '200':
+          description: Current setup evidence and personal checklist visibility
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FirstSetup' }
+        '401': { description: Sign in required }
+        '403': { description: Administrator browser session required }
+        '429': { description: Rate limit reached }
+        '503': { description: Setup evidence unavailable }
+    put:
+      operationId: setSetupVisibility
+      tags: [health]
+      summary: Show or hide the current administrator's setup checklist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetupVisibility' }
+      responses:
+        '200':
+          description: Personal preference saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SetupVisibility' }
+        '400': { description: Invalid preference }
+        '401': { description: Sign in required }
+        '403': { description: Administrator browser session required }
+        '429': { description: Rate limit reached }
+        '503': { description: Preference could not be saved }
   /fleet/summary:
     get:
       operationId: getFleetSummary
@@ -2843,6 +2878,22 @@ components:
     PolicyRequest: {"type": "object", "properties": {"action": {"type": "string"}, "id": {"type": "integer"}, "revision": {"type": "integer"}, "definition": {"$ref": "#/components/schemas/ComplianceDefinition"}}, "required": ["action"]}
     PolicyFinding: {"type": "object", "properties": {"id": {"type": "integer"}, "policyId": {"type": "integer"}, "policy": {"type": "string"}, "revision": {"type": "integer"}, "routerId": {"type": "integer"}, "name": {"type": "string"}, "backupId": {"type": "integer"}, "status": {"type": "string"}, "evidence": {"type": "string"}, "validUntil": {"type": "string"}, "checkedAt": {"type": "string"}}, "required": ["routerId", "name", "status", "evidence"]}
     GovernanceOverview: {"type": "object", "properties": {"settings": {"$ref": "#/components/schemas/ReviewRequirements"}, "reviews": {"type": "array", "items": {"$ref": "#/components/schemas/ChangeReview"}}, "policies": {"type": "array", "items": {"$ref": "#/components/schemas/CompliancePolicy"}}, "findings": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyFinding"}}}, "required": ["settings", "reviews", "policies", "findings"]}
+    SetupVisibility:
+      type: object
+      required: [viewerId, visible]
+      properties:
+        viewerId: { type: integer, minimum: 1, maximum: 2147483647, description: Must match the current session }
+        visible: { type: boolean }
+    FirstSetup:
+      type: object
+      required: [viewerId, visible, protectedAccount, device, grouped, backup]
+      properties:
+        viewerId: { type: integer, minimum: 1 }
+        visible: { type: boolean }
+        protectedAccount: { type: boolean }
+        device: { type: boolean }
+        grouped: { type: ["boolean", "null"], description: Null if current membership cannot be confirmed }
+        backup: { type: boolean }
     FleetPreferences:
       type: object
       required: [days, widgets]
