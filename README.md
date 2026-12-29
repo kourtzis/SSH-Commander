@@ -34,6 +34,7 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 ### Runbooks and fleet changes
 
 - **Automation → Runbooks & changes**: select a saved Job Template, bind inventory inputs, choose the pre-check failure path and preview per-device differences. A second person must approve; the requester releases. Track starts in Calendar and outcomes in History.
+- **[Compare versions](docs/runbooks.md#compare-saved-versions)**: in Library, choose **Compare versions** on a runbook with at least two revisions. Select **From** and **To**, then clear **Changes only** to include unchanged and unavailable settings. Compare saved input bindings, template references, step order, rollout settings, checks and failure rules. **Open preview** opens the **To** version’s form separately. Comparison never runs a command, requests approval or replaces a missing template with current settings.
 - **[Change calendar](docs/runbooks.md#find-a-planned-start)**: see every visible start by local date, not just the current History page. Search the whole month by title or change number. Select a day to browse its starts in chronological pages of 30; choose **Show full month** to clear the day.
 - **Approval deadlines**: when the displayed deadline passes, the inbox disables decisions and dismisses the release dialog. It checks with the server before marking the request expired. Submit a fresh request after expiry.
 - **Submitting a decision**: while the inbox waits for a reply, it disables competing actions and ignores repeat clicks or Enter presses. Approval still requires a separate release by the requester.
@@ -878,7 +879,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.6.0:** Update the API and web app together, then reload Operations and Scheduler tabs. Docker adds a schedule recording timestamp and an empty occurrence history table at startup. For source installs, apply the workspace database schema before starting the updated scheduler. No historical backfill or catch-up is required. [Queue bottlenecks](#restart-safe-fleet-operations) need no changes to worker settings.
+**3.6.0:** Update the API and web app together, then reload Operations, Scheduler and Runbooks tabs. Docker adds a schedule recording timestamp and an empty occurrence history table at startup. For source installs, apply the workspace database schema before starting the updated scheduler. No historical backfill or catch-up is required. [Queue bottlenecks](#restart-safe-fleet-operations) need no changes to worker settings.
 
 **3.5.0:** Back up the database and finish any open jobs. Update the web app and API together, then refresh open tabs. Docker startup adds two nullable columns to `inbox_marks` and one to `drift_results` for [personal snoozes](#fleet-health-and-notifications), preserving existing read and acknowledgement marks. For a local source install, run `pnpm --filter @workspace/db run push` before restarting. The optional [first setup checklist](#first-setup-checklist) and [personal sidebar shortcuts](#personal-sidebar-shortcuts) use the existing settings store. The [unsaved job warning](#leaving-an-unfinished-batch-job) runs in the browser. No fleet reconfiguration is needed.
 

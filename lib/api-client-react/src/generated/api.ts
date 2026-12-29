@@ -51,6 +51,7 @@ import type {
   ChangePreviewInput,
   ChangeReceipt,
   ChangeRecord,
+  CompareRunbooksParams,
   ConfigBackup,
   CreateGroupRequest,
   CreateJobRequest,
@@ -140,6 +141,7 @@ import type {
   RouterGroup,
   RouterGroupWithMembers,
   RouterUptime,
+  RunbookComparison,
   RunbookReceipt,
   SaveRunbookInput,
   SavedView,
@@ -262,6 +264,104 @@ export function useListRunbooks<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getListRunbooksQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Read-only comparison of selected settings. No commands, validation strings, device observations, credentials or supplied values.
+ * @summary Compare two saved versions of the same personal runbook
+ */
+export const getCompareRunbooksUrl = (params: CompareRunbooksParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/orchestration/comparison?${stringifiedParams}`
+    : `/api/orchestration/comparison`;
+};
+
+export const compareRunbooks = async (
+  params: CompareRunbooksParams,
+  options?: RequestInit,
+): Promise<RunbookComparison> => {
+  return customFetch<RunbookComparison>(getCompareRunbooksUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getCompareRunbooksQueryKey = (params?: CompareRunbooksParams) => {
+  return [
+    `/api/orchestration/comparison`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getCompareRunbooksQueryOptions = <
+  TData = Awaited<ReturnType<typeof compareRunbooks>>,
+  TError = ErrorType<void>,
+>(
+  params: CompareRunbooksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof compareRunbooks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getCompareRunbooksQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof compareRunbooks>>> = ({
+    signal,
+  }) => compareRunbooks(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof compareRunbooks>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type CompareRunbooksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof compareRunbooks>>
+>;
+export type CompareRunbooksQueryError = ErrorType<void>;
+
+/**
+ * @summary Compare two saved versions of the same personal runbook
+ */
+
+export function useCompareRunbooks<
+  TData = Awaited<ReturnType<typeof compareRunbooks>>,
+  TError = ErrorType<void>,
+>(
+  params: CompareRunbooksParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof compareRunbooks>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getCompareRunbooksQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

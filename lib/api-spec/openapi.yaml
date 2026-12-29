@@ -30,6 +30,26 @@ tags:
 
 paths:
   /orchestration: {"get": {"operationId": "listRunbooks", "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BookIndex"}}}}, "403": {"description": "Not permitted"}, "409": {"description": "Plan or state changed"}}, "parameters": [{"in": "query", "name": "page", "schema": {"type": "integer"}}, {"in": "query", "name": "focus", "schema": {"type": "integer", "minimum": 1}}]}}
+  /orchestration/comparison:
+    get:
+      operationId: compareRunbooks
+      summary: Compare two saved versions of the same personal runbook
+      description: Read-only comparison of selected settings. No commands, validation strings, device observations, credentials or supplied values.
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+        - { name: to, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      responses:
+        '200':
+          description: Comparison in the requested direction
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunbookComparison' }
+        '400': { description: Invalid selection }
+        '401': { description: Sign in required }
+        '403': { description: Full operator session required }
+        '404': { description: Versions unavailable or unrelated }
+        '429': { description: Request limit reached }
+        '503': { description: Comparison unavailable }
   /orchestration/calendar:
     get:
       operationId: getChangeCalendar
@@ -2817,6 +2837,30 @@ components:
         nextExpiry: { type: string, description: Earliest active deadline across all pages }
         checked: { type: integer, minimum: 0 }
         attention: { type: integer, minimum: 0 }
+    RunbookSide:
+      type: object
+      required: [id, version, source, snapshot]
+      properties:
+        id: { type: integer }
+        version: { type: integer }
+        source: { type: string, enum: [current, changed, unavailable] }
+        snapshot: { type: boolean }
+    RunbookDifference:
+      type: object
+      required: [section, label, before, after, change]
+      properties:
+        section: { type: string, enum: [Template, Inputs, Steps, Rollout, Checks, Failures] }
+        label: { type: string, maxLength: 80 }
+        before: { type: string, maxLength: 180 }
+        after: { type: string, maxLength: 180 }
+        change: { type: string, enum: [added, removed, modified, unchanged, unknown] }
+    RunbookComparison:
+      type: object
+      required: [from, to, rows]
+      properties:
+        from: { $ref: '#/components/schemas/RunbookSide' }
+        to: { $ref: '#/components/schemas/RunbookSide' }
+        rows: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/RunbookDifference' } }
     BookBinding: {"type": "object", "properties": {"name": {"type": "string"}, "source": {"type": "string", "enum": ["input", "name", "address", "site", "model", "id"]}}, "required": ["name", "source"]}
     BookDraft: {"type": "object", "properties": {"title": {"type": "string"}, "templateId": {"type": "integer"}, "revision": {"type": "integer"}, "bindings": {"type": "array", "items": {"$ref": "#/components/schemas/BookBinding"}}, "steps": {"type": "array", "items": {"type": "string", "enum": ["health", "backup", "review", "change", "validate", "notify", "stop"]}}, "failure": {"type": "string", "enum": ["hold", "stop", "notify"]}, "age": {"type": "integer"}, "checkPolicy": {"type": "boolean"}, "verifyBackup": {"type": "boolean"}}, "required": ["title", "templateId", "revision", "bindings", "steps", "failure", "age", "checkPolicy", "verifyBackup"]}
     BookVersion: {"type": "object", "properties": {"configuration":{"$ref":"#/components/schemas/JobBlueprint"}, "id": {"type": "integer"}, "version": {"type": "integer"}, "series": {"type": "string"}, "definition": {"$ref": "#/components/schemas/BookDraft"}, "createdAt": {"type": "string"}}, "required": ["id", "version", "series", "definition", "createdAt"]}

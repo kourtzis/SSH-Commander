@@ -15,6 +15,7 @@ import { Launch } from "./launch";
 import { Calendar, ChangeList } from "./calendar";
 import { Editor } from "./editor";
 import { RecordView } from "./record";
+import { CompareVersions } from "./compare";
 import { panel, muted, textLink } from "./shared";
 export default function Changes() {
   const [path] = useLocation();
@@ -40,6 +41,7 @@ export default function Changes() {
   );
 }
 function Library({ query }: { query: URLSearchParams }) {
+  const [, go] = useLocation();
   const source = Number(query.get("recover")) || undefined;
   const [page, turn] = useState(1),
     [bookFilter, filterBooks] = useState(""),
@@ -49,6 +51,7 @@ function Library({ query }: { query: URLSearchParams }) {
   const { user } = useAuth();
   const view = query.get("view");
   const tab = !source && (view === "Calendar" || view === "History") ? view : "Library";
+  const preview = !source && tab === "Library" ? query.get("preview") : null;
   const filter = tab === "History" ? historyFilter : bookFilter;
   const historyPage = tab === "History" ? page : 1;
   const { data, isError, refetch } = useQuery({
@@ -84,9 +87,22 @@ function Library({ query }: { query: URLSearchParams }) {
       )}
     </div>
   );
-  if ((editor || selected) && templateError)
+  // A comparison link only selects a version in this account's library.
+  // It never calls preview or submit, or supplies launch values.
+  const linked = preview !== null && !isError ? data?.books.find((b) => String(b.id) === preview) : undefined;
+  const open = linked ?? selected;
+  if (preview !== null && !linked && (data || isError))
+    return (
+      <p role="alert">
+        This version is unavailable.{" "}
+        <Link className={textLink} href="/changes">
+          Back to library
+        </Link>
+      </p>
+    );
+  if ((editor || open) && templateError)
     return <p role="alert">Could not load job templates. Refresh to retry.</p>;
-  if ((editor || selected) && loadingTemplates) return <p role="status">Loading job templates…</p>;
+  if ((editor || open) && loadingTemplates) return <p role="status">Loading job templates…</p>;
   if (editor)
     return (
       <Editor
@@ -100,14 +116,14 @@ function Library({ query }: { query: URLSearchParams }) {
         close={() => edit(undefined)}
       />
     );
-  if (selected)
+  if (open)
     return (
       <Launch
-        key={`${user?.id}:${user?.role}:${user?.accessRevision}`}
-        book={selected}
+        key={`${user?.id}:${user?.role}:${user?.accessRevision}:${open.id}`}
+        book={open}
         source={source}
-        template={templates.find((t) => t.id === selected.definition.templateId)}
-        close={() => select(undefined)}
+        template={templates.find((t) => t.id === open.definition.templateId)}
+        close={() => (linked ? go("/changes?view=Library") : select(undefined))}
       />
     );
   return (
@@ -196,7 +212,16 @@ function Library({ query }: { query: URLSearchParams }) {
                     </div>
                     {actions(b)}
                   </div>
-                  <p className="text-sm">{b.definition.steps.join(" → ")}</p>
+                  <p className="text-sm">{b.definition.steps?.join(" → ") ?? "Step order unavailable"}</p>
+                  {!source && history.length > 0 && (
+                    <CompareVersions
+                      versions={[b, ...history].map(({ id, version, createdAt }) => ({
+                        id,
+                        version,
+                        createdAt,
+                      }))}
+                    />
+                  )}
                   {history.length > 0 && (
                     <details>
                       <summary className="cursor-pointer text-sm">

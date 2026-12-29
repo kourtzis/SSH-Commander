@@ -232,6 +232,66 @@ export const ListRunbooksResponse = zod.object({
 });
 
 /**
+ * Read-only comparison of selected settings. No commands, validation strings, device observations, credentials or supplied values.
+ * @summary Compare two saved versions of the same personal runbook
+ */
+export const compareRunbooksQueryFromMax = 2147483647;
+
+export const compareRunbooksQueryToMax = 2147483647;
+
+export const CompareRunbooksQueryParams = zod.object({
+  from: zod.coerce.number().min(1).max(compareRunbooksQueryFromMax),
+  to: zod.coerce.number().min(1).max(compareRunbooksQueryToMax),
+});
+
+export const compareRunbooksResponseRowsItemLabelMax = 80;
+
+export const compareRunbooksResponseRowsItemBeforeMax = 180;
+
+export const compareRunbooksResponseRowsItemAfterMax = 180;
+
+export const compareRunbooksResponseRowsMax = 100;
+
+export const CompareRunbooksResponse = zod.object({
+  from: zod.object({
+    id: zod.number(),
+    version: zod.number(),
+    source: zod.enum(["current", "changed", "unavailable"]),
+    snapshot: zod.boolean(),
+  }),
+  to: zod.object({
+    id: zod.number(),
+    version: zod.number(),
+    source: zod.enum(["current", "changed", "unavailable"]),
+    snapshot: zod.boolean(),
+  }),
+  rows: zod
+    .array(
+      zod.object({
+        section: zod.enum([
+          "Template",
+          "Inputs",
+          "Steps",
+          "Rollout",
+          "Checks",
+          "Failures",
+        ]),
+        label: zod.string().max(compareRunbooksResponseRowsItemLabelMax),
+        before: zod.string().max(compareRunbooksResponseRowsItemBeforeMax),
+        after: zod.string().max(compareRunbooksResponseRowsItemAfterMax),
+        change: zod.enum([
+          "added",
+          "removed",
+          "modified",
+          "unchanged",
+          "unknown",
+        ]),
+      }),
+    )
+    .max(compareRunbooksResponseRowsMax),
+});
+
+/**
  * Supply a local month and optional day, page and filter, or a focus ID alone to locate a linked change. All dates use the specified IANA time zone.
  * @summary Authorized local-month totals and one chronological page of change starts
  */

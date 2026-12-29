@@ -14,6 +14,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [3.6.0] - 2026-12-29
 
+### Runbook version comparison
+
+- **Runbooks & changes → Library → Compare versions** shows added, removed and modified input bindings, template references, ordered steps, rollout settings, checks and failure rules. Clear **Changes only** to inspect the other saved fields.
+- Missing source revisions and unavailable history are explicit. The comparison excludes commands, literal validation text and input values. Opening the selected preview form is separate and keeps the normal approval and release requirements.
+
 ### Scheduled job history
 
 - Open **History** from Scheduler’s List or Calendar to compare planned times, scheduler checks and actual first task starts. Filter all pages by date or outcome and follow permitted job and approval links.

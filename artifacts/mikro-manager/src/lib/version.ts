@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     sections: [
       {
+        title: "Runbook version comparison",
+        items: [
+          "Use Compare versions in the runbook Library to see changes in inputs, template references, ordered steps, rollout settings, checks and failure rules. Clear Changes only to see all comparable fields.",
+          "Missing template copies are labeled. The comparison excludes scripts, validation text and input values. Open preview separately for the To version. Approval and release still apply.",
+        ],
+      },
+      {
         title: "Scheduled job history",
         items: [
           "Choose History in Scheduler’s List or Calendar. Compare planned times, scheduler checks and first task starts. Filter by planned dates or outcome and open permitted jobs and approvals.",

@@ -8,6 +8,17 @@
 4. Choose health, compliance, before-review backup, post-change capture and notification settings. Review, change and output validation are mandatory. An optional stop records an explicit end. Pre-check failure can stop, notify and stop, or hold until the requester retries checks. No branch can jump back to a write. Validate and save; edit creates a revision, duplicate starts a separate series. Earlier versions keep their original configuration; rebind a new revision if the source template changed or was retired.
 5. Supply non-secret typed values and choose a local start (blank for now). Select **Preview change** and inspect every proposed setting and batch. Preview uses saved inventory only. `[not observed]` means missing, unsupported or unavailable evidence, not a blank value. No job, backup or approval is created until submission. Schedule a single future local time or submit now. A schedule starts checks, not an unattended configuration write.
 
+## Compare saved versions
+
+In **Automation → Runbooks & changes → Library**, open **Compare versions** on a runbook with at least two revisions. The comparison starts with the last two saved versions. Choose any two in the same series, including the same version twice. **From** is the reference; **To** is the candidate. Switching them reverses additions and removals. A duplicate starts a different series.
+
+- **Changes only** shows added, removed and modified fields. Clear it to see unchanged fields and missing evidence. Input positions refer to saved binding order. Step numbers show changes in sequence. Device and group references show counts and a representative position, not current group membership.
+- The comparison uses saved copies, not current template settings. **Not included** is an absent option; **Not saved** means there is not enough evidence to compare. Older versions without a saved template copy can still show their recorded steps, bindings and rules. A missing, retired or revised source cannot supply its original revision for preview.
+- The comparison omits scripts, input values, free-form titles and literal validation text. It compares whether an output check is enabled, not its text. A result with no visible differences does not prove the commands match. No devices, exports or execution results are read.
+- **Escape** returns focus to **Compare versions** without clearing your filter. **Open preview for v…** opens the existing form for **To**. It does not submit anything. The usual template checks, preview, independent approval and requester release still apply.
+
+`GET /api/orchestration/comparison?from=12&to=18` uses saved version record IDs, not revision numbers. Full browser sessions can compare only their own library, including when signed in as administrator. The comparison cannot merge or restore versions.
+
 ## Find a planned start
 
 Open **Runbooks & changes → Calendar**. Each date counts all visible change requests starting on that date in the time zone shown, regardless of the current History page. A full operator sees their own requests; administrators see all requests. Counts include past, paused and cancelled requests. A number on the calendar is not a reservation or a count of active jobs.

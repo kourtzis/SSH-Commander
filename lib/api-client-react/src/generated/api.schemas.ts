@@ -212,6 +212,63 @@ export interface PersonalActionPage {
   attention: number;
 }
 
+export type RunbookSideSource =
+  (typeof RunbookSideSource)[keyof typeof RunbookSideSource];
+
+export const RunbookSideSource = {
+  current: "current",
+  changed: "changed",
+  unavailable: "unavailable",
+} as const;
+
+export interface RunbookSide {
+  id: number;
+  version: number;
+  source: RunbookSideSource;
+  snapshot: boolean;
+}
+
+export type RunbookDifferenceSection =
+  (typeof RunbookDifferenceSection)[keyof typeof RunbookDifferenceSection];
+
+export const RunbookDifferenceSection = {
+  Template: "Template",
+  Inputs: "Inputs",
+  Steps: "Steps",
+  Rollout: "Rollout",
+  Checks: "Checks",
+  Failures: "Failures",
+} as const;
+
+export type RunbookDifferenceChange =
+  (typeof RunbookDifferenceChange)[keyof typeof RunbookDifferenceChange];
+
+export const RunbookDifferenceChange = {
+  added: "added",
+  removed: "removed",
+  modified: "modified",
+  unchanged: "unchanged",
+  unknown: "unknown",
+} as const;
+
+export interface RunbookDifference {
+  section: RunbookDifferenceSection;
+  /** @maxLength 80 */
+  label: string;
+  /** @maxLength 180 */
+  before: string;
+  /** @maxLength 180 */
+  after: string;
+  change: RunbookDifferenceChange;
+}
+
+export interface RunbookComparison {
+  from: RunbookSide;
+  to: RunbookSide;
+  /** @maxItems 100 */
+  rows: RunbookDifference[];
+}
+
 export type BookBindingSource =
   (typeof BookBindingSource)[keyof typeof BookBindingSource];
 
@@ -2697,6 +2754,19 @@ export type ListRunbooksParams = {
    * @minimum 1
    */
   focus?: number;
+};
+
+export type CompareRunbooksParams = {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  from: number;
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  to: number;
 };
 
 export type GetChangeCalendarParams = {

@@ -7,6 +7,8 @@ import {
   ControlFleetChangeBody,
   EditTopologyBody,
   GetChangeCalendarResponse,
+  CompareRunbooksQueryParams,
+  CompareRunbooksResponse,
 } from "@workspace/api-zod";
 import type { z } from "zod";
 import { access, denied } from "../lib/governance/access.js";
@@ -17,6 +19,7 @@ import { childLogger } from "../lib/logger.js";
 import { checkId, previewChange, save } from "../lib/orchestration/plan.js";
 import { detail, list, report } from "../lib/orchestration/records.js";
 import { changeCalendar } from "../lib/orchestration/calendar.js";
+import { compareSaved } from "../lib/orchestration/comparison.js";
 import { instruction, submit } from "../lib/orchestration/engine.js";
 import { document, topology } from "../lib/orchestration/inventory.js";
 const router: IRouter = Router(),
@@ -64,6 +67,21 @@ routes.post("/topology", async (req, res) => {
 routes.use(async (req, _res, next) => {
   if ((await access(await user(req))).grants) throw denied();
   next();
+});
+routes.get("/comparison", async (req,res): Promise<void> => {
+  const parsed = CompareRunbooksQueryParams.strict().safeParse(req.query);
+  if (!parsed.success || !Object.values(req.query).every(v => typeof v === "string" && /^[1-9]\d{0,9}$/.test(v)))
+    throw new PolicyError("Choose two valid runbook versions.",400);
+  const { from, to } = parsed.data;
+  try {
+    res.json(CompareRunbooksResponse.parse(await compareSaved((await user(req)).id,from,to)));
+  } catch (error) {
+    if (error instanceof PolicyError) throw error;
+    childLogger("runbook-comparison").warn(
+      { type: error instanceof Error ? error.name : "unknown" }, "Comparison unavailable",
+    );
+    res.status(503).json({error:"Could not compare the selected versions."});
+  }
 });
 routes.get("/calendar", async (req, res): Promise<void> => {
   try {
