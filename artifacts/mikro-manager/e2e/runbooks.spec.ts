@@ -321,6 +321,72 @@ test("an open release confirmation cannot start a change during a recheck", asyn
   }
 });
 
+for (const actor of ["reviewer", "requester"] as const) {
+  const reviewing = actor === "reviewer";
+  const action = reviewing ? "approve" : "release";
+  test(`a slow ${action} response accepts only one decision despite repeated activation`, async ({
+    page,
+  }) => {
+    const api = createTransport(reviewing ? "pending" : "approved");
+    await signIn(page, api, actor);
+    await page.goto("/governance?tab=approvals&review=7");
+    const primary = button(page, reviewing ? "Approve" : "Release approved change");
+    const alternative = button(page, reviewing ? "Reject" : "Withdraw");
+    const reason = reviewing ? "Checked the proposal" : "";
+    if (reviewing) await page.getByRole("textbox", { name: "Decision reason" }).fill(reason);
+    await expect(primary).toBeEnabled();
+    if (!reviewing) await primary.press("Enter");
+    const submit = reviewing ? primary : button(page, "Start approved change");
+    await expect(submit).toBeEnabled();
+    expect(api.writes).toEqual([]);
+
+    const expected = [{ actor, path: "/api/governance/decision", body: { id: 7, action, reason } }];
+    const pending = page.getByText("Submitting decision…", { exact: true });
+    const deliver = api.holdDecision(7);
+    try {
+      // Same-task activations precede React's disabled-state commit. Then
+      // exercise native key repeat and reactivation while the POST is held.
+      await submit.focus();
+      await submit.evaluate((el: HTMLButtonElement) => {
+        el.click();
+        el.click();
+        el.click();
+      });
+      await expect.poll(() => api.writes).toEqual(expected);
+      await expect(pending).toBeVisible();
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      await expect(primary).toBeDisabled();
+      await expect(alternative).toBeDisabled();
+      await page.keyboard.down("Enter");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await page.keyboard.press("Enter");
+      await primary.evaluate((el: HTMLButtonElement) => {
+        el.click();
+        el.click();
+      });
+      await expect(pending).toBeVisible();
+      await expect(primary).toBeDisabled();
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      await expect(page.getByText(reviewing ? /^pending · Expires/i : /^approved · Expires/i)).toBeVisible();
+      expect(api.writes).toEqual(expected);
+    } finally {
+      deliver();
+    }
+    await expect(pending).toHaveCount(0);
+    await expect(page.getByText(reviewing ? /^approved · Expires/i : /^released\s*$/i)).toBeVisible();
+    await expect(primary).toHaveCount(0);
+    await page.goto("/changes/4");
+    await expect(
+      page.getByRole("link", { name: `Approval #7 · ${reviewing ? "approved" : "released"}` }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(reviewing ? /The requester must release this change/ : /Verification passed/),
+    ).toBeVisible();
+    expect(api.writes).toEqual(expected);
+  });
+}
+
 test("recovery preserves evidence and creates a linked record needing a new approval", async ({ page }) => {
   const api = createTransport("completed");
   await signIn(page, api, "requester");

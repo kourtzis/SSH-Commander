@@ -110,6 +110,7 @@ function Inspection({ r }: { r: ChangeReview }) {
     [busy, setBusy] = useState(false),
     [confirming, setConfirming] = useState(false);
   const withdraw = useRef<HTMLButtonElement>(null);
+  const deciding = useRef(false);
   const client = useQueryClient();
   // Cached data is still present on a background fetch, even when paused
   // offline. Never offer it as a successfully revalidated inspection.
@@ -131,7 +132,10 @@ function Inspection({ r }: { r: ChangeReview }) {
     );
   }
   async function decide(action: string) {
-    if (busy || ((action === "approve" || action === "release") && !current())) return;
+    // A burst of activations can reach this handler before React commits
+    // the disabled fieldset. Claim the decision synchronously.
+    if (deciding.current || ((action === "approve" || action === "release") && !current())) return;
+    deciding.current = true;
     setBusy(true);
     setError("");
     try {
@@ -140,6 +144,7 @@ function Inspection({ r }: { r: ChangeReview }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Request changed. Refresh the inbox.");
     } finally {
+      deciding.current = false;
       setBusy(false);
     }
   }
@@ -182,7 +187,8 @@ function Inspection({ r }: { r: ChangeReview }) {
           ))}
         </>
       )}
-      <fieldset disabled={busy} className="flex flex-wrap gap-2">
+      {busy && <p role="status">Submitting decision…</p>}
+      <fieldset disabled={busy} aria-busy={busy} className="flex flex-wrap gap-2">
         {r.state === "pending" && r.canReview && (
           <>
             <label className="w-full">

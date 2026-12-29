@@ -35,4 +35,6 @@ The map-limit check starts with 151 simulated devices and verifies the fallback 
 
 The delayed inspection checks hold the response to an already inspected proposal. They verify that both decision buttons wait for revalidation and that an open release confirmation cannot start a change during a focus refresh. They cover both a valid response and a mismatch. Filter with `runbooks.spec.ts -g "during a recheck"`.
 
+The slow decision cases record and apply a simulated approval or release, then hold its reply. They check a burst of clicks, repeated Enter presses, the busy state, the exact request count and the final change record. Filter with `runbooks.spec.ts -g "a slow"`.
+
 All API requests are intercepted before navigation. The simulated release completes immediately; no application server, database, accounts, device credentials or live routers are needed. To run only the original navigation checks, append `navigation.spec.ts` to `test:navigation`.

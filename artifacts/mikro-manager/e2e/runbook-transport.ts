@@ -173,6 +173,21 @@ function complete(change: ChangeRecord) {
   change.history.push({ at: createdAt, label: "Verification passed" });
 }
 
+function hold(gates: Map<number, Promise<void>>, id: number) {
+  if (gates.has(id)) throw new Error(`Response for review ${id} already held`);
+  let unblock!: () => void;
+  gates.set(
+    id,
+    new Promise<void>((resolve) => {
+      unblock = resolve;
+    }),
+  );
+  return () => {
+    gates.delete(id);
+    unblock();
+  };
+}
+
 // One in-memory transport per test, shared only by that test's two actors.
 // Advance the review on explicit decisions, never on a read or a preview.
 export function createTransport(
@@ -184,22 +199,7 @@ export function createTransport(
   const writes: { actor: Actor; path: string; body: unknown }[] = [];
   const stale = new Set<number>();
   const held = new Map<number, Promise<void>>();
-  // Hold just the selected read, not the inbox or unrelated API requests.
-  // Resolve the response against the snapshot state at delivery time.
-  function holdInspection(id: number) {
-    if (held.has(id)) throw new Error(`Inspection ${id} already held`);
-    let unblock!: () => void;
-    held.set(
-      id,
-      new Promise<void>((resolve) => {
-        unblock = resolve;
-      }),
-    );
-    return () => {
-      held.delete(id);
-      unblock();
-    };
-  }
+  const decisions = new Map<number, Promise<void>>();
   if (initial !== "empty") {
     const previous = record(original, { bookId: original.id, values: { node: "north-new" } });
     if (initial === "approved") approve(previous);
@@ -348,7 +348,19 @@ export function createTransport(
         json: { error: "Targets, change or schedule changed. Withdraw this request and submit it again." },
       };
     }
-    return { status: 200, json: resolve(actor, method, path, body) };
+    // Unlike an inspection, a slow decision has already reached the server.
+    // Record and apply every POST immediately; only delay delivering its reply.
+    const json = resolve(actor, method, path, body);
+    if (method === "POST" && path === "/api/governance/decision") {
+      await decisions.get((body as ChangeDecision).id);
+    }
+    return { status: 200, json };
   }
-  return { respond, writes, holdInspection, invalidateSnapshot: (id: number) => stale.add(id) };
+  return {
+    respond,
+    writes,
+    holdInspection: (id: number) => hold(held, id),
+    holdDecision: (id: number) => hold(decisions, id),
+    invalidateSnapshot: (id: number) => stale.add(id),
+  };
 }

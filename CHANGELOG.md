@@ -12,6 +12,15 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.1.2] - 2026-12-29
+
+### Prevent duplicate approval and release requests
+
+- Rapid clicks and repeated Enter presses now send a single decision while the inbox waits for a reply. A pending message appears and the other decision buttons stay disabled.
+- Simulated slow-response checks verify the number of requests and the final change record for both roles. Approval alone never starts a change.
+
+---
+
 ## [3.1.1] - 2026-12-29
 
 ### Approval and release during a proposal recheck

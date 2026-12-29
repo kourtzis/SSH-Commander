@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.1.1";
+export const APP_VERSION = "3.1.2";
 export const APP_VERSION_DATE = "2026-12-29";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.1.2",
+    date: "2026-12-29",
+    sections: [
+      {
+        title: "Prevent duplicate approval and release requests",
+        items: [
+          "Rapid clicks and repeated Enter presses now send a single decision while the inbox waits for a reply. A pending message appears and the other decision buttons stay disabled.",
+          "Simulated slow-response checks verify the number of requests and the final change record for both roles. Approval alone never starts a change.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.1.1",
     date: "2026-12-29",
