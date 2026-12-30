@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.9.5";
+export const APP_VERSION = "3.9.6";
 export const APP_VERSION_DATE = "2026-12-30";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.9.6",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Return to your place in the change calendar",
+        items: [
+          "After opening a record from the change calendar, Back to calendar or your browser's Back button restores the month, day, search and page.",
+          "Results are loaded again on every return, and your search never appears in the address.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.9.5",
     date: "2026-12-30",

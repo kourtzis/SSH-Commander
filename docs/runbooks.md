@@ -26,7 +26,8 @@ Open **Runbooks & changes → Calendar**. Each date counts all visible change re
 - Select a date to see just that day. Select it again or choose **Show full month** to remove the day filter. The arrows beside the month change months. The arrows beside the page number browse up to 30 results at a time, earliest start first, then lowest change number for ties.
 - Search by title or change number to narrow the counts and list across all pages. Clear the search to restore all visible starts. A search, date or month change returns the calendar list to page one without changing your History page.
 - The time zone comes from your browser, not the template. For example, a request at 00:15 on April 1 in Athens belongs to April there, even if it is still March in UTC. Repeated hours count both starts; an overnight request counts only on its start date.
-- Open a record to see its status and evidence. **View on calendar** from a preview opens the relevant day and page with that request highlighted. If you lose access, the calendar hides the results. A load error is not an empty day: use **Retry** before planning work.
+- Open a record to see its status and evidence. **Back to calendar** or the browser’s Back button returns to the same month, day, search and page, with keyboard focus on the record you opened if it is still listed there. The calendar loads its results again each time. Your place belongs to that visit and account: it is not part of the address, and a change to your access starts the calendar afresh.
+- **View on calendar** from a preview opens the relevant day and page with that request highlighted. If you lose access, the calendar hides the results. A load error is not an empty day: use **Retry** before planning work.
 
 ## Check for scheduling conflicts
 

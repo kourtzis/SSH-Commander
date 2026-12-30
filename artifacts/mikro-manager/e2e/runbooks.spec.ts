@@ -987,6 +987,74 @@ test("recovery preserves evidence and creates a linked record needing a new appr
   ]);
 });
 
+test("calendar: Back and the return link restore the day, filter, page and row", async ({ page }) => {
+  const api = createTransport("pending");
+  await signIn(page, api, "requester");
+  const rows = Array.from({ length: 45 }, (_, i) => ({
+    // The last row is the record the transport knows, far down page 2.
+    id: i === 44 ? 4 : 101 + i,
+    title: "Branch names",
+    version: 1,
+    state: "review",
+    paused: false,
+    deviceCount: 1,
+    due: new Date(2030, 2, 31, 12).toISOString(),
+  }));
+  const asked: string[] = [];
+  await page.route("**/api/orchestration/calendar?**", async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const [month, day, at] = [searchParams.get("month"), searchParams.get("day"), Number(searchParams.get("page"))];
+    asked.push([month, day, at, searchParams.get("q")].join(" "));
+    await route.fulfill({
+      json: {
+        month,
+        day: day ? Number(day) : undefined,
+        page: at,
+        pages: 2,
+        total: rows.length,
+        counts: [...Array(27).fill(0), rows.length],
+        changes: rows.slice((at - 1) * 30, at * 30),
+      },
+    });
+  });
+  await page.goto("/changes?view=Calendar");
+  const main = page.getByRole("main");
+  const filter = main.getByRole("searchbox", { name: "Filter by title or change number" });
+  const day = main.getByRole("button", { name: "Day 28, 45 changes" });
+  const month = main.getByRole("region", { name: "Change calendar" }).getByRole("heading", { level: 2 });
+  const before = await month.textContent();
+  await button(page, "Previous month").press("Enter");
+  await expect(month).not.toHaveText(before!);
+  const chosen = (await month.textContent())!;
+  await filter.fill("branch");
+  await day.press("Enter");
+  await button(page, "Next page").press("Enter");
+  await expect(main.getByText("Page 2 of 2")).toBeVisible();
+  const row = main.getByRole("link", { name: /^#4 · Branch names v1/ });
+  await row.press("Enter");
+
+  const back = main.getByRole("link", { name: "← Back to calendar" });
+  for (const goBack of [() => back.press("Enter"), () => page.evaluate(() => history.back())]) {
+    await expect(page).toHaveURL("/changes/4");
+    await expect(back).toBeVisible();
+    await fitsPage(page);
+    const reads = asked.length;
+    await goBack();
+    await expect(page).toHaveURL("/changes?view=Calendar");
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    await expect(month).toHaveText(chosen);
+    await expect(filter).toHaveValue("branch");
+    await expect(day).toHaveAttribute("aria-pressed", "true");
+    await expect(main.getByText("Page 2 of 2")).toBeVisible();
+    expect(asked.slice(reads)).toEqual([expect.stringMatching(/^\d{4}-\d{2} 28 2 branch$/)]);
+    await fitsPage(page);
+    await page.keyboard.press("Enter");
+  }
+  await expect(page).toHaveURL("/changes/4");
+  expect(api.writes).toEqual([]);
+});
+
 test("topology: list all 151 devices and restore the map at 150", async ({ page }) => {
   const api = createTransport("empty", largeInventory());
   await signIn(page, api, "requester");

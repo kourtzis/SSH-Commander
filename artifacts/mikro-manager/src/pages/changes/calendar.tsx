@@ -7,6 +7,7 @@ import {
   type ChangeCalendarEntry,
   type ChangeSummary,
   type GetChangeCalendarParams,
+  type User,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
@@ -26,14 +27,68 @@ function adjacent(month: string, delta: number) {
   return first.toISOString().slice(0, 7);
 }
 
+// The view belongs to one visit and one account. Keep it in that visit's own
+// history entry, never in the address. Results are not kept: a return loads
+// them again. No selection means the day of the linked change.
+type SavedView = { selection: Selection | null; q: string; opened?: number };
+const scopeOf = (user: User | null) => user && `${user.id}:${user.role}:${user.accessRevision}`;
+const positive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
+function savedView(user: User | null, linked: boolean): SavedView | undefined {
+  const saved = window.history.state?.changeCalendar;
+  if (!user || saved?.scope !== scopeOf(user) || typeof saved.q !== "string") return undefined;
+  const opened = positive(saved.opened) ? saved.opened : undefined;
+  if (!saved.selection) return linked ? { selection: null, q: "", opened } : undefined;
+  const { month, day, page } = saved.selection;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !positive(page) || !(day === undefined || positive(day)))
+    return undefined;
+  return { selection: { month, day, page }, q: saved.q, opened };
+}
+
 export function Calendar({ focus }: { focus: string | null }) {
+  const [visit, revisit] = useState(0);
+  // Back and Forward can move between two visits without leaving this page.
+  useEffect(() => {
+    const next = () => revisit((n) => n + 1);
+    window.addEventListener("popstate", next);
+    return () => window.removeEventListener("popstate", next);
+  }, []);
+  return <CalendarVisit key={visit} focus={focus} />;
+}
+
+function CalendarVisit({ focus }: { focus: string | null }) {
   const { user } = useAuth();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [selection, select] = useState<Selection | null>(() =>
-    focus === null ? { month: currentMonth(), page: 1 } : null,
+  const [entry] = useState(() => ({ href: window.location.href, view: savedView(user, focus !== null) }));
+  const [selection, setSelection] = useState<Selection | null>(
+    () => entry.view?.selection ?? (focus === null ? { month: currentMonth(), page: 1 } : null),
   );
-  const [filter, setFilter] = useState("");
-  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState(entry.view?.q ?? "");
+  const [search, setSearch] = useState(entry.view?.q ?? "");
+  const opened = useRef(entry.view?.opened);
+  const returning = useRef(!!opened.current);
+  const results = useRef<HTMLElement>(null);
+  function select(next: Selection) {
+    // The row belonged to the previous results.
+    opened.current = undefined;
+    setSelection(next);
+  }
+  function save() {
+    // This page can stay mounted briefly while the next one loads. Never write
+    // to another page's entry, and keep whatever else this entry holds.
+    if (!user || window.location.href !== entry.href) return;
+    const changeCalendar = { scope: scopeOf(user), selection, q: search, opened: opened.current };
+    window.history.replaceState({ ...window.history.state, changeCalendar }, "");
+  }
+  useEffect(() => {
+    // Safari rejects more than 100 history updates in 30 seconds.
+    const timer = setTimeout(save, 400);
+    // Choosing Calendar again starts another entry, same view.
+    window.addEventListener("pushState", save);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pushState", save);
+    };
+  }, [selection, search]);
   const pending = filter.trim() !== search;
   useEffect(() => {
     const timer = setTimeout(() => setSearch(filter.trim()), 300);
@@ -65,6 +120,15 @@ export function Calendar({ focus }: { focus: string | null }) {
   useEffect(() => {
     if (hasLink) target.current?.scrollIntoView?.({ block: "nearest" });
   }, [hasLink]);
+  const ready = !!data;
+  useEffect(() => {
+    if (!ready || !returning.current) return;
+    returning.current = false;
+    const row = results.current?.querySelector<HTMLElement>(`[data-change="${opened.current}"]`);
+    // Leave focus alone if the user moved on while the calendar loaded. Page
+    // search parks it on main, which is not a control.
+    if (document.activeElement?.matches("body, main")) row?.focus();
+  }, [ready]);
 
   return (
     <div className="space-y-4">
@@ -82,7 +146,7 @@ export function Calendar({ focus }: { focus: string | null }) {
           select({ month, day, page: 1 });
         }}
       />
-      <section className={panel} aria-label="Change calendar">
+      <section className={panel} aria-label="Change calendar" ref={results}>
         {month && (
           <MonthHeader month={month} onMove={(delta) => select({ month: adjacent(month, delta), page: 1 })} />
         )}
@@ -184,7 +248,15 @@ export function Calendar({ focus }: { focus: string | null }) {
                     : "No changes start this month."}
               </p>
             ) : (
-              <ChangeList rows={data.changes} focus={linked} target={target} />
+              <ChangeList
+                rows={data.changes}
+                focus={linked}
+                target={target}
+                onOpen={(id) => {
+                  opened.current = id;
+                  save();
+                }}
+              />
             )}
           </>
         )}
@@ -229,10 +301,12 @@ export function ChangeList({
   rows,
   focus,
   target,
+  onOpen,
 }: {
   rows: (ChangeSummary | ChangeCalendarEntry)[];
   focus?: number;
   target?: React.Ref<HTMLAnchorElement>;
+  onOpen?: (id: number) => void; // set by the calendar, so the record can lead back to it
 }) {
   if (!rows.length) return <p className={muted}>No changes in this view.</p>;
   return rows.map((c) => (
@@ -241,6 +315,9 @@ export function ChangeList({
       ref={c.id === focus ? target : undefined}
       aria-current={c.id === focus ? "true" : undefined}
       href={`/changes/${c.id}`}
+      data-change={c.id}
+      state={onOpen && { fromCalendar: true }}
+      onClick={() => onOpen?.(c.id)}
       className={
         "flex flex-wrap gap-2 justify-between items-center border-t pt-3 hover:text-primary " +
         (c.id === focus ? "border-l-2 border-primary bg-primary/5 p-3" : "")

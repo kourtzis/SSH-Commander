@@ -80,14 +80,31 @@ export function RecordView({ id }: { id: number }) {
     [status, msg] = useState(""),
     [note, write] = useState(""),
     [name, label] = useState("");
+  // Set only by a calendar row, so the entry before this one is that calendar.
+  const [fromCalendar] = useState(() => window.history.state?.fromCalendar === true);
+  const back = fromCalendar && (
+    <Link
+      href="/changes?view=Calendar"
+      className={textLink}
+      onClick={(event) => {
+        event.preventDefault();
+        window.history.back();
+      }}
+    >
+      ← Back to calendar
+    </Link>
+  );
   if (isError)
     return (
-      <p role="alert">
-        This change is unavailable.{" "}
-        <Link className={textLink} href="/changes">
-          Return to runbooks
-        </Link>
-      </p>
+      <div className="space-y-4">
+        {back}
+        <p role="alert">
+          This change is unavailable.{" "}
+          <Link className={textLink} href="/changes">
+            Return to runbooks
+          </Link>
+        </p>
+      </div>
     );
   if (!r) return <p role="status">Loading change…</p>;
   const c = r.summary,
@@ -135,9 +152,12 @@ export function RecordView({ id }: { id: number }) {
   };
   return (
     <div className="space-y-4">
-      <Link href="/changes?view=History" className={textLink}>
-        ← Change history
-      </Link>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {back}
+        <Link href="/changes?view=History" className={textLink}>
+          ← Change history
+        </Link>
+      </div>
       <section className={panel}>
         <div className="flex flex-wrap justify-between gap-2">
           <h2 className="font-semibold text-xl" tabIndex={-1} ref={focusStep}>

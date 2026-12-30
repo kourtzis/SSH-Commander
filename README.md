@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.9.5** · [Release notes](CHANGELOG.md)
+**Version 3.9.6** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -35,7 +35,7 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 
 - **Automation → Runbooks & changes**: select a saved Job Template, bind inventory inputs, choose the pre-check failure path and preview per-device differences. A second person must approve; the requester releases. Track starts in Calendar and outcomes in History.
 - **[Compare versions](docs/runbooks.md#compare-saved-versions)**: in Library, choose **Compare versions** on a runbook with at least two revisions. Select **From** and **To**, then clear **Changes only** to include unchanged and unavailable settings. Compare saved input bindings, template references, step order, rollout settings, checks and failure rules. **Open preview** opens the **To** version’s form separately. Comparison never runs a command, requests approval or replaces a missing template with current settings.
-- **[Change calendar](docs/runbooks.md#find-a-planned-start)**: see every visible start by local date, not just the current History page. Search the whole month by title or change number. Select a day to browse its starts in chronological pages of 30; choose **Show full month** to clear the day.
+- **[Change calendar](docs/runbooks.md#find-a-planned-start)**: see every visible start by local date, not just the current History page. Search the whole month by title or change number. Select a day to browse its starts in chronological pages of 30; choose **Show full month** to clear the day. After opening a record, **Back to calendar** or the browser’s Back button returns to the same day, search and page.
 - **Approval deadlines**: when the displayed deadline passes, the inbox disables decisions and dismisses the release dialog. It checks with the server before marking the request expired. Submit a fresh request after expiry.
 - **Submitting a decision**: while the inbox waits for a reply, it disables competing actions and ignores repeat clicks or Enter presses. Approval still requires a separate release by the requester.
 - **Rechecking a proposal**: Approve, Release and the final start button wait for a fresh inspection. You can still reject or withdraw. A successful check never starts the change on its own.
@@ -952,7 +952,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.9.0 to 3.9.5:** Reload open tabs to see the sidebar search button, its extra search words, the restored Topology filters, the notice for unavailable approval links and the status check for unconfirmed decisions. No API or database changes. When upgrading from an earlier version, follow the 3.8.0 notes too.
+**3.9.0 to 3.9.6:** Reload open tabs to see the sidebar search button, its extra search words, the restored Topology filters, the notice for unavailable approval links and the status check for unconfirmed decisions. No API or database changes. When upgrading from an earlier version, follow the 3.8.0 notes too.
 
 **3.8.0:** Update the API and web app together, then reload open **Device Groups** tabs. No database changes. Update API clients that delete groups: `DELETE /api/groups/:id` now requires the `revision` from a one-group [deletion preview](#review-group-deletion) and returns per-group `results` with its message. A request without a revision is rejected and deletes nothing. When upgrading from an earlier version, follow the 3.7.0 notes too.
 

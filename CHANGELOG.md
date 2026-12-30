@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.9.6] - 2026-12-30
+
+### Return to your place in the change calendar
+
+- After opening a record from the change calendar, the browser's Back button or **Back to calendar** restores the month, day, search and page. Keyboard focus returns to the record you opened if it is still on that page.
+- Results are loaded again on every return. If they changed, the calendar keeps your day and search and shows what is there now.
+- Your place belongs to that visit and account. It is not part of the address, and it is ignored after a change of account or access.
+- **View on calendar** links and direct visits to a record work as before.
+
+---
+
 ## [3.9.5] - 2026-12-30
 
 ### Decisions in progress stay locked

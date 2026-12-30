@@ -2,16 +2,18 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Changes from "../src/pages/changes";
+import { createTransport } from "../e2e/runbook-transport";
 
-vi.mock("@/contexts/auth-context", () => ({
-  useAuth: () => ({ user: { id: 1, role: "operator", accessRevision: 7 } }),
-}));
+const account = { id: 1, role: "operator", accessRevision: "7" };
+vi.mock("@/contexts/auth-context", () => ({ useAuth: () => ({ user: { ...account } }) }));
+vi.mock("@/components/confirm-dialog", () => ({ useConfirm: () => vi.fn() }));
 
 let root: Root;
 let client: QueryClient;
 afterEach(() => {
   root?.unmount();
   client?.clear();
+  Object.assign(account, { id: 1, role: "operator", accessRevision: "7" });
   document.body.replaceChildren();
   vi.unstubAllGlobals();
 });
@@ -30,7 +32,10 @@ function search(value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function mount(query: string, transport: (url: URL) => Response | Promise<Response>) {
-  history.replaceState(null, "", `/changes?${query}`);
+  history.pushState(null, "", `/changes?${query}`);
+  render(transport);
+}
+function render(transport: (url: URL) => Response | Promise<Response>) {
   vi.stubGlobal("fetch", (url: string) => transport(new URL(url, location.origin)));
   root = createRoot(document.body.appendChild(document.createElement("div")));
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30000 } } });
@@ -175,4 +180,219 @@ it("does not display stale counts or links after a denied refresh, and retries a
   denied = false;
   [...document.querySelectorAll("button")].find((b) => b.textContent === "Open current month")!.click();
   await wait(() => expect(text()).toContain("No changes start this month."));
+});
+
+const link = (name: string) => [...document.querySelectorAll("a")].find((a) => a.textContent === name);
+const searchBox = () => element<HTMLInputElement>("input[aria-label='Filter by title or change number']").value;
+
+// 62 starts on March 31, 2030 across three pages, with change #4 on the second.
+// `rows` can change between visits, as the real calendar does.
+function busyDay() {
+  const fleet = createTransport("pending");
+  const requests: Record<string, string>[] = [];
+  const state = {
+    rows: [...Array.from({ length: 40 }, (_, i) => row(i + 101)), row(4), ...Array.from({ length: 21 }, (_, i) => row(i + 201))],
+    status: 200,
+    gate: undefined as Promise<void> | undefined,
+  };
+  async function transport({ pathname, searchParams }: URL) {
+    if (pathname === "/api/orchestration")
+      return Response.json({ books: [], changes: [{ ...row(4), ids: [1] }], more: false });
+    if (pathname !== "/api/orchestration/calendar") {
+      const reply = await fleet.respond("requester", "GET", pathname);
+      if (reply === "dropped") throw Error("No reply");
+      return Response.json(reply.json, { status: reply.status });
+    }
+    const request = Object.fromEntries(searchParams);
+    requests.push(request);
+    await state.gate;
+    if (state.status !== 200) return Response.json({ error: "private error" }, { status: state.status });
+    const { rows } = state;
+    const busy = request.focus || request.month === "2030-03";
+    const day = request.focus ? 31 : Number(request.day) || undefined;
+    const found = busy && (!day || day === 31) ? rows : [];
+    const pages = Math.max(1, Math.ceil(found.length / 30));
+    const at = request.focus
+      ? Math.floor(rows.findIndex((r) => r.id === Number(request.focus)) / 30) + 1
+      : Math.min(Number(request.page), pages);
+    return Response.json({
+      month: request.focus ? "2030-03" : request.month,
+      day,
+      page: at,
+      pages,
+      total: found.length,
+      counts: [...Array(30).fill(0), busy ? rows.length : 0],
+      changes: found.slice((at - 1) * 30, at * 30),
+    });
+  }
+  return { requests, state, transport };
+}
+const place = (view: object, scope = "1:operator:7") => ({
+  sshPosition: 4,
+  changeCalendar: { scope, selection: { month: "2030-03", day: 31, page: 2 }, q: "shift", ...view },
+});
+const isDay31 = () => {
+  expect(document.querySelector("h2")?.textContent).toContain("March 2030");
+  expect(element('button[aria-pressed="true"]').getAttribute("aria-label")).toMatch(/^Day 31,/);
+  expect(searchBox()).toBe("shift");
+};
+
+it("returns from a record to the same day, filter, page and row, loading it again each time", async () => {
+  const { requests, state, transport } = busyDay();
+  // Starts from another visit's entry, then moves to a busy day by hand.
+  history.pushState(place({ selection: { month: "2030-02", page: 1 }, q: "" }), "", "/changes?view=Calendar");
+  render(transport);
+  await wait(() => expect(text()).toContain("No changes start this month."));
+  click("Next month");
+  await wait(() => expect(text()).toContain("Full month · 62 changes"));
+  click("Day 31, 62 changes");
+  await wait(() => expect(text()).toContain("Day 31 · 62 changes"));
+  search("shift");
+  await wait(() => expect(requests.at(-1)?.q).toBe("shift"));
+  await wait(() => expect(text()).toContain("Page 1 of 3"));
+  click("Next page");
+  await wait(() => expect(text()).toContain("Page 2 of 3"));
+  element<HTMLAnchorElement>('a[href="/changes/4"]').click();
+
+  for (const back of [() => link("← Back to calendar")!.click(), () => history.back()]) {
+    await wait(() => expect(document.querySelector("h2")?.textContent).toContain("#4 · Branch names v1"));
+    expect(location.href).not.toContain("shift");
+    expect(link("← Change history")).toBeTruthy();
+    // Nothing from the first visit may show before the new answer.
+    let answer!: () => void;
+    state.gate = new Promise((resolve) => (answer = resolve));
+    const before = requests.length;
+    back();
+    await wait(() => expect(text()).toContain("Loading change calendar…"));
+    expect(document.querySelector("[data-change], button[aria-label^='Day']")).toBeNull();
+    await wait(() => expect(requests.length).toBe(before + 1));
+    expect(requests.at(-1)).toMatchObject({ month: "2030-03", day: "31", page: "2", q: "shift" });
+    answer();
+    state.gate = undefined;
+    await wait(() => expect(document.activeElement?.getAttribute("href")).toBe("/changes/4"));
+    isDay31();
+    expect(text()).toContain("Page 2 of 3");
+    expect(location.pathname + location.search).toBe("/changes?view=Calendar");
+    expect(history.state.sshPosition).toBe(4);
+    history.forward();
+  }
+  await wait(() => expect(link("← Back to calendar")).toBeTruthy());
+});
+
+it("keeps the day and filter when its results moved, emptied or were refused", async () => {
+  const { requests, state, transport } = busyDay();
+  const everything = state.rows;
+  // Fewer pages than before: the server answers with the last one.
+  state.rows = everything.slice(0, 5);
+  history.pushState(place({ opened: 4 }), "", "/changes?view=Calendar");
+  render(transport);
+  await wait(() => expect(text()).toContain("Day 31 · 5 changes"));
+  isDay31();
+  expect(document.activeElement).toBe(document.body);
+  root.unmount();
+
+  state.rows = [];
+  history.pushState(place({ opened: 4 }), "", "/changes?view=Calendar");
+  render(transport);
+  await wait(() => expect(text()).toContain("No matching changes."));
+  isDay31();
+  expect(document.activeElement).toBe(document.body);
+  root.unmount();
+
+  state.status = 403;
+  history.pushState(place({ opened: 4 }), "", "/changes?view=Calendar");
+  render(transport);
+  await wait(() => expect(text()).toContain("This calendar or linked change is unavailable."));
+  expect(text()).not.toContain("private error");
+  expect(document.querySelector("[data-change], button[aria-label^='Day']")).toBeNull();
+  // Access is back. The row is still the one to return to.
+  Object.assign(state, { status: 200, rows: everything });
+  [...document.querySelectorAll("button")].find((b) => b.textContent === "Retry")!.click();
+  await wait(() => expect(document.activeElement?.getAttribute("href")).toBe("/changes/4"));
+  expect(requests.every((r) => r.q === "shift" && r.day === "31")).toBe(true);
+});
+
+it("starts clean for another account, changed access or a damaged entry", async () => {
+  const { requests, transport } = busyDay();
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const damaged = { month: "2030-3", day: 31, page: 2 };
+  for (const [state, as] of [
+    [place({ opened: 4 }), { id: 2 }],
+    [place({ opened: 4 }), { accessRevision: "8" }],
+    [place({ opened: 4 }), { role: "admin" }],
+    [place({ selection: damaged }), {}],
+    [place({ q: { nested: true } }), {}],
+    [{ changeCalendar: "text" }, {}],
+  ] as const) {
+    Object.assign(account, { id: 1, role: "operator", accessRevision: "7" }, as);
+    requests.length = 0;
+    history.pushState(state, "", "/changes?view=Calendar");
+    render(transport);
+    await wait(() => expect(text()).toContain("No changes start this month."));
+    const { zone: _, ...asked } = requests[0];
+    expect([requests.length, asked, searchBox()], JSON.stringify(state)).toEqual([1, { month, page: "1" }, ""]);
+    expect(document.activeElement).toBe(document.body);
+    // The earlier search text does not stay behind in this entry.
+    await wait(() => expect(JSON.stringify(history.state)).not.toMatch(/shift|nested|text/));
+    root.unmount();
+  }
+});
+
+it("returns to an overlap link, and leaves direct and History visits as they were", async () => {
+  const { requests, transport } = busyDay();
+  mount("view=Calendar&focus=135", transport);
+  await wait(() => expect(text()).toContain("Page 2 of 3"));
+  const linked = () => element('a[aria-current="true"]').getAttribute("href");
+  expect(linked()).toBe("/changes/135");
+  element<HTMLAnchorElement>('a[href="/changes/4"]').click();
+  await wait(() => expect(link("← Back to calendar")).toBeTruthy());
+  link("← Back to calendar")!.click();
+  // Still the linked change's own day, with the row that was opened.
+  await wait(() => expect(document.activeElement?.getAttribute("href")).toBe("/changes/4"));
+  expect(linked()).toBe("/changes/135");
+  expect(requests.at(-1)).toMatchObject({ focus: "135" });
+  expect(requests.at(-1)).not.toHaveProperty("month");
+  expect(location.search).toBe("?view=Calendar&focus=135");
+
+  view("History");
+  await wait(() => {
+    expect(document.querySelector('section[aria-label="Change calendar"]')).toBeNull();
+    expect(document.querySelector('a[href="/changes/4"]')).toBeTruthy();
+  });
+  element<HTMLAnchorElement>('a[href="/changes/4"]').click();
+  await wait(() => expect(text()).toContain("#4 · Branch names v1"));
+  expect(link("← Back to calendar")).toBeUndefined();
+  root.unmount();
+  history.pushState(null, "", "/changes/4");
+  render(transport);
+  await wait(() => expect(link("← Change history")).toBeTruthy());
+  expect(link("← Back to calendar")).toBeUndefined();
+  // A record that can no longer be read still leads back to its calendar.
+  root.unmount();
+  history.pushState({ fromCalendar: true }, "", "/changes/99");
+  render((url) => (url.pathname.endsWith("/99") ? Response.json({}, { status: 403 }) : transport(url)));
+  await wait(() => expect(text()).toContain("This change is unavailable."));
+  expect(link("← Back to calendar")).toBeTruthy();
+});
+
+it("keeps two calendar visits apart and never writes to another page's entry", async () => {
+  const { transport } = busyDay();
+  history.pushState(place({ q: "", selection: { month: "2030-03", page: 1 } }), "", "/changes?view=Calendar");
+  render(transport);
+  await wait(() => expect(text()).toContain("Full month · 62 changes"));
+  const day = () => document.querySelector('button[aria-pressed="true"]')?.getAttribute("aria-label");
+  view("Calendar");
+  await wait(() => expect(history.state?.changeCalendar?.selection.month).toBe("2030-03"));
+  click("Day 31, 62 changes");
+  await wait(() => expect(history.state?.changeCalendar?.selection.day).toBe(31));
+  history.back();
+  await wait(() => expect(text()).toContain("Full month · 62 changes"));
+  expect(day()).toBeUndefined();
+  history.forward();
+  await wait(() => expect(day()).toBe("Day 31, 62 changes"));
+  click("Day 2, 0 changes");
+  view("History");
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(history.state?.changeCalendar).toBeUndefined();
 });
