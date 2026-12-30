@@ -37,4 +37,9 @@ export type GetScheduleCalendarParams = {
    * @maxLength 100
    */
   q?: string;
+  /**
+   * Local 24-hour time on the chosen day. Not allowed with page
+   * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+   */
+  time?: string;
 };

@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.11.0] - 2026-12-30
+
+### Go to a time in the Scheduler calendar
+
+- **Go to time** on a selected day opens the page with the first run at or after that local time, then highlights and focuses it. It follows the calendar search.
+- If no run is left at or after that time, a message says so and the last runs of the day are shown.
+- When clocks change, a message says if the time happens twice or is skipped, and where the search started. Each run keeps its own UTC offset. Schedules still run exactly as before.
+- `GET /api/schedules/calendar` accepts `time` (`HH:MM`) with `day`, instead of `page`, and then returns `jump`. Update the API and web app together.
+
+---
+
 ## [3.10.0] - 2026-12-30
 
 ### Find a job in the Scheduler calendar

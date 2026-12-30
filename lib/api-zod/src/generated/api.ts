@@ -4494,7 +4494,7 @@ export const GetScheduleHistoryResponse = zod.object({
 });
 
 /**
- * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run. Supply q to keep only schedules whose own name or job name contains that text. The match is literal and ignores case, and it applies to the counts, totals, pages and entries alike.
+ * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run. Supply q to keep only schedules whose own name or job name contains that text. The match is literal and ignores case, and it applies to the counts, totals, pages and entries alike. Supply time with a day, instead of page, to open the page with the first start at or after that local time.
  * @summary Count upcoming schedule runs by local date and browse one day
  */
 export const getScheduleCalendarQueryYearMin = 1900;
@@ -4509,6 +4509,10 @@ export const getScheduleCalendarQueryDayMax = 31;
 export const getScheduleCalendarQueryPageMax = 2147483647;
 
 export const getScheduleCalendarQueryQMax = 100;
+
+export const getScheduleCalendarQueryTimeRegExp = new RegExp(
+  "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+);
 
 export const GetScheduleCalendarQueryParams = zod.object({
   year: zod.coerce
@@ -4536,6 +4540,11 @@ export const GetScheduleCalendarQueryParams = zod.object({
     .max(getScheduleCalendarQueryQMax)
     .optional()
     .describe("Part of a schedule or job name"),
+  time: zod.coerce
+    .string()
+    .regex(getScheduleCalendarQueryTimeRegExp)
+    .optional()
+    .describe("Local 24-hour time on the chosen day. Not allowed with page"),
 });
 
 export const getScheduleCalendarResponseCountsItemMin = 0;
@@ -4560,6 +4569,9 @@ export const getScheduleCalendarResponseEntriesItemWindowEndRegExp = new RegExp(
   "^([01][0-9]|2[0-3]):[0-5][0-9]$",
 );
 export const getScheduleCalendarResponseEntriesMax = 30;
+
+export const getScheduleCalendarResponseJumpIndexMin = 0;
+export const getScheduleCalendarResponseJumpIndexMax = 29;
 
 export const GetScheduleCalendarResponse = zod.object({
   year: zod.number(),
@@ -4609,6 +4621,29 @@ export const GetScheduleCalendarResponse = zod.object({
       }),
     )
     .max(getScheduleCalendarResponseEntriesMax),
+  jump: zod
+    .object({
+      from: zod
+        .string()
+        .describe(
+          "UTC instant searched from: the first moment of the day whose local clock shows the requested time or later",
+        ),
+      clock: zod
+        .enum(["once", "twice", "skipped"])
+        .describe(
+          "How often the local clock shows the requested time on this day",
+        ),
+      index: zod
+        .number()
+        .min(getScheduleCalendarResponseJumpIndexMin)
+        .max(getScheduleCalendarResponseJumpIndexMax)
+        .optional()
+        .describe(
+          "Position in entries of the first start. Omitted if none remains, and page is then the last one",
+        ),
+    })
+    .optional()
+    .describe("Present when a time was requested"),
 });
 
 /**

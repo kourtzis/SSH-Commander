@@ -438,7 +438,9 @@ router.get("/schedules/:id/history", historyLimit, async (req, res) => {
     res.status(503).json({error:"Schedule history is unavailable. Try again."});
   }
 });
-const validCalendar = GetScheduleCalendarQueryParams.strict().refine(({ year, month, day, page, zone, q }) => {
+const validCalendar = GetScheduleCalendarQueryParams.strict().refine(({ year, month, day, page, zone, q, time }) => {
+  // A time chooses its own page.
+  if (time && (!day || page)) return false;
   if (q && /\p{Cc}/u.test(q)) return false;
   if ((page && !day) || (day && day > new Date(Date.UTC(year, month, 0)).getUTCDate())) return false;
   if (zone === undefined) return true;
@@ -453,10 +455,10 @@ router.get("/schedules/calendar", calendarLimit, async (req, res) => {
   if (!actor) { res.status(401).json({ error: "Unauthorized" }); return; }
   // Reject repeated fields, fractions and non-decimal inputs before coercion.
   const valid = Object.entries(req.query).every(([key,value]) =>
-    typeof value === "string" && (key === "zone" || key === "q" || /^\d{1,10}$/.test(value)));
+    typeof value === "string" && (["zone", "q", "time"].includes(key) || /^\d{1,10}$/.test(value)));
   const parsed = valid && validCalendar.safeParse(req.query);
   if (!parsed || !parsed.success) {
-    res.status(400).json({error:"Choose a valid calendar month, time zone, day, page and search."});
+    res.status(400).json({error:"Choose a valid calendar month, time zone, day, page, search and time."});
     return;
   }
   const s = schedulesTable, j = batchJobsTable;

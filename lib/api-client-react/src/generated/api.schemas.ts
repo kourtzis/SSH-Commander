@@ -2171,6 +2171,34 @@ export interface ScheduleCalendarEntry {
   windowOpen?: boolean;
 }
 
+/**
+ * How often the local clock shows the requested time on this day
+ */
+export type ScheduleCalendarJumpClock =
+  (typeof ScheduleCalendarJumpClock)[keyof typeof ScheduleCalendarJumpClock];
+
+export const ScheduleCalendarJumpClock = {
+  once: "once",
+  twice: "twice",
+  skipped: "skipped",
+} as const;
+
+/**
+ * Present when a time was requested
+ */
+export interface ScheduleCalendarJump {
+  /** UTC instant searched from: the first moment of the day whose local clock shows the requested time or later */
+  from: string;
+  /** How often the local clock shows the requested time on this day */
+  clock: ScheduleCalendarJumpClock;
+  /**
+   * Position in entries of the first start. Omitted if none remains, and page is then the last one
+   * @minimum 0
+   * @maximum 29
+   */
+  index?: number;
+}
+
 export interface ScheduleCalendar {
   year: number;
   month: number;
@@ -2193,6 +2221,7 @@ export interface ScheduleCalendar {
   pageSize: number;
   /** @maxItems 30 */
   entries: ScheduleCalendarEntry[];
+  jump?: ScheduleCalendarJump;
 }
 
 export type ConfigBackupMetaKind =
@@ -3407,6 +3436,11 @@ export type GetScheduleCalendarParams = {
    * @maxLength 100
    */
   q?: string;
+  /**
+   * Local 24-hour time on the chosen day. Not allowed with page
+   * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+   */
+  time?: string;
 };
 
 export type ListSavedViewsParams = {

@@ -313,6 +313,8 @@ export * from "./saveRunbookInput";
 export * from "./schedule";
 export * from "./scheduleCalendar";
 export * from "./scheduleCalendarEntry";
+export * from "./scheduleCalendarJump";
+export * from "./scheduleCalendarJumpClock";
 export * from "./scheduleHistory";
 export * from "./scheduleOccurrence";
 export * from "./scheduleType";

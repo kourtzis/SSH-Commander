@@ -199,3 +199,73 @@ it("searches the whole month, keeps the search across dates and starts at page o
   expect(asked()).not.toHaveProperty("q");
   expect(document.querySelector("input")!.value).toBe("");
 });
+
+it("goes to the first run at a time, explains clock changes, and says when none is left", async () => {
+  let jump: { clock: string; index?: number; at: number } = { clock: "once", index: 4, at: 1 };
+  const requests = mount(async (p) => {
+    const paged = new URLSearchParams(p);
+    if (p.has("time")) paged.set("page", jump.index === undefined ? "2" : "1");
+    const body = await response(paged).json();
+    const from = new Date(body.year, body.month - 1, body.day, jump.at).toISOString();
+    return Response.json({ ...body, ...(p.has("time") && { jump: { from, clock: jump.clock, index: jump.index } }) });
+  });
+  const asked = () => Object.fromEntries(requests.at(-1)!.searchParams);
+  const go = () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Go")!;
+  const target = () => document.querySelector<HTMLElement>('li[aria-current="true"]');
+  await wait(() => expect(text()).toContain("1–30 of 31 runs"));
+  expect(target()).toBeNull();
+  named("Next page").click();
+  await wait(() => expect(text()).toContain("31–31 of 31 runs"));
+
+  type("Go to time", "01:03");
+  expect(requests).toHaveLength(2);
+  go().focus();
+  go().click();
+  await wait(() => expect(document.activeElement).toBe(target()));
+  expect(asked().time).toBe("01:03");
+  expect(asked()).not.toHaveProperty("page");
+  expect(requests).toHaveLength(3);
+  expect(target()!.querySelector("time")!.dateTime).toBe(
+    [...document.querySelectorAll("time")][4].dateTime,
+  );
+  expect(text()).not.toMatch(/happens twice|skip this time|start at or after/);
+
+  // The same time again only moves back to the row.
+  go().focus();
+  go().click();
+  await wait(() => expect(document.activeElement).toBe(target()));
+  expect(requests).toHaveLength(3);
+  // A background refresh keeps the row marked but never takes focus back.
+  named("Next page").focus();
+  await client.invalidateQueries();
+  await wait(() => expect(requests).toHaveLength(4));
+  expect(target()).toBeTruthy();
+  expect(document.activeElement).toBe(named("Next page"));
+  // Turning the page leaves the time behind.
+  named("Next page").click();
+  await wait(() => expect(text()).toContain("31–31 of 31 runs"));
+  expect(asked().page).toBe("2");
+  expect(asked()).not.toHaveProperty("time");
+  expect(target()).toBeNull();
+
+  const press = async (value: string, next: typeof jump, message: string) => {
+    jump = next;
+    type("Go to time", value);
+    go().focus();
+    go().click();
+    await wait(() => expect(text()).toContain(message));
+  };
+  await press("03:30", { clock: "twice", index: 0, at: 1 }, "This time happens twice on this date. Searching from the first, GMT");
+  await press("03:31", { clock: "skipped", index: 0, at: 4 }, "The clocks skip this time on this date. Searching from 04:00, GMT");
+  await press("23:59", { clock: "once", at: 23 }, "No runs start at or after this time. Showing the last ones of the day.");
+  expect(target()).toBeNull();
+  expect(document.activeElement).toBe(go());
+  expect(text()).toContain("31–31 of 31 runs");
+  // The typed time stays for the next day, but is not applied to it.
+  day(9).click();
+  await wait(() => expect(day(9).getAttribute("aria-label")).toContain("31 runs"));
+  expect(asked()).toMatchObject({ day: "9", page: "1" });
+  expect(asked()).not.toHaveProperty("time");
+  expect(text()).not.toContain("start at or after");
+  expect([...document.querySelectorAll("input")].at(-1)!.value).toBe("23:59");
+});

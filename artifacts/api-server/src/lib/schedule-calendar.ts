@@ -10,7 +10,9 @@ import { windowOpen } from "./rollout-policy.js";
 const dayMs = 86_400_000;
 const pageSize = 30;
 export type CalendarSource = ScheduleRow & { jobName: string; window: MaintenanceWindow | null };
-type Span = { day: number; start: number; end: number };
+// Local midnight is where the day would begin at this span's offset, so an
+// instant minus midnight is its local clock time.
+type Span = { day: number; start: number; end: number; midnight: number };
 type Series = { first: number; step: number; count: number; source: CalendarSource };
 
 // Split UTC time at offset changes, then intersect each constant-offset
@@ -58,7 +60,7 @@ function localDays(year: number, month: number, zone: string) {
       const midnight = start + index * dayMs - shift;
       const low = Math.max(midnight, from);
       const high = Math.min(midnight + dayMs, until);
-      if (low < high) spans.push({ day: index + 1, start: low, end: high });
+      if (low < high) spans.push({ day: index + 1, start: low, end: high, midnight });
     }
     from = until;
     shift = next;
@@ -68,6 +70,22 @@ function localDays(year: number, month: number, zone: string) {
 
 function before(series: Series, instant: number) {
   return Math.max(0, Math.min(series.count, Math.ceil((instant - series.first) / series.step)));
+}
+
+// Find the first moment of a day whose local clock shows this time or later.
+// A repeated time means its first occurrence; a skipped one, the clock change.
+function locate(spans: Span[], day: number, time: string) {
+  const [hours, minutes] = time.split(":").map(Number);
+  const wall = (hours * 60 + minutes) * 60_000;
+  const reached = spans.filter((s) => s.day === day && s.midnight + wall < s.end);
+  const shown = reached.filter((s) => s.midnight + wall >= s.start).length;
+  return {
+    from: reached.length
+      ? Math.max(reached[0].start, reached[0].midnight + wall)
+      : // Past the last moment of the day, which can itself have been skipped.
+        (spans.filter((s) => s.day <= day).at(-1)?.end ?? spans[0].start),
+    clock: shown > 1 ? ("twice" as const) : shown ? ("once" as const) : ("skipped" as const),
+  };
 }
 
 // Locate a page by rank, not by expanding earlier pages. Each series is
@@ -178,7 +196,16 @@ export function scheduleCalendar(request: GetScheduleCalendarParams, now = Date.
   function result(): ScheduleCalendar {
     const dayTotal = day ? counts[day - 1] : 0;
     const pages = Math.max(1, Math.ceil(dayTotal / pageSize));
-    const page = Math.min(pages, request.page ?? 1);
+    let page = Math.min(pages, request.page ?? 1);
+    let jump: ScheduleCalendar["jump"];
+    if (day && request.time) {
+      const { from, clock } = locate(spans, day, request.time);
+      // Rank the start among the day's runs. Earlier pages are never expanded.
+      const rank = selected.reduce((n, s) => n + before(s, from), 0);
+      const found = rank < dayTotal;
+      page = found ? Math.floor(rank / pageSize) + 1 : pages;
+      jump = { from: new Date(from).toISOString(), clock, ...(found && { index: rank % pageSize }) };
+    }
     return {
       year,
       month,
@@ -192,6 +219,7 @@ export function scheduleCalendar(request: GetScheduleCalendarParams, now = Date.
       pages,
       pageSize,
       entries: readPage(selected, (page - 1) * pageSize),
+      ...(jump && { jump }),
     };
   }
   return { add, result, end };

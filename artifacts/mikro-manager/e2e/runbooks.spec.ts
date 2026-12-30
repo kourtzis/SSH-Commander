@@ -1058,6 +1058,47 @@ for (const home of ["Dashboard", "My fleet"]) {
   });
 }
 
+test("scheduler: a time opens its page and focuses the first run inside the list", async ({ page }) => {
+  await signIn(page, createTransport(), "requester");
+  await page.addInitScript(() => localStorage.setItem("scheduler.view", "calendar"));
+  const asked: string[] = [];
+  await page.route("**/api/schedules/calendar?**", async (route) => {
+    const p = new URL(route.request().url()).searchParams;
+    asked.push(`${p.get("page")} ${p.get("time")}`);
+    const [year, month, day] = ["year", "month", "day"].map((key) => Number(p.get(key)));
+    const time = p.get("time");
+    const at = time ? (time > "23:50" ? 10 : 9) : Number(p.get("page"));
+    await route.fulfill({
+      json: {
+        year, month, day, zone: p.get("zone"), schedulerZone: "UTC", pageSize: 30, page: at, pages: 10,
+        total: 288, dayTotal: 288,
+        counts: Array.from({ length: new Date(year, month, 0).getDate() }, (_, i) => (i + 1 === day ? 288 : 0)),
+        entries: Array.from({ length: at === 10 ? 18 : 30 }, (_, i) => ({
+          scheduleId: 1, scheduleName: "Heartbeat", jobName: "Collect status",
+          datetime: new Date(Date.UTC(year, month - 1, day, 0, ((at - 1) * 30 + i) * 5)).toISOString(),
+        })),
+        ...(time && { jump: { from: `2030-01-01T${time}:00.000Z`, clock: "once", index: at === 9 ? 25 : undefined } }),
+      },
+    });
+  });
+  await page.goto("/scheduler");
+  const main = page.getByRole("main");
+  const time = main.getByLabel("Go to time");
+  await time.fill("22:02");
+  await time.press("Enter");
+  const row = main.getByRole("listitem").filter({ hasText: "22:05:00" });
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport({ ratio: 0.9 });
+  await expect(main.getByText("9 / 10")).toBeVisible();
+  await fitsPage(page);
+  await time.fill("23:56");
+  await button(page, "Go").press("Enter");
+  await expect(main.getByText("No runs start at or after this time. Showing the last ones of the day.")).toBeVisible();
+  await expect(button(page, "Go")).toBeFocused();
+  expect(asked).toEqual(["1 null", "null 22:02", "null 23:56"]);
+  await fitsPage(page);
+});
+
 test("calendar: Back and the return link restore the day, filter, page and row", async ({ page }) => {
   const api = createTransport("pending");
   await signIn(page, api, "requester");

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import {
   getGetScheduleCalendarQueryKey,
   useGetScheduleCalendar,
@@ -25,7 +25,9 @@ const monthName = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC"
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 0 });
 const runs = (n: number, matching = false) =>
   `${n.toLocaleString()} ${matching ? "matching " : ""}${n === 1 ? "run" : "runs"}`;
-function today() {
+// A page number or a time to start from, never both.
+type Selection = { year: number; month: number; day: number; page?: number; time?: string };
+function today(): Selection {
   const d = new Date();
   return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), page: 1 };
 }
@@ -33,7 +35,7 @@ function today() {
 export default function ScheduleCalendarView() {
   const { user } = useAuth();
   const [selection, select] = useState(today);
-  const { year, month, day, page } = selection;
+  const { year, month, day, page, time } = selection;
   // Kept apart from the date, so choosing another one keeps the search.
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
@@ -45,7 +47,15 @@ export default function ScheduleCalendarView() {
   }, [filter]);
   function find(value: string) {
     setFilter(value);
-    select({ ...selection, page: 1 });
+    select({ year, month, day, page: 1 });
+  }
+  // The text stays when the date changes, to check the same time on another day.
+  const [clockTime, setClockTime] = useState("");
+  // Counts requests to jump. The number is kept until its row has had focus.
+  const jumps = useRef({ asked: 0, done: 0 });
+  function jump() {
+    jumps.current.asked++;
+    select({ year, month, day, time: clockTime });
   }
   function clear() {
     find("");
@@ -53,7 +63,15 @@ export default function ScheduleCalendarView() {
     field.current?.focus();
   }
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const params: GetScheduleCalendarParams = { year, month, zone, day, page, q: search || undefined };
+  const params: GetScheduleCalendarParams = {
+    year,
+    month,
+    zone,
+    day,
+    page,
+    time,
+    q: search || undefined,
+  };
   const scope = `${user?.id}:${user?.role}:${user?.accessRevision}`;
   const query = useGetScheduleCalendar(params, {
     query: {
@@ -213,7 +231,7 @@ export default function ScheduleCalendarView() {
                 aria-current={current ? "date" : undefined}
                 aria-controls="scheduled-day"
                 onKeyDown={(e) => onKey(e, date)}
-                onClick={() => select({ ...selection, day: date, page: 1 })}
+                onClick={() => select({ year, month, day: date, page: 1 })}
                 className={`flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-md border tabular-nums focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-16 ${
                   active
                     ? "border-primary bg-primary/15"
@@ -261,7 +279,11 @@ export default function ScheduleCalendarView() {
             data={data}
             loading={query.isPlaceholderData}
             matching={!!search}
-            go={(page) => select({ ...selection, page })}
+            go={(page) => select({ year, month, day, page })}
+            time={clockTime}
+            setTime={setClockTime}
+            jump={jump}
+            jumps={jumps}
           />
         ) : (
           <p className="py-4 text-sm text-muted-foreground" role="status">
@@ -278,13 +300,32 @@ function DayRuns({
   loading,
   matching,
   go,
+  time,
+  setTime,
+  jump,
+  jumps,
 }: {
   data: ScheduleCalendar;
   loading: boolean;
   matching: boolean;
   go: (n: number) => void;
+  time: string;
+  setTime: (value: string) => void;
+  jump: () => void;
+  jumps: RefObject<{ asked: number; done: number }>;
 }) {
   const { entries, page, pages, pageSize, dayTotal, zone } = data;
+  const found = loading ? undefined : data.jump;
+  const form = useRef<HTMLFormElement>(null);
+  const row = useRef<HTMLLIElement>(null);
+  // Runs after every render, because repeating a jump loads nothing new.
+  useEffect(() => {
+    if (!found || jumps.current.done === jumps.current.asked) return;
+    jumps.current.done = jumps.current.asked;
+    // Leave focus alone if the user moved on while the page loaded.
+    const active = document.activeElement;
+    if (active === document.body || form.current?.contains(active)) row.current?.focus();
+  });
   const clock = new Intl.DateTimeFormat("en-GB", {
     timeZone: zone,
     hour: "2-digit",
@@ -303,8 +344,45 @@ function DayRuns({
       </p>
     );
   const offset = (page - 1) * pageSize;
+  const noun = matching ? "matching runs" : "runs";
+  const from = found && clock.format(new Date(found.from)).split(" ");
   return (
     <>
+      <form
+        ref={form}
+        className="mt-3 flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          jump();
+        }}
+      >
+        <label className="space-y-1 text-sm font-medium">
+          Go to time
+          <Input
+            type="time"
+            required
+            className="w-36 [color-scheme:dark] [.light_&]:[color-scheme:light]"
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </label>
+        <Button type="submit" variant="outline">
+          Go
+        </Button>
+      </form>
+      {/* Always present, so a new message is announced. */}
+      <div role="status" className="text-sm">
+        {found && from && (found.clock !== "once" || found.index === undefined) && (
+          <p className="mt-2">
+            {found.clock === "twice" &&
+              `This time happens twice on this date. Searching from the first, ${from[1]}. `}
+            {found.clock === "skipped" && "The clocks skip this time on this date. "}
+            {found.index !== undefined
+              ? found.clock === "skipped" && `Searching from ${from[0].slice(0, 5)}, ${from[1]}.`
+              : `No ${noun} start at or after this time. Showing the last ones of the day.`}
+          </p>
+        )}
+      </div>
       <p role="status" className="mt-1 text-sm tabular-nums text-muted-foreground">
         {loading
           ? "Loading page…"
@@ -360,10 +438,19 @@ function DayRuns({
           tabIndex={0}
           className="mt-4 max-h-[28rem] divide-y overflow-y-auto border-t focus-visible:outline-ring"
         >
-          {entries.map((entry) => {
+          {entries.map((entry, index) => {
+            const target = found?.index === index;
             const [time, offset] = clock.format(new Date(entry.datetime)).split(" ");
             return (
-              <li key={`${entry.scheduleId}:${entry.datetime}`} className="flex gap-3 py-3 pr-1 sm:gap-5">
+              <li
+                key={`${entry.scheduleId}:${entry.datetime}`}
+                ref={target ? row : undefined}
+                tabIndex={target ? -1 : undefined}
+                aria-current={target ? "true" : undefined}
+                className={`flex gap-3 py-3 pr-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:gap-5 ${
+                  target ? "border-l-2 border-l-primary bg-primary/10 pl-2" : ""
+                }`}
+              >
                 <time dateTime={entry.datetime} className="shrink-0 text-sm font-medium tabular-nums">
                   {time}
                   <span className="block text-xs font-normal text-muted-foreground">{offset}</span>

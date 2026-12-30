@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.10.0";
+export const APP_VERSION = "3.11.0";
 export const APP_VERSION_DATE = "2026-12-30";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.11.0",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Go to a time in the Scheduler calendar",
+        items: [
+          "On a busy day, enter a time to open the page with the first run at or after it. The run is highlighted for you.",
+          "The calendar tells you when no run is left, or when a clock change repeats or skips that time.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.10.0",
     date: "2026-12-30",

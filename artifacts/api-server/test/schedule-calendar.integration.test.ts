@@ -96,12 +96,25 @@ it.skipIf(!process.env.CALENDAR_TEST_DB)(
         ),
       ])
         await get(q, 400);
+      // A time picks the page from the same authorized runs.
+      const at = await get(first + "&time=22%3A02");
+      expect(at).toMatchObject({ page: 9, pages: 10, dayTotal: 288, jump: { clock: "once", index: 25 } });
+      expect(at.entries[25].datetime).toBe("2090-01-31T22:05:00.000Z");
+      const late = await get(first + "&time=23%3A56");
+      expect(late).toMatchObject({ page: 10, jump: { clock: "once" } });
+      expect(late.jump).not.toHaveProperty("index");
+      expect(await get(first)).not.toHaveProperty("jump");
+      for (const q of ["time=24:00", "time=9:00", "time=09:60", "time=", "time=09:00&page=2", "time=09:00&time=10:00"])
+        await get(`${first}&${q}`, 400);
+      await get(`${month}&time=09:00`, 400);
       // Search authorized rows only, before anything is counted or paged.
       await db.insert(schedulesTable).values([
         { ...base, name: "Έλεγχος 50%_core (A+B)", intervalMinutes: 60 },
         { ...base, name: "Quarter hour \\ 'x'; --", intervalMinutes: 15 },
       ]);
       const search = (q: string, more = "") => get(`${first}${more}&q=${encodeURIComponent(q)}`);
+      // The time counts only what the search left: 22 hourly starts come first.
+      expect((await search("core", "&time=21%3A30")).jump).toMatchObject({ index: 22 });
       const everything = 8928 + 31 * 24 + 31 * 96;
       expect(await search("fIrS")).toMatchObject({ total: 8928, dayTotal: 288, pages: 10 });
       // A match that starts on a later page of the full day is on page one here.
@@ -134,6 +147,13 @@ it.skipIf(!process.env.CALENDAR_TEST_DB)(
       expect(JSON.stringify(otherPage)).not.toContain("owner job");
       who = admin.id;
       expect(await get(first)).toMatchObject({ total: 8928 * 3, dayTotal: 288 * 3 });
+      // Three schedules share each start, so an administrator's page differs.
+      const shared = await get(first + "&time=22%3A02");
+      expect(shared).toMatchObject({ page: 27, jump: { index: 15 } });
+      expect(shared.entries[14].datetime).toBe("2090-01-31T22:00:00.000Z");
+      expect(new Set(shared.entries.slice(15, 18).map((e: any) => e.datetime))).toEqual(
+        new Set(["2090-01-31T22:05:00.000Z"]),
+      );
       expect(await search("OTHER JOB")).toMatchObject({ total: 8928 * 2, dayTotal: 288 * 2 });
       await db
         .insert(schedulesTable)

@@ -7908,7 +7908,7 @@ export function useGetScheduleHistory<
 }
 
 /**
- * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run. Supply q to keep only schedules whose own name or job name contains that text. The match is literal and ignores case, and it applies to the counts, totals, pages and entries alike.
+ * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run. Supply q to keep only schedules whose own name or job name contains that text. The match is literal and ignores case, and it applies to the counts, totals, pages and entries alike. Supply time with a day, instead of page, to open the page with the first start at or after that local time.
  * @summary Count upcoming schedule runs by local date and browse one day
  */
 export const getGetScheduleCalendarUrl = (

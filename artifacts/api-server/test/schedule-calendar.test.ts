@@ -25,6 +25,59 @@ describe("Recurring schedule calendar", () => {
     for (const q of ["%", "_"].map((c) => c + c).concat(".*", "50 backup", "(A+B) Έλεγχος", "\\"))
       expect(nameSearch(q)(...names), q).toBe(false);
   });
+  it("opens the first start at or after a local time, exactly as a minute-by-minute search would", () => {
+    for (const [zone, year, month, day, clock, time] of [
+      ["Europe/Athens", 2028, 12, 31, "once", "23:41"],
+      ["Europe/Athens", 2028, 3, 26, "skipped", "03:30"],
+      ["Europe/Athens", 2028, 10, 29, "twice", "03:30"],
+      ["Europe/Athens", 2028, 10, 29, "once", "04:00"],
+      ["Australia/Lord_Howe", 2028, 4, 2, "twice", "01:45"],
+      // Midnight itself is skipped here, and the last hour of a day repeats there.
+      ["America/Havana", 2028, 3, 12, "skipped", "00:00"],
+      ["America/Nuuk", 2028, 10, 28, "twice", "23:10"],
+      ["UTC", 2028, 1, 31, "once", "00:00"],
+    ] as const) {
+      const local = new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short", timeStyle: "short" });
+      const date = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      let from = Date.UTC(year, month - 1, day - 1);
+      while (!(local.format(from).startsWith(date) && local.format(from).slice(11) >= time)) from += 60_000;
+      const read = (more: object) => {
+        const view = scheduleCalendar({ year, month, zone, day, ...more }, before);
+        // 37 schedules share each start, so one start always spans two pages.
+        for (let id = 37; id > 0; id--) view.add(source({ id, intervalMinutes: 7 }));
+        view.add(source({ id: 99, type: "once", nextRunAt: new Date(from) }));
+        return view.result();
+      };
+      const jumped = read({ time });
+      const all = [];
+      for (let page = 1; page <= jumped.pages; page++) all.push(...read({ page }).entries);
+      const rank = all.findIndex((entry) => Date.parse(entry.datetime) >= from);
+      const where = `${zone} ${date} ${time}`;
+      expect(jumped.jump, where).toEqual({ from: new Date(from).toISOString(), clock, index: rank % 30 });
+      expect(jumped.page, where).toBe(Math.floor(rank / 30) + 1);
+      expect(jumped.entries, where).toEqual(all.slice((jumped.page - 1) * 30, jumped.page * 30));
+      expect(jumped, where).toMatchObject({ dayTotal: all.length, total: read({}).total });
+    }
+  });
+  it("says when no start is left, starts from now today, and survives a date that never happened", () => {
+    const morning = source({ type: "daily", timeOfDay: "09:00", nextRunAt: new Date("2028-01-01T09:00Z") });
+    const view = scheduleCalendar({ ...selection, time: "09:01" }, before);
+    for (let id = 31; id > 0; id--) view.add({ ...morning, id });
+    const none = view.result();
+    expect(none).toMatchObject({ page: 2, pages: 2, dayTotal: 31 });
+    expect(none.jump).toEqual({ from: "2028-01-31T09:01:00.000Z", clock: "once" });
+
+    const today = scheduleCalendar({ ...selection, time: "08:00" }, Date.parse("2028-01-31T20:02Z"));
+    today.add(source());
+    expect(today.result().entries[today.result().jump!.index!].datetime).toBe("2028-01-31T20:05:00.000Z");
+
+    // Samoa went from December 29 straight to December 31.
+    const samoa = { year: 2011, month: 12, day: 30, zone: "Pacific/Apia", time: "10:00" };
+    const missing = scheduleCalendar(samoa, Date.parse("2011-01-01T00:00Z"));
+    missing.add(source({ nextRunAt: new Date("2011-01-01T00:00Z") }));
+    expect(missing.result()).toMatchObject({ dayTotal: 0, entries: [], page: 1 });
+    expect(missing.result().jump).toEqual({ from: "2011-12-30T10:00:00.000Z", clock: "skipped" });
+  });
   it("counts all 8,928 five-minute slots and pages the last day through 23:55", () => {
     const all = [];
     for (let page = 1; page <= 10; page++) {

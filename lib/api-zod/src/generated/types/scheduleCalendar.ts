@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ScheduleCalendarEntry } from "./scheduleCalendarEntry";
+import type { ScheduleCalendarJump } from "./scheduleCalendarJump";
 
 export interface ScheduleCalendar {
   year: number;
@@ -29,4 +30,5 @@ export interface ScheduleCalendar {
   pageSize: number;
   /** @maxItems 30 */
   entries: ScheduleCalendarEntry[];
+  jump?: ScheduleCalendarJump;
 }

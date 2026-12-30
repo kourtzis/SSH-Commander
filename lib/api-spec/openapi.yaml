@@ -1659,7 +1659,7 @@ paths:
       operationId: getScheduleCalendar
       tags: [schedules]
       summary: Count upcoming schedule runs by local date and browse one day
-      description: Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run. Supply q to keep only schedules whose own name or job name contains that text. The match is literal and ignores case, and it applies to the counts, totals, pages and entries alike.
+      description: Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run. Supply q to keep only schedules whose own name or job name contains that text. The match is literal and ignores case, and it applies to the counts, totals, pages and entries alike. Supply time with a day, instead of page, to open the page with the first start at or after that local time.
       parameters:
         - name: year
           in: query
@@ -1673,13 +1673,14 @@ paths:
         - { name: day, in: query, schema: { type: integer, minimum: 1, maximum: 31 } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
         - { name: q, in: query, description: Part of a schedule or job name, schema: { type: string, maxLength: 100 } }
+        - { name: time, in: query, description: "Local 24-hour time on the chosen day. Not allowed with page", schema: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' } }
       responses:
         "200":
           description: Authorized monthly totals and at most 30 runs for one date, ordered by instant then schedule ID
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ScheduleCalendar" }
-        "400": { description: "Invalid year, month, display zone, day, page or search text" }
+        "400": { description: "Invalid year, month, display zone, day, page, search text or time" }
         "401": { description: Authentication required }
         "403": { description: Permission denied }
         "429": { description: Rate limit reached }
@@ -4703,6 +4704,15 @@ components:
         pages: { type: integer, minimum: 1 }
         pageSize: { type: integer }
         entries: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/ScheduleCalendarEntry" } }
+        jump: { $ref: "#/components/schemas/ScheduleCalendarJump" }
+    ScheduleCalendarJump:
+      type: object
+      description: Present when a time was requested
+      required: [from, clock]
+      properties:
+        from: { type: string, description: "UTC instant searched from: the first moment of the day whose local clock shows the requested time or later" }
+        clock: { type: string, enum: [once, twice, skipped], description: How often the local clock shows the requested time on this day }
+        index: { type: integer, minimum: 0, maximum: 29, description: "Position in entries of the first start. Omitted if none remains, and page is then the last one" }
     ScheduleCalendarEntry:
       type: object
       properties:
