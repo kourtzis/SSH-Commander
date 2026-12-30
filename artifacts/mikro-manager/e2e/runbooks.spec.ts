@@ -987,6 +987,77 @@ test("recovery preserves evidence and creates a linked record needing a new appr
   ]);
 });
 
+for (const home of ["Dashboard", "My fleet"]) {
+  test(`${home}: Back returns to the opened action, or the nearest one after a decision`, async ({ page }) => {
+    const api = createTransport("pending");
+    await signIn(page, api, "reviewer");
+    if (home === "My fleet")
+      await page.route("**/api/auth/me", (route) =>
+        route.fulfill({
+          json: { id: 2, username: "reviewer", role: "operator", createdAt: api.expires, scoped: true, scopeOps: ["view", "review"] },
+        }),
+      );
+    await page.route("**/api/routers", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/fleet/setup", (route) => route.fulfill({ status: 503, json: {} }));
+    await page.route("**/api/fleet/summary", (route) =>
+      route.fulfill({
+        json: {
+          preferences: { days: 7, widgets: ["activity"] },
+          counts: { prompts: 0, failures: 0, drift: 0, outages: 0, backups: 0, upgrades: 0 },
+          active: 0, devices: 3, groups: 0, snippets: 0, knownFirmware: 0, protectedDevices: 0,
+          trend: [], activity: [], frequent: [], upcoming: [],
+        },
+      }),
+    );
+    // Request 7 is the one the transport can decide. It is second on page 2.
+    const ids = [101, 102, 103, 104, 105, 106, 7, 107, 108];
+    const asked: string[] = [];
+    await page.route("**/api/governance/actions?**", async (route) => {
+      const wanted = new URL(route.request().url()).searchParams.get("page")!;
+      asked.push(wanted);
+      const open = ids.filter((id) => id !== 7 || !api.writes.length);
+      const at = Math.min(Number(wanted), Math.ceil(open.length / 5));
+      await route.fulfill({
+        json: {
+          items: open.slice((at - 1) * 5, at * 5).map((id) => ({ id, action: "review", subject: "job", expiresAt: api.expires })),
+          page: at, pages: 2, total: open.length, attention: 0, checked: 0,
+        },
+      });
+    });
+    await page.goto("/");
+    const actions = page.getByRole("region", { name: /^My next actions/ });
+    const row = (id: number) => actions.getByRole("link", { name: new RegExp(`Request #${id}\\b`) });
+    await button(page, "Next actions").press("Enter");
+    await expect(actions.getByText("Page 2 of 2")).toBeVisible();
+    await row(7).press("Enter");
+    await expect(page).toHaveURL("/governance?tab=approvals&review=7");
+    const reason = page.getByRole("textbox", { name: "Decision reason" });
+    await expect(reason).toBeEnabled();
+
+    let reads = asked.length;
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL("/");
+    await expect(row(7)).toBeFocused();
+    await expect(row(7)).toBeInViewport();
+    await expect(actions.getByText("Page 2 of 2")).toBeVisible();
+    expect(asked.slice(reads)).toEqual(["2"]);
+
+    await page.keyboard.press("Enter");
+    await reason.fill("Checked the proposal");
+    await button(page, "Approve").press("Enter");
+    await expect(page.getByText(/^approved · Expires/i)).toBeVisible();
+    reads = asked.length;
+    await page.evaluate(() => history.back());
+    await expect(row(107)).toBeFocused();
+    await expect(row(107)).toBeInViewport();
+    await expect(row(7)).toHaveCount(0);
+    await expect(actions.getByRole("heading", { name: "My next actions (8)" })).toBeVisible();
+    expect(asked.slice(reads)).toEqual(["2"]);
+    expect(api.writes).toHaveLength(1);
+    await fitsPage(page);
+  });
+}
+
 test("calendar: Back and the return link restore the day, filter, page and row", async ({ page }) => {
   const api = createTransport("pending");
   await signIn(page, api, "requester");

@@ -13,14 +13,30 @@ const labels = {
   paused: { icon: PauseCircle, label: "Inspect paused change" },
 };
 
-function ActionLink({ item }: { item: PersonalAction }) {
+const isApproval = (item: PersonalAction) => item.action === "review" || item.action === "release";
+const linkTo = (item: PersonalAction) =>
+  isApproval(item) ? `/governance?tab=approvals&review=${item.id}` : `/changes/${item.id}`;
+
+// The place in the list belongs to one visit and one account. Keep it in that
+// visit's own history entry. Actions are not kept: a return loads them again.
+type Place = { page: number; opened?: { href: string; index: number } };
+function savedPlace(scope: string): Place | undefined {
+  const saved = window.history.state?.nextActions;
+  if (saved?.scope !== scope || !Number.isSafeInteger(saved.page) || saved.page < 1) return undefined;
+  const { href, index } = saved.opened ?? {};
+  const valid = typeof href === "string" && Number.isSafeInteger(index) && index >= 0;
+  return { page: saved.page, opened: valid ? { href, index } : undefined };
+}
+
+function ActionLink({ item, onOpen }: { item: PersonalAction; onOpen: () => void }) {
   const { icon: Icon, label } = labels[item.action];
-  const approval = item.action === "review" || item.action === "release";
+  const approval = isApproval(item);
   const subject = item.subject === "upgrade" ? "Firmware upgrade" : "Script job";
   return (
     <li>
       <Link
-        href={approval ? `/governance?tab=approvals&review=${item.id}` : `/changes/${item.id}`}
+        href={linkTo(item)}
+        onClick={onOpen}
         className="group flex min-h-12 items-center gap-3 rounded-md py-2.5 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary"
       >
         <Icon
@@ -90,14 +106,26 @@ function useDeadlines(data: PersonalActionPage | undefined, refetch: () => Promi
 
 export function NextActions() {
   const { user } = useAuth();
+  const [visit, revisit] = useState(0);
+  // Back and Forward can move between two visits without leaving this page.
+  useEffect(() => {
+    const next = () => revisit((n) => n + 1);
+    window.addEventListener("popstate", next);
+    return () => window.removeEventListener("popstate", next);
+  }, []);
   if (!user) return null;
   const scope = `${user.id}:${user.role}:${user.accessRevision}:${!!user.scoped}`;
-  return <ActionPanel key={scope} scope={scope} />;
+  return <ActionPanel key={`${visit}:${scope}`} scope={scope} />;
 }
 
 function ActionPanel({ scope }: { scope: string }) {
-  const [page, setPage] = useState(1);
+  const [entry] = useState(() => ({ href: window.location.href, place: savedPlace(scope) }));
+  const [page, setPage] = useState(entry.place?.page ?? 1);
+  const opened = useRef(entry.place?.opened);
+  const returning = useRef(!!opened.current);
   const heading = useRef<HTMLHeadingElement>(null);
+  const summary = useRef<HTMLParagraphElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const query = useQuery({
     queryKey: ["my-next-actions", scope, page],
     queryFn: ({ signal }) => getMyNextActions({ page }, { signal }),
@@ -107,7 +135,11 @@ function ActionPanel({ scope }: { scope: string }) {
     refetchInterval: 30000,
     refetchOnWindowFocus: "always",
   });
-  const data = !query.isError && Array.isArray(query.data?.items) ? query.data : undefined;
+  // Moving between two visits can find the last answer still in memory. Wait
+  // for the one this visit asked for.
+  const loading = query.isLoading || (!query.isFetchedAfterMount && query.isFetching);
+  const data =
+    !loading && !query.isError && Array.isArray(query.data?.items) ? query.data : undefined;
   const now = useDeadlines(data, query.refetch);
   const items = data?.items.filter(
     (item) => item.action === "paused" || item.action === "held" || Date.parse(item.expiresAt ?? "") > now,
@@ -115,8 +147,41 @@ function ActionPanel({ scope }: { scope: string }) {
   const expired = data && (data.items.length !== items?.length || Date.parse(data.nextExpiry ?? "") <= now);
   function turn(next: number) {
     heading.current?.focus();
+    opened.current = undefined;
     setPage(next);
   }
+  function save() {
+    // This page can stay mounted briefly while the next one loads. Never write
+    // to another page's entry, and keep whatever else this entry holds.
+    if (window.location.href !== entry.href) return;
+    const nextActions = { scope, page, opened: opened.current };
+    window.history.replaceState({ ...window.history.state, nextActions }, "");
+  }
+  useEffect(() => {
+    // Safari rejects more than 100 history updates in 30 seconds.
+    const timer = setTimeout(save, 400);
+    // Choosing Dashboard again starts another entry, same page of actions.
+    window.addEventListener("pushState", save);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pushState", save);
+    };
+  }, [page]);
+  const ready = !!data;
+  useEffect(() => {
+    const place = opened.current;
+    if (!data || !items || !place || !returning.current) return;
+    returning.current = false;
+    // Leave focus alone if the user moved on while the actions loaded. Page
+    // search parks it on main, which is not a control.
+    if (!document.activeElement?.matches("body, main")) return;
+    const rows = list.current?.querySelectorAll<HTMLElement>("a") ?? [];
+    // The same request or change if it is still here. Otherwise the row that
+    // took its position, or the last one when the list or page got shorter.
+    const same = items.findIndex((item) => linkTo(item) === place.href);
+    const nearest = data.page < page ? rows.length - 1 : Math.min(place.index, rows.length - 1);
+    (rows[same < 0 ? nearest : same] ?? summary.current ?? heading.current)?.focus();
+  }, [ready]);
   return (
     <section
       aria-labelledby="next-actions-title"
@@ -132,7 +197,7 @@ function ActionPanel({ scope }: { scope: string }) {
           </Link>
         )}
       </div>
-      {query.isLoading ? (
+      {loading ? (
         <p role="status" className="py-2 text-muted-foreground">
           Loading your actions…
         </p>
@@ -151,14 +216,21 @@ function ActionPanel({ scope }: { scope: string }) {
             </p>
           )}
           {!data.total && (
-            <p role="status" className="pt-1 text-muted-foreground">
+            <p role="status" ref={summary} tabIndex={-1} className="pt-1 text-muted-foreground">
               No actions need your attention right now.
             </p>
           )}
           {!!items?.length && (
-            <ul className="mt-2 divide-y border-t">
-              {items.map((item) => (
-                <ActionLink key={`${item.action}:${item.id}`} item={item} />
+            <ul ref={list} className="mt-2 divide-y border-t">
+              {items.map((item, index) => (
+                <ActionLink
+                  key={`${item.action}:${item.id}`}
+                  item={item}
+                  onOpen={() => {
+                    opened.current = { href: linkTo(item), index };
+                    save();
+                  }}
+                />
               ))}
             </ul>
           )}

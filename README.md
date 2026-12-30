@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.9.6** · [Release notes](CHANGELOG.md)
+**Version 3.9.7** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -26,6 +26,8 @@ Opening a link does not mark a step complete. Return to **Dashboard** or select 
 The **Dashboard** and **My fleet** show requests that need your independent review, your approved requests to check for release, and your own held or paused changes. The nearest approval deadline appears first, in local time. Browse five items per page; the total includes all your authorized actions, regardless of the dashboard time range or History page.
 
 Select a request to inspect it in **Approvals & compliance**, or a change to open its record. These links don't approve, release, retry or resume anything. The destination still checks permissions, evidence, expiry and maintenance windows. Scoped accounts see eligible approvals for their assigned devices, never full change records. If the summary fails to load, select **Retry**; an unavailable summary is not an empty list.
+
+Your browser’s Back button returns to the same page of actions, with keyboard focus on the one you opened. If it is finished, focus moves to the nearest remaining action, or to the summary when none are left. The list is loaded again first, so closed and expired actions are gone. A change of account or access starts at page one.
 
 ### Maintenance window overlap warnings
 
@@ -952,7 +954,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.9.0 to 3.9.6:** Reload open tabs to see the sidebar search button, its extra search words, the restored Topology filters, the notice for unavailable approval links and the status check for unconfirmed decisions. No API or database changes. When upgrading from an earlier version, follow the 3.8.0 notes too.
+**3.9.0 to 3.9.7:** Reload open tabs to see the sidebar search button, its extra search words, the restored Topology filters, the notice for unavailable approval links and the status check for unconfirmed decisions. No API or database changes. When upgrading from an earlier version, follow the 3.8.0 notes too.
 
 **3.8.0:** Update the API and web app together, then reload open **Device Groups** tabs. No database changes. Update API clients that delete groups: `DELETE /api/groups/:id` now requires the `revision` from a one-group [deletion preview](#review-group-deletion) and returns per-group `results` with its message. A request without a revision is rejected and deletes nothing. When upgrading from an earlier version, follow the 3.7.0 notes too.
 

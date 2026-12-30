@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.9.6";
+export const APP_VERSION = "3.9.7";
 export const APP_VERSION_DATE = "2026-12-30";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.9.7",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Keep your place in My next actions",
+        items: [
+          "After opening an action from Dashboard or My fleet, your browser's Back button returns to the same page of actions.",
+          "Keyboard focus returns to the action you opened, or to the nearest one left if it is finished.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.9.6",
     date: "2026-12-30",

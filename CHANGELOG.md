@@ -12,6 +12,16 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.9.7] - 2026-12-30
+
+### Keep your place in My next actions
+
+- After opening an action from **Dashboard** or **My fleet**, the browser's Back button returns to the same page of actions with keyboard focus on the one you opened. Previously the list started again at page one.
+- If that action is finished, focus moves to the nearest remaining action, or to the summary when none are left.
+- The list is loaded again on every return, before any action is shown. Your place is ignored after a change of account or access.
+
+---
+
 ## [3.9.6] - 2026-12-30
 
 ### Return to your place in the change calendar

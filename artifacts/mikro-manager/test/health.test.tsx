@@ -94,6 +94,7 @@ for (const [width, role] of [
               : [{ id: 16, action: "paused", subject: "change" }],
         });
       }
+      if (key === "/api/orchestration/changes/16") return Response.json({}, { status: 403 });
       if (key === "/api/fleet/preferences") {
         preferences = write;
         return Response.json(preferences);
@@ -160,6 +161,7 @@ for (const [width, role] of [
     const [{ default: App }] = await Promise.all([
       import("../src/App"),
       import("../src/pages/dashboard"),
+      import("../src/pages/changes"),
       import("../src/pages/alerts"),
       import("../src/pages/device-overview"),
     ]);
@@ -183,6 +185,11 @@ for (const [width, role] of [
     await wait(() => expect(text()).toContain("Page 2 of 2"));
     expect(panel.querySelector('a[href="/changes/16"]')).not.toBeNull();
     expect(button("Next").disabled).toBe(true);
+    panel.querySelector<HTMLAnchorElement>('a[href="/changes/16"]')!.click();
+    await wait(() => expect(text()).toContain("Loading change…"));
+    history.back();
+    await wait(() => expect(document.activeElement?.getAttribute("href")).toBe("/changes/16"));
+    expect(text()).toContain("Page 2 of 2");
     expect(text()).toContain("Needs Attention");
     const period = document.querySelector<HTMLSelectElement>('[aria-label="Dashboard time range"]')!;
     period.value = "14";

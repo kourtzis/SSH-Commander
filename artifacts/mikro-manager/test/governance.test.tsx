@@ -187,6 +187,17 @@ for (const [width, role] of [
     await wait(() => expect(button("Approve").disabled).toBe(false));
     button("Approve").click();
     await wait(() => expect(text()).toContain("Checked the change"));
+    if (scoped) {
+      // Back after deciding: the action is gone, so the summary takes focus.
+      history.back();
+      await wait(() =>
+        expect(document.activeElement?.textContent).toBe("No actions need your attention right now."),
+      );
+      expect(text()).toContain("My next actions (0)");
+      expect(text()).not.toContain("Review request");
+      history.forward();
+      await wait(() => expect(text()).toContain("Checked the change"));
+    }
     button("Findings").click();
     await wait(() => expect(text()).toContain("No backup available"));
     expect(text().includes("Manage access")).toBe(!scoped);
