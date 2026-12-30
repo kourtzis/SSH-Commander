@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.9.4] - 2026-12-30
+
+### Unconfirmed approval decisions
+
+- If a decision is sent but no confirmation comes back, the inbox now says the outcome is unknown and locks that request. Previously it showed a generic error and left the same action available.
+- **Check status** reads the inbox without sending the decision again, then shows the request's current state. If nothing was recorded, you can decide again.
+- The lock stays when you close the request or visit another page in the same tab.
+- A decision the server refused is reported as not saved.
+
+---
+
 ## [3.9.3] - 2026-12-30
 
 ### Unavailable approval links

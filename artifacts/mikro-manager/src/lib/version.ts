@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.9.3";
+export const APP_VERSION = "3.9.4";
 export const APP_VERSION_DATE = "2026-12-30";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.9.4",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Know what happened to a decision",
+        items: [
+          "If the connection drops while you approve, reject, withdraw or release a change, the inbox says the outcome is unknown and locks that request.",
+          "Check status shows the request's current state without sending your decision again.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.9.3",
     date: "2026-12-30",

@@ -86,6 +86,9 @@ const inspectionErrors = {
   503: "Service unavailable.",
 };
 export type InspectionError = keyof typeof inspectionErrors;
+// "reply" and "gateway" lose the answer to a saved decision. "request" never
+// reaches the server, and "refused" is an ordinary, confirmed failure.
+export type DecisionLoss = "reply" | "gateway" | "request" | "refused";
 
 const template: JobBlueprintRecord = {
   id: 12,
@@ -236,6 +239,8 @@ export function createTransport(
   const held = new Map<number, Promise<void>>();
   const decisions = new Map<number, Promise<void>>();
   const inbox = new Map<number, Promise<void>>();
+  const losses = new Map<number, DecisionLoss>();
+  let inboxDown = false;
   if (initial !== "empty") {
     const previous = record(original, { bookId: original.id, values: { node: "north-new" } });
     if (initial === "approved") approve(previous);
@@ -387,7 +392,23 @@ export function createTransport(
     throw new Error(`Unexpected simulated request: ${actor} ${method} ${path}`);
   }
   async function respond(actor: Actor, method: string, path: string, body?: unknown) {
-    if (method === "GET" && path === "/api/governance") await inbox.get(0);
+    if (method === "GET" && path === "/api/governance") {
+      await inbox.get(0);
+      if (inboxDown) return { status: 503, json: { error: "Service unavailable." } };
+    }
+    if (method === "POST" && path === "/api/governance/decision") {
+      const { id } = body as ChangeDecision;
+      const loss = losses.get(id);
+      losses.delete(id);
+      if (loss === "request" || loss === "refused") {
+        writes.push({ actor, path, body });
+        return loss === "request" ? "dropped" : { status: 403, json: { error: "Request closed or expired." } };
+      }
+      if (loss) {
+        resolve(actor, method, path, body);
+        return loss === "reply" ? "dropped" : { status: 502, json: { error: "Bad gateway" } };
+      }
+    }
     const inspection = /^\/api\/governance\/reviews\/(\d+)$/.exec(path);
     if (method === "GET" && inspection) {
       const id = Number(inspection[1]);
@@ -418,6 +439,11 @@ export function createTransport(
       change.review = change.summary.state = "expired";
     },
     setInspectionError,
+    // Affects only the next decision for this request.
+    loseDecision: (id: number, loss: DecisionLoss) => void losses.set(id, loss),
+    setInboxDown(down: boolean) {
+      inboxDown = down;
+    },
     // What the next inventory read returns.
     setTopology(next: TopologyInventory) {
       topology = next;

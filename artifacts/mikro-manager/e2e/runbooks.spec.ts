@@ -26,7 +26,8 @@ async function signIn(page: Page, api: ReturnType<typeof createTransport>, actor
       await route.abort();
       throw error;
     }
-    await route.fulfill(response);
+    if (response === "dropped") await route.abort("connectionreset");
+    else await route.fulfill(response);
   });
 }
 
@@ -459,6 +460,128 @@ for (const actor of ["reviewer", "requester"] as const) {
     expect(api.writes).toEqual(expected);
   });
 }
+
+for (const [actor, action, loss] of [
+  ["reviewer", "approve", "reply"],
+  ["reviewer", "reject", "gateway"],
+  ["requester", "release", "reply"],
+  ["requester", "withdraw", "reply"],
+] as const) {
+  test(`a lost ${action} confirmation (${loss}) is checked without deciding twice`, async ({ page }) => {
+    const api = createTransport(actor === "reviewer" ? "pending" : "approved");
+    await signIn(page, api, actor);
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith("/api/governance")) requests.push(`${request.method()} ${pathname}`);
+    });
+    await page.goto("/governance?tab=approvals&review=7");
+    const main = page.getByRole("main");
+    const labels = { approve: "Approve", reject: "Reject", release: "Release approved change", withdraw: "Withdraw" };
+    const state = { approve: "approved", reject: "rejected", release: "released", withdraw: "withdrawn" }[action];
+    const decision = button(page, labels[action]);
+    const reason = actor === "reviewer" ? "Checked the proposal" : "";
+    if (reason) await page.getByRole("textbox", { name: "Decision reason" }).fill(reason);
+    await expect(decision).toBeEnabled();
+    api.loseDecision(7, loss);
+    await decision.press("Enter");
+    if (action === "release") await button(page, "Start approved change").press("Enter");
+
+    const unknown = main.getByRole("heading", { name: `We can’t tell if request #7 was ${state}` });
+    const outcome = main.getByRole("alert").filter({ hasText: `We can’t tell if request #7 was ${state}` });
+    await expect(outcome).toBeFocused();
+    await expect(outcome).toBeInViewport();
+    await expect(main.getByText("The change may already be running.", { exact: false })).toHaveCount(
+      action === "release" ? 1 : 0,
+    );
+    const expected = [{ actor, path: "/api/governance/decision", body: { id: 7, action, reason } }];
+    expect(api.writes).toEqual(expected);
+
+    // Locked, including after the request is closed and opened again and after
+    // visiting another page.
+    const locked = async () => {
+      await expect(main.getByText("Check the status of your last decision before deciding again.")).toBeVisible();
+      await expect(decision).toBeDisabled();
+      await decision.evaluate((element: HTMLButtonElement) => element.click());
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    };
+    await locked();
+    await button(page, "Close").press("Enter");
+    await button(page, "Inspect change").press("Enter");
+    await locked();
+
+    // A failed check keeps the question open and the page in place.
+    const check = button(page, "Check status");
+    api.setInboxDown(true);
+    await check.press("Enter");
+    await expect(main.getByText("Could not check the status. Nothing was sent.", { exact: false })).toBeVisible();
+    await expect(unknown).toBeVisible();
+    await locked();
+    api.setInboxDown(false);
+
+    requests.length = 0;
+    await check.press("Enter");
+    const answer = main.getByText(`Request #7 is now ${state}. Your decision was not sent again.`);
+    await expect(answer).toBeVisible();
+    await expect(main.locator("#approval-outcome-7 :focus")).toHaveCount(1);
+    await expect(unknown).toHaveCount(0);
+    await expect(check).toHaveCount(0);
+    await expect(main.getByText(new RegExp(`^${state}(\\s*$| · Expires)`, "i"))).toBeVisible();
+    await expect(decision).toHaveCount(0);
+    expect(requests).toEqual(["GET /api/governance"]);
+    expect(api.writes).toEqual(expected);
+    await fitsPage(page);
+  });
+}
+
+test("a decision that never arrived can be sent again only after a check", async ({ page }) => {
+  const api = createTransport("pending");
+  await signIn(page, api, "reviewer");
+  await page.goto("/governance?tab=approvals&review=7");
+  const main = page.getByRole("main");
+  const approve = button(page, "Approve");
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("Checked the proposal");
+  api.loseDecision(7, "request");
+  await approve.press("Enter");
+  await expect(main.getByRole("heading", { name: "We can’t tell if request #7 was approved" })).toBeVisible();
+  await expect(approve).toBeDisabled();
+
+  // Leaving the page does not unlock it. The first inbox read is not proof.
+  const visit = (path: string) => page.evaluate((to) => history.pushState(null, "", to), path);
+  await visit("/changes");
+  await expect(page.getByRole("heading", { name: "Runbooks & changes" })).toBeVisible();
+  await visit("/governance?tab=approvals&review=7");
+  await expect(main.getByRole("heading", { name: "We can’t tell if request #7 was approved" })).toBeVisible();
+  await expect(main.getByText("Branch names", { exact: true })).toBeVisible();
+  await expect(approve).toBeDisabled();
+  await expect(page.getByRole("textbox", { name: "Decision reason" })).toBeDisabled();
+  expect(api.writes).toHaveLength(1);
+
+  await button(page, "Check status").press("Enter");
+  await expect(main.getByText(/^Request #7 is still pending\. Your decision had not been recorded/)).toBeVisible();
+  const reason = page.getByRole("textbox", { name: "Decision reason" });
+  await expect(reason).toBeEnabled();
+  expect(api.writes).toHaveLength(1);
+  await reason.fill("Checked the proposal");
+  await approve.press("Enter");
+  await expect(main.getByText(/^approved · Expires/i)).toBeVisible();
+  await expect(main.getByText(/^Request #7 is still pending/)).toHaveCount(0);
+  expect(api.writes).toHaveLength(2);
+});
+
+test("a refused decision is reported as not saved and needs no check", async ({ page }) => {
+  const api = createTransport("pending");
+  await signIn(page, api, "reviewer");
+  await page.goto("/governance?tab=approvals&review=7");
+  const approve = button(page, "Approve");
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("Checked the proposal");
+  api.loseDecision(7, "refused");
+  await approve.press("Enter");
+  await expect(page.getByText("Your decision was not saved. Request closed or expired.")).toBeVisible();
+  await expect(button(page, "Check status")).toHaveCount(0);
+  await expect(approve).toBeEnabled();
+  expect(api.writes).toHaveLength(1);
+});
 
 for (const actor of ["reviewer", "requester"] as const) {
   test(`expiry blocks the ${actor} at the deadline, before the inbox reply`, async ({ page }) => {
