@@ -266,6 +266,8 @@ export function createTransport(
           return { items: [], total: 0, unread: 0 };
         case "/api/sidebar-pins":
           return { viewerId: accounts[actor].id, pins: [] };
+        case "/api/sidebar-sections":
+          return { viewerId: accounts[actor].id, sections: {} };
         case `/api/routers/${device?.id}/overview`:
           return {
             id: device!.id,

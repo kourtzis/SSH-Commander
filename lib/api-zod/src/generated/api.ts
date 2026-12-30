@@ -4830,6 +4830,64 @@ export const SaveSidebarPinsResponse = zod.object({
 });
 
 /**
+ * @summary Menu sections the signed-in account chose to keep open or closed
+ */
+export const getSidebarSectionsResponseViewerIdMax = 2147483647;
+
+export const GetSidebarSectionsResponse = zod.object({
+  viewerId: zod
+    .number()
+    .min(1)
+    .max(getSidebarSectionsResponseViewerIdMax)
+    .describe("Must match the browser session"),
+  sections: zod
+    .object({
+      fleet: zod.boolean().optional(),
+      automation: zod.boolean().optional(),
+      maintenance: zod.boolean().optional(),
+      administration: zod.boolean().optional(),
+    })
+    .describe("True keeps a section open and false keeps it closed"),
+});
+
+/**
+ * @summary Change only the named menu sections. Null returns a section to its default.
+ */
+export const saveSidebarSectionsBodyViewerIdMax = 2147483647;
+
+export const SaveSidebarSectionsBody = zod.object({
+  viewerId: zod
+    .number()
+    .min(1)
+    .max(saveSidebarSectionsBodyViewerIdMax)
+    .describe("Must match the browser session"),
+  sections: zod.object({
+    fleet: zod.boolean().nullish(),
+    automation: zod.boolean().nullish(),
+    maintenance: zod.boolean().nullish(),
+    administration: zod.boolean().nullish(),
+  }),
+});
+
+export const saveSidebarSectionsResponseViewerIdMax = 2147483647;
+
+export const SaveSidebarSectionsResponse = zod.object({
+  viewerId: zod
+    .number()
+    .min(1)
+    .max(saveSidebarSectionsResponseViewerIdMax)
+    .describe("Must match the browser session"),
+  sections: zod
+    .object({
+      fleet: zod.boolean().optional(),
+      automation: zod.boolean().optional(),
+      maintenance: zod.boolean().optional(),
+      administration: zod.boolean().optional(),
+    })
+    .describe("True keeps a section open and false keeps it closed"),
+});
+
+/**
  * @summary List saved views for the current user
  */
 export const ListSavedViewsQueryParams = zod.object({

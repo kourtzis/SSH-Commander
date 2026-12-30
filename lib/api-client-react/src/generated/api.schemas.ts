@@ -2070,6 +2070,44 @@ export interface SidebarPins {
   pins: SidebarPage[];
 }
 
+/**
+ * True keeps a section open and false keeps it closed
+ */
+export type SidebarSectionsSections = {
+  fleet?: boolean;
+  automation?: boolean;
+  maintenance?: boolean;
+  administration?: boolean;
+};
+
+export interface SidebarSections {
+  /**
+   * Must match the browser session
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  viewerId: number;
+  /** True keeps a section open and false keeps it closed */
+  sections: SidebarSectionsSections;
+}
+
+export type SidebarSectionChangesSections = {
+  fleet?: boolean | null;
+  automation?: boolean | null;
+  maintenance?: boolean | null;
+  administration?: boolean | null;
+};
+
+export interface SidebarSectionChanges {
+  /**
+   * Must match the browser session
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  viewerId: number;
+  sections: SidebarSectionChangesSections;
+}
+
 export type SavedViewViewState = { [key: string]: unknown };
 
 export interface SavedView {

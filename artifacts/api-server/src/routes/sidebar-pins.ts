@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -47,25 +47,26 @@ const body = SaveSidebarPinsBody.strict().refine((value) => new Set(value.pins).
 const stored = z.object({ pins: z.array(z.string()).max(5) });
 // Authorize the browser session independently of the fleet-wide APIs; this
 // is also available to scoped accounts with no other personal list access.
+export const personalMenu = (): RequestHandler[] => [
+  rateLimit({
+    windowMs: 60000,
+    limit: 60,
+    keyGenerator: async (req) => String((await getCurrentUser(req))?.id ?? "guest"),
+  }),
+  async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    requireAuth(req);
+    if ((req as any).apiTokenAuth) throw denied();
+    if (Object.keys(req.query).length) {
+      res.status(400).json({ error: "Unexpected menu selection." });
+      return;
+    }
+    next();
+  },
+];
 router
   .route("/sidebar-pins")
-  .all(
-    rateLimit({
-      windowMs: 60000,
-      limit: 60,
-      keyGenerator: async (req) => String((await getCurrentUser(req))?.id ?? "guest"),
-    }),
-    async (req, res, next) => {
-      res.set("Cache-Control", "private, no-store");
-      requireAuth(req);
-      if ((req as any).apiTokenAuth) throw denied();
-      if (Object.keys(req.query).length) {
-        res.status(400).json({ error: "Unexpected pin selection." });
-        return;
-      }
-      next();
-    },
-  )
+  .all(...personalMenu())
   .get(async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) throw denied();

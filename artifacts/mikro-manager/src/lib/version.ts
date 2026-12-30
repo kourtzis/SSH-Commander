@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.14.1";
+export const APP_VERSION = "3.15.0";
 export const APP_VERSION_DATE = "2026-12-31";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.15.0",
+    date: "2026-12-31",
+    sections: [
+      {
+        title: "Menu sections that follow your account",
+        items: [
+          "Sections you open or close in the menu stay that way in every browser you sign in to. Other accounts on a shared browser keep their own.",
+          "The section holding the current page opens by itself without changing your choice. Reset menu sections returns to the usual layout.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.14.1",
     date: "2026-12-31",

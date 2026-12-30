@@ -172,6 +172,8 @@ import type {
   SetupVisibility,
   ShiftHandover,
   SidebarPins,
+  SidebarSectionChanges,
+  SidebarSections,
   SmartFilter,
   SmartGroupDraft,
   Snippet,
@@ -8502,6 +8504,167 @@ export const useSaveSidebarPins = <
   TContext
 > => {
   return useMutation(getSaveSidebarPinsMutationOptions(options));
+};
+
+/**
+ * @summary Menu sections the signed-in account chose to keep open or closed
+ */
+export const getGetSidebarSectionsUrl = () => {
+  return `/api/sidebar-sections`;
+};
+
+export const getSidebarSections = async (
+  options?: RequestInit,
+): Promise<SidebarSections> => {
+  return customFetch<SidebarSections>(getGetSidebarSectionsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetSidebarSectionsQueryKey = () => {
+  return [`/api/sidebar-sections`] as const;
+};
+
+export const getGetSidebarSectionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSidebarSections>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSidebarSections>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSidebarSectionsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getSidebarSections>>
+  > = ({ signal }) => getSidebarSections({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSidebarSections>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSidebarSectionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSidebarSections>>
+>;
+export type GetSidebarSectionsQueryError = ErrorType<void>;
+
+/**
+ * @summary Menu sections the signed-in account chose to keep open or closed
+ */
+
+export function useGetSidebarSections<
+  TData = Awaited<ReturnType<typeof getSidebarSections>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getSidebarSections>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSidebarSectionsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Change only the named menu sections. Null returns a section to its default.
+ */
+export const getSaveSidebarSectionsUrl = () => {
+  return `/api/sidebar-sections`;
+};
+
+export const saveSidebarSections = async (
+  sidebarSectionChanges: SidebarSectionChanges,
+  options?: RequestInit,
+): Promise<SidebarSections> => {
+  return customFetch<SidebarSections>(getSaveSidebarSectionsUrl(), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(sidebarSectionChanges),
+  });
+};
+
+export const getSaveSidebarSectionsMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveSidebarSections>>,
+    TError,
+    { data: BodyType<SidebarSectionChanges> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveSidebarSections>>,
+  TError,
+  { data: BodyType<SidebarSectionChanges> },
+  TContext
+> => {
+  const mutationKey = ["saveSidebarSections"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveSidebarSections>>,
+    { data: BodyType<SidebarSectionChanges> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveSidebarSections(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveSidebarSectionsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveSidebarSections>>
+>;
+export type SaveSidebarSectionsMutationBody = BodyType<SidebarSectionChanges>;
+export type SaveSidebarSectionsMutationError = ErrorType<void>;
+
+/**
+ * @summary Change only the named menu sections. Null returns a section to its default.
+ */
+export const useSaveSidebarSections = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveSidebarSections>>,
+    TError,
+    { data: BodyType<SidebarSectionChanges> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveSidebarSections>>,
+  TError,
+  { data: BodyType<SidebarSectionChanges> },
+  TContext
+> => {
+  return useMutation(getSaveSidebarSectionsMutationOptions(options));
 };
 
 /**

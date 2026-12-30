@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.15.0] - 2026-12-31
+
+### Menu sections that follow your account
+
+- Opening or closing **Fleet**, **Automation**, **Maintenance** or **Administration** in the menu is saved to your account, separately from pinned pages. It applies in every browser you sign in to. Another person on the same browser sees their own layout.
+- The section holding the current page opens by itself, for example from a bookmark, and your saved choice stays as it was. A closed **Automation** section still shows how many devices are waiting for input.
+- **Reset menu sections** appears at the end of the menu when your layout differs from the usual one.
+- If a choice cannot be saved, the menu says so, keeps it until you reload and tries again when you open another page. If saved choices cannot be read, the usual layout is used.
+
+---
+
 ## [3.14.1] - 2026-12-31
 
 ### Return to the setup checklist

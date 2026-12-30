@@ -1793,6 +1793,41 @@ paths:
         '403': { description: Session or page not permitted }
         '429': { description: Rate limit reached }
         '503': { description: Could not save pins }
+  /sidebar-sections:
+    get:
+      operationId: getSidebarSections
+      summary: Menu sections the signed-in account chose to keep open or closed
+      tags: [views]
+      responses:
+        '200':
+          description: Saved choices only. A missing section uses its default.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SidebarSections' }
+        '401': { description: Sign in required }
+        '403': { description: Browser session required }
+        '429': { description: Rate limit reached }
+        '503': { description: Choices unavailable }
+    patch:
+      operationId: saveSidebarSections
+      summary: Change only the named menu sections. Null returns a section to its default.
+      tags: [views]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SidebarSectionChanges' }
+      responses:
+        '200':
+          description: All saved choices after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SidebarSections' }
+        '400': { description: Invalid change }
+        '401': { description: Sign in required }
+        '403': { description: Session or section not permitted }
+        '429': { description: Rate limit reached }
+        '503': { description: Could not save choices }
   /saved-views:
     get:
       operationId: listSavedViews
@@ -4607,6 +4642,32 @@ components:
           uniqueItems: true
           maxItems: 5
           items: { $ref: '#/components/schemas/SidebarPage' }
+    SidebarSections:
+      type: object
+      required: [viewerId, sections]
+      properties:
+        viewerId: { type: integer, minimum: 1, maximum: 2147483647, description: Must match the browser session }
+        sections:
+          type: object
+          description: True keeps a section open and false keeps it closed
+          properties:
+            fleet: { type: boolean }
+            automation: { type: boolean }
+            maintenance: { type: boolean }
+            administration: { type: boolean }
+    SidebarSectionChanges:
+      type: object
+      required: [viewerId, sections]
+      properties:
+        viewerId: { type: integer, minimum: 1, maximum: 2147483647, description: Must match the browser session }
+        sections:
+          type: object
+          minProperties: 1
+          properties:
+            fleet: { type: boolean, nullable: true }
+            automation: { type: boolean, nullable: true }
+            maintenance: { type: boolean, nullable: true }
+            administration: { type: boolean, nullable: true }
     SavedView:
       type: object
       properties:

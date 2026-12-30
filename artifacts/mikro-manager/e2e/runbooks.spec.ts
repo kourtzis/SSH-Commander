@@ -1084,6 +1084,7 @@ async function operatorHome(page: Page, first: User | null) {
     return { message: "Logged out" };
   });
   await json("**/api/sidebar-pins", () => ({ viewerId: session.me?.id, pins: [] }));
+  await json("**/api/sidebar-sections", () => ({ viewerId: session.me?.id, sections: {} }));
   await json("**/api/routers", () =>
     session.me?.scopeOps?.length && !session.deleted
       ? [{ id: 1, name: "North", ipAddress: "192.0.2.1", operations: session.me.scopeOps }]

@@ -7,6 +7,7 @@ import bcrypt from "bcryptjs";
 import { db, usersTable,accessRules, appSettingsTable } from "@workspace/db";
 import { setupKey } from "../lib/first-setup.js";
 import { pinsKey } from "./sidebar-pins.js";
+import { sectionsKey } from "./sidebar-sections.js";
 import { eq, inArray, sql } from "drizzle-orm";
 import { CreateUserBody, UpdateUserBody } from "@workspace/api-zod";
 import { getCurrentUser, requireAuth, requireAdmin } from "../lib/auth.js";
@@ -166,7 +167,7 @@ router.delete("/users/:id", async (req, res) => {
     const [self]=await tx.select({role:usersTable.role}).from(usersTable).where(eq(usersTable.id,currentUser.id));
     if(self?.role!=='admin')throw Object.assign(Error('Admin access changed'),{status:403});
     const [row]=await tx.delete(usersTable).where(eq(usersTable.id,id)).returning({id:usersTable.id,username:usersTable.username});
-    if(row) await tx.delete(appSettingsTable).where(inArray(appSettingsTable.key, [setupKey(row.id),pinsKey(row.id)]));
+    if(row) await tx.delete(appSettingsTable).where(inArray(appSettingsTable.key, [setupKey(row.id),pinsKey(row.id),sectionsKey(row.id)]));
     return row;
   });
   if (deleted) {

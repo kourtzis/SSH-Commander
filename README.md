@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.14.1** · [Release notes](CHANGELOG.md)
+**Version 3.15.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -167,6 +167,14 @@ Incomplete reads hide the totals. Reset the filters if a group was deleted, or r
 3. Choose **Save pins**. Pages move to the top of the menu, below the fixed links, instead of appearing twice. The order follows your account across devices. If saving fails, your previous menu stays in place and you can retry or cancel.
 
 **Restore defaults → Save pins** returns all pages to their usual places. **Cancel** discards only your edits. Dashboard, Alerts, Approvals & compliance and Account & Security stay in their usual locations when available. Fixed links do not count toward the limit. Only pages you can access are shown. The editor is absent when no pages are eligible. A pin never grants access, and pages disappear when your permissions no longer allow them.
+
+### Open and closed menu sections
+
+Select a section heading in the sidebar or phone menu to open or close it. The choice is saved to your account at once and applies in every browser you sign in to. A browser that is already open picks it up when you return to its window. It is separate from pinned pages, and another person signing in on the same browser sees their own layout.
+
+The section holding the current page opens by itself, for example from a bookmark or page search. This does not change your saved choice, so the section closes again when you leave it. You can still close it while you are there.
+
+**Reset menu sections**, at the end of the menu, returns to the usual layout: everything open except **Administration**. It appears only when your layout differs. If a choice cannot be saved, the menu says so, keeps it until you reload the page and tries again when you open another page.
 
 ### Finding a device or job
 
@@ -975,6 +983,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
+**3.14.1 to 3.15.0:** Update the API and web app together, then reload open tabs. Until the API is updated, menu sections still open and close but are not saved. Sections closed in an open tab before the update are not carried over. No database changes. When upgrading from an earlier version, follow the notes below too.
+
 **3.13.0 to 3.14.1:** Reload open tabs to see the first-use guide for operators and the **Back to setup** link. No API or database changes. When upgrading from an earlier version, follow the notes below too.
 
 **3.12.0 to 3.13.0:** Update the API and web app together, then reload open tabs to browse all of your backup history and find repeated backup failures. Until both are updated, **Coverage** reports itself as unavailable. No database changes. When upgrading from an earlier version, follow the notes below too.
@@ -1113,6 +1123,8 @@ SSH Commander uses specifically tuned algorithm negotiation for broad device com
 Use an administrator **browser session** and the normal CSRF header for both JSON POSTs. `POST /api/audit/export/preview` requires `from` and `to` and accepts the same four optional filters without paging. It returns `total`, `limit`, `cutoff`, `asOf` and `revision` (null if empty or oversized). Use `cutoff` for the reviewed list. Send `{filters, cutoff, asOf, revision}` to `POST /api/audit/export`, where `filters` is the original preview request. The response is a non-cacheable CSV attachment. A changed selection returns 409; oversized exports return 413. Requests are limited per administrator per server minute: 120 audit requests overall, 12 previews and 5 download attempts. After 429, wait a minute.
 
 `GET /api/sidebar-pins` returns the current browser session’s `viewerId` and permitted page IDs in order. `PUT /api/sidebar-pins` replaces the list, for example `{"viewerId":1,"pins":["devices","jobs"]}`. The ID must match the session. Use `[]` for `pins` to restore defaults. Both routes require a browser session, not an API token. The server accepts up to five distinct permitted page IDs, not URLs or fixed links.
+
+`GET /api/sidebar-sections` returns the current browser session’s `viewerId` and saved menu choices, for example `{"viewerId":1,"sections":{"fleet":false}}`. A missing section uses its default. `PATCH /api/sidebar-sections` takes the same shape and changes only the sections it names: `fleet`, `automation`, `maintenance` or, for administrators, `administration`. Use `null` to return one to its default. The ID must match the session. Both routes require a browser session, not an API token. Accounts with assigned devices only have a short menu without sections, so they have nothing to save.
 
 `GET /api/fleet/setup` returns the signed-in administrator’s checklist visibility and four evidence flags. Group membership may be `null` (unknown). `PUT /api/fleet/setup` accepts only `viewerId` (must match the session) and `visible` (boolean). Neither route accepts API tokens or operator accounts.
 

@@ -1,8 +1,9 @@
 import { useAuth } from "@/contexts/auth-context";
 import type { SidebarPage, User } from "@workspace/api-client-react";
 import { PinEditor, usePersonalPins } from "./sidebar-pins";
+import { useSectionChoices, type SectionId } from "./sidebar-sections";
 import { useInbox } from "@/components/fleet/health-lists";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation } from "wouter";
 import {
   MapPinned,
@@ -19,6 +20,7 @@ import {
   Network,
   PlaySquare,
   Rocket,
+  RotateCcw,
   ScrollText,
   Server,
   Cpu,
@@ -39,7 +41,7 @@ type Destination = {
   aliases?: string[];
 };
 export type Pinnable = Destination & { pageId: SidebarPage };
-type Section = { name: string; adminOnly?: boolean; items: Pinnable[] };
+type Section = { id: SectionId; name: string; adminOnly?: boolean; items: Pinnable[] };
 const fixed = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard, aliases: ["home", "overview"] },
   { name: "Alerts", href: "/alerts", icon: Bell, aliases: ["notifications", "inbox"] },
@@ -58,6 +60,7 @@ const firmware: Pinnable = {
 };
 const sections: Section[] = [
   {
+    id: "fleet",
     name: "Fleet",
     items: [
       {
@@ -70,6 +73,7 @@ const sections: Section[] = [
     ],
   },
   {
+    id: "automation",
     name: "Automation",
     items: [
       { pageId: "jobs", name: "Batch Jobs", href: "/jobs", icon: PlaySquare, aliases: ["tasks", "runs"] },
@@ -88,6 +92,7 @@ const sections: Section[] = [
     ],
   },
   {
+    id: "maintenance",
     name: "Maintenance",
     items: [
       { pageId: "backups", name: "Backups", href: "/backups", icon: Archive, aliases: ["exports"] },
@@ -99,6 +104,7 @@ const sections: Section[] = [
     ],
   },
   {
+    id: "administration",
     name: "Administration",
     adminOnly: true,
     items: [
@@ -197,32 +203,20 @@ export function SidebarLink({
   );
 }
 
-function NavSection({ section, count }: { section: (typeof sections)[number]; count: number }) {
-  const [path] = useLocation();
-  const active = section.items.some((item) => matches(path, item.href));
+function NavSection({
+  section,
+  count,
+  active,
+  open,
+  toggle,
+}: {
+  section: Section;
+  count: number;
+  active: boolean;
+  open: boolean;
+  toggle: () => void;
+}) {
   const id = `nav-${section.name}`;
-  const [open, setOpen] = useState(() => {
-    if (active) return true;
-    try {
-      const saved = sessionStorage.getItem(id);
-      if (saved !== null) return saved === "open";
-    } catch {
-      /* Storage is optional. */
-    }
-    return !section.adminOnly;
-  });
-  useEffect(() => {
-    if (active) setOpen(true);
-  }, [active, path]);
-
-  function toggle() {
-    setOpen(!open);
-    try {
-      sessionStorage.setItem(id, open ? "closed" : "open");
-    } catch {
-      /* Private browsing */
-    }
-  }
 
   return (
     <section>
@@ -262,10 +256,17 @@ function NavSection({ section, count }: { section: (typeof sections)[number]; co
 
 export function SidebarNav({ admin, count }: { admin: boolean; count: number }) {
   const { user } = useAuth();
+  const [path] = useLocation();
   const { data: inbox } = useInbox({}, !user?.scoped);
   const destinations = sidebarDestinations(admin, user);
   const pages = destinations.filter((d): d is Pinnable => !!d.pageId);
   const personal = usePersonalPins(user, pages);
+  const { choices, change, failed } = useSectionChoices(user, path);
+  // The section holding this page is open on arrival whatever the saved choice.
+  // Closing it here lasts until another page opens.
+  const [closedOn, setClosedOn] = useState<string | null>(null);
+  const [wasReset, setWasReset] = useState(false);
+  useEffect(() => setClosedOn(null), [path]);
   const shortcuts = pages.length > 0 && (
     <section aria-label="Personal shortcuts" className="border-b border-sidebar-border pb-1">
       <PinEditor key={personal.identity} personal={personal} />
@@ -289,6 +290,15 @@ export function SidebarNav({ admin, count }: { admin: boolean; count: number }) 
         ))}
       </nav>
     );
+  const shown = visibleSections(admin);
+  const changed = shown.some((s) => (choices[s.id] ?? !s.adminOnly) !== !s.adminOnly);
+  function reset(event: MouseEvent<HTMLButtonElement>) {
+    // This button is about to go, so hand focus to the first section.
+    event.currentTarget.closest("nav")?.querySelector<HTMLElement>("h2 > button")?.focus();
+    setClosedOn(null);
+    setWasReset(true);
+    change(Object.fromEntries(shown.map((s) => [s.id, null])));
+  }
   return (
     <nav aria-label="Main" className="flex min-h-64 flex-1 flex-col px-3">
       <div className="border-b border-sidebar-border pb-2">
@@ -298,18 +308,42 @@ export function SidebarNav({ admin, count }: { admin: boolean; count: number }) 
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain py-2">
         {shortcuts}
-        {visibleSections(admin).map((section) => {
+        {shown.map((section) => {
           const items = section.items.filter((d) => remaining.includes(d));
+          const active = items.some((item) => matches(path, item.href));
+          const open = active ? closedOn !== path : (choices[section.id] ?? !section.adminOnly);
           return (
             items.length > 0 && (
               <NavSection
-                key={section.name}
+                key={section.id}
                 section={{ ...section, items }}
                 count={items.some((d) => d.pageId === "jobs") ? count : 0}
+                active={active}
+                open={open}
+                toggle={() => {
+                  if (active) setClosedOn(open ? path : null);
+                  setWasReset(false);
+                  change({ [section.id]: !open });
+                }}
               />
             )
           );
         })}
+        {changed && (
+          <button
+            type="button"
+            onClick={reset}
+            className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground md:min-h-9"
+          >
+            <RotateCcw aria-hidden className="size-4" />
+            Reset menu sections
+          </button>
+        )}
+        <p role="status" className={failed ? "px-3 text-xs" : "sr-only"}>
+          {failed
+            ? "Menu sections not saved yet. Opening another page tries again."
+            : wasReset && "Menu sections reset."}
+        </p>
       </div>
     </nav>
   );

@@ -2,25 +2,24 @@ import { expect, test, type Page } from "@playwright/test";
 
 // The real router and sidebar run against isolated data. No account, server
 // session, background job, or connection to a network device is required.
+type Saved = Record<number, Record<string, boolean>>;
 async function fixtures(
   page: Page,
   role: "operator" | "admin",
   waiting: number,
+  // Menu sections by account. Two browsers can share one server.
+  saved: Saved = {},
 ) {
   const createdAt = "2026-01-01T00:00:00.000Z";
+  const account = (id: number, role: "operator" | "admin") =>
+    ({ id, username: `test-${role}`, role, canTerminal: true, createdAt });
+  const session: { me: ReturnType<typeof account> | null } = { me: account(1, role) };
   const responses: Record<string, unknown> = {
     "/api/sidebar-pins": { viewerId: 1, pins: [] },
     "/api/jobs": [],
     "/api/groups": [],
     "/api/snippets": [],
     "/api/fleet/inbox": {items: [], unread: 0},
-    "/api/auth/me": {
-      id: 1,
-      username: `test-${role}`,
-      role,
-      canTerminal: true,
-      createdAt,
-    },
     "/api/tasks/parked": Array.from({ length: waiting }, (_, i) => ({
       taskId: i + 1,
     })),
@@ -54,6 +53,26 @@ async function fixtures(
     if (key === "/api/sidebar-pins" && route.request().method() === "PUT") {
       responses[key] = route.request().postDataJSON();
       return route.fulfill({ json: responses[key] });
+    }
+    if (key === "/api/auth/me")
+      return route.fulfill(session.me ? { json: session.me } : { status: 401, json: { error: "Not authenticated" } });
+    if (key === "/api/auth/logout") {
+      session.me = null;
+      return route.fulfill({ json: { message: "Logged out" } });
+    }
+    if (key === "/api/auth/login") {
+      session.me = account(2, "operator");
+      return route.fulfill({ json: { user: session.me, message: "Login successful" } });
+    }
+    if (key === "/api/sidebar-sections" && session.me) {
+      const { id } = session.me;
+      if (route.request().method() === "PATCH") {
+        const { viewerId, sections } = route.request().postDataJSON();
+        if (viewerId !== id) return route.fulfill({ status: 403, json: { error: "Forbidden" } });
+        const next = Object.entries({ ...saved[id], ...sections }).filter(([, open]) => open !== null);
+        saved[id] = Object.fromEntries(next) as Saved[number];
+      }
+      return route.fulfill({ json: { viewerId: id, sections: saved[id] ?? {} } });
     }
     if (!(key in responses) || route.request().method() !== "GET")
       return route.abort();
@@ -138,6 +157,92 @@ test("keyboard and touch: order pins, reload and restore the menu", async ({page
   await action("Save pins");
   await expect(pins).toHaveCount(0);
   await expect(nav.locator('#nav-Automation a[href="/jobs"]')).toBeVisible();
+});
+
+test("menu sections follow the account to another browser, not the next person here", async ({
+  page,
+  browser,
+  hasTouch,
+}, info) => {
+  const phone = usesDrawer(page);
+  const saved: Saved = {};
+  const sections = (on: Page) => {
+    const nav = on.getByRole("navigation", { name: "Main" });
+    const section = (name: string) => nav.getByRole("button", { name: new RegExp(name) });
+    return {
+      section,
+      toggle: (name: string) => (hasTouch ? section(name).tap() : section(name).press("Enter")),
+      expectOpen: async (expected: Record<string, boolean>) => {
+        for (const [name, open] of Object.entries(expected))
+          await expect(section(name)).toHaveAttribute("aria-expanded", String(open));
+      },
+      reset: on.getByRole("button", { name: "Reset menu sections" }),
+    };
+  };
+  await fixtures(page, "admin", 3, saved);
+  await page.goto("/jobs/17");
+  await openMenu(page, phone, hasTouch);
+  const here = sections(page);
+  await here.expectOpen({ Fleet: true, Automation: true, Maintenance: true, Administration: false });
+  await expect(here.reset).toHaveCount(0);
+  await here.toggle("Fleet");
+  await here.toggle("Administration");
+  const chosen = { Fleet: false, Automation: true, Maintenance: true, Administration: true };
+  await here.expectOpen(chosen);
+  await expect.poll(() => saved[1]).toEqual({ fleet: false, administration: true });
+  if (phone) {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await openMenu(page, phone, hasTouch);
+    await here.expectOpen(chosen);
+  }
+
+  const context = await browser.newContext({
+    baseURL: info.project.use.baseURL,
+    viewport: page.viewportSize(),
+    hasTouch,
+    serviceWorkers: "block",
+  });
+  const other = await context.newPage();
+  await fixtures(other, "admin", 3, saved);
+  await other.goto("/jobs/17");
+  await openMenu(other, phone, hasTouch);
+  const there = sections(other);
+  await there.expectOpen(chosen);
+  // A closed section still shows what is waiting, and a link into it opens it
+  // without changing the saved choice.
+  await there.toggle("Automation");
+  await there.expectOpen({ ...chosen, Automation: false });
+  const badge = '[title="3 devices waiting for input"]';
+  await expect(there.section("Automation").locator(badge)).toBeVisible();
+  await expect.poll(() => saved[1]?.automation).toBe(false);
+  await other.goto("/jobs/17");
+  await openMenu(other, phone, hasTouch);
+  await there.expectOpen(chosen);
+  expect(saved[1].automation).toBe(false);
+
+  // Someone else signs in on the first browser.
+  await page.getByRole("button", { name: "Sign Out" }).press("Enter");
+  await expect(page).toHaveURL("/login");
+  await page.getByPlaceholder("Username").fill("test-operator");
+  await page.getByPlaceholder("Password").fill("sample");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/");
+  await openMenu(page, phone, hasTouch);
+  await here.expectOpen({ Fleet: true, Automation: true, Maintenance: true });
+  await expect(here.section("Administration")).toHaveCount(0);
+  expect(saved[2]).toBeUndefined();
+  await here.toggle("Maintenance");
+  await expect.poll(() => saved[2]).toEqual({ maintenance: false });
+  expect(saved[1]).toEqual({ fleet: false, automation: false, administration: true });
+
+  await there.reset.press("Enter");
+  await there.expectOpen({ Fleet: true, Automation: true, Maintenance: true, Administration: false });
+  await expect(there.section("Fleet")).toBeFocused();
+  await expect(there.reset).toHaveCount(0);
+  await expect.poll(() => saved[1]).toEqual({});
+  expect(saved[2]).toEqual({ maintenance: false });
+  await context.close();
 });
 
 test("the search button opens the page switcher and returns focus", async ({page, hasTouch}) => {
@@ -337,8 +442,8 @@ for (const role of ["admin", "operator"] as const) {
     const nav = await openMenu(page, true);
     await expect(nav.locator('[title$="waiting for input"]')).toHaveCount(0);
     const drawer = page.getByRole("dialog", { name: "Main navigation" });
-    const first = drawer.getByRole("button", { name: /View changelog/ });
-    const last = drawer.getByRole("button", { name: "Close", exact: true });
+    const first = drawer.getByRole("button", { name: "Close", exact: true });
+    const last = drawer.locator('a[href="https://itsf.tech"]');
     await expect(first).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(last).toBeFocused();
