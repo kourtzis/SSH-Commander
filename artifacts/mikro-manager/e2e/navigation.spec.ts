@@ -172,6 +172,42 @@ test("the search button opens the page switcher and returns focus", async ({page
   await expect(page.locator("main")).toBeFocused();
 });
 
+test("choosing a page closes the drawer, even when it is already open", async ({page, hasTouch}) => {
+  test.skip(!usesDrawer(page), "Persistent sidebar at tablet and desktop widths");
+  await fixtures(page, "operator", 0);
+  await page.goto("/jobs/17");
+  const job = page.getByRole("heading", { name: "Example job" });
+  await expect(job).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  // The sheet backdrop is a separate, unlabelled portal beside the dialog.
+  const overlay = page.locator("body > .fixed.inset-0[data-state]");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const devices = nav.getByRole("link", { name: "Devices", exact: true });
+  const current = nav.locator("[aria-current]");
+  const chooseDevices = async () => {
+    await expect(overlay).toBeVisible();
+    if (hasTouch) await devices.tap();
+    else await devices.click();
+    await expect(drawer).toHaveCount(0);
+    await expect(overlay).toHaveCount(0);
+    await expect(page).toHaveURL("/routers");
+    await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Example router", exact: true })).toBeVisible();
+  };
+
+  await openMenu(page, true, hasTouch);
+  await expect(current).toHaveAttribute("href", "/jobs");
+  await chooseDevices();
+  await expect(job).toHaveCount(0);
+
+  await openMenu(page, true, hasTouch);
+  await expect(current).toHaveCount(1);
+  await expect(devices).toHaveAttribute("aria-current", "page");
+  // The address does not change here, so only the link itself can close it.
+  await chooseDevices();
+  await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
+});
+
 for (const role of ["admin", "operator"] as const) {
   test(`${role}: role links, keyboard disclosures and bookmarked pages`, async ({
     page,
