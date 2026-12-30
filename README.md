@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.11.0** · [Release notes](CHANGELOG.md)
+**Version 3.12.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -123,6 +123,15 @@ Open **Fleet → Firmware inventory** or follow **Firmware inventory** from Upgr
 - Choose a device count to see its exact device list. The observation date is the last saved device identification time, shown locally, not an installation date. If it is absent the list says **Observation date unavailable**. Open a device by name, or choose **Back to breakdown** to recover the group and page. If the matching device set changes, reopen the count from the refreshed breakdown.
 - Both lists show up to 25 rows per page. The read stops instead of returning partial results above 50,000 inventory devices, 1,000 groups, 200,000 direct or nesting links combined, 2 million Smart Group–device pairs or 2 million membership traversal steps. Each query has a six-second limit; each account can make 45 inventory requests per minute.
 
+### Configuration backup history
+
+**Maintenance → Backups → History** lists every retained version and failed attempt, newest first, 50 per page, with the exact total. Use **Filters** to choose a device or kind. Browsing only reads saved records; it never contacts a device or starts a backup.
+
+- Opening a version keeps your place. Close it, or use browser Back, to return to the same filters and page. The address holds the filters, page and record number, so you can bookmark it.
+- To compare, select any two successful versions, even on different pages or from different devices. The comparison always runs from the older version to the newer one. A failed attempt has no configuration to compare.
+- If deletions or the retention limit remove the page you are on, the list moves to the last remaining page. New backups are added at the top, so later pages shift down.
+- A message tells you when a version no longer exists, when you no longer have access, or when the history could not be loaded. None of these mean the history is empty.
+
 ### Configuration backup coverage
 
 Open **Maintenance → Backups → Coverage** as an administrator or an unrestricted operator. The same whole-fleet permission protects History and Coverage. Scoped operators cannot read either. **Refresh** reads saved metadata only. It does not contact devices, queue a capture, change retention or check the Windows database backup.
@@ -130,7 +139,7 @@ Open **Maintenance → Backups → Coverage** as an administrator or an unrestri
 - **Current** means the last successful capture is at most 24 elapsed hours old, including exactly 24 hours. **Overdue** means older than 24 hours. **Never backed up** means no successful version survives in history, including devices with only failed attempts. These match the dashboard’s backup rule. This is not a test of whether the configuration can be restored.
 - **Latest attempt failed** is separate. A device can be current and still have failed on the next attempt. Identical successful exports update the confirmation time on the retained version; that time counts for both freshness and latest attempt. Deleted or pruned attempts cannot appear.
 - **Whole fleet** counts each current inventory device once, regardless of the selected group, status or page. Group counts include nested groups and live Smart Group membership. Overlapping groups are not additive. **Ungrouped** means no membership. History for deleted devices does not count.
-- Choose a group name or use **Group** and **Status** to filter the device list (25 per page). **View history** shows the device’s most recent 100 versions and attempts. Click the capture or failed attempt timestamp to open that specific retained record, even outside the first 100. Use browser Back to return to the filtered list. Times are displayed locally.
+- Choose a group name or use **Group** and **Status** to filter the device list (25 per page). **View history** opens every retained version and attempt for that device in [History](#configuration-backup-history). Click the capture or failed attempt timestamp to open that specific retained record. Use browser Back to return to the filtered list. Times are displayed locally.
 
 Incomplete reads hide the totals. Reset the filters if a group was deleted, or refresh for a new snapshot. A read stops rather than truncating at 50,000 devices, 1,000 groups, 200,000 direct and nesting links, 2 million device–Smart Group pairs or 2 million membership traversal steps. Each query has a six-second limit. The coverage endpoint allows 45 requests per account per minute.
 
@@ -956,6 +965,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
+**3.12.0:** Update the API and web app together, then reload open tabs to browse all of your backup history. No database changes. When upgrading from an earlier version, follow the notes below too.
+
 **3.10.0 to 3.11.0:** Update the API and web app together, then reload open tabs to search the Scheduler calendar and go to a time on a busy day. An earlier API rejects the new `q` and `time` parameters. No database changes. When upgrading from an earlier version, follow the notes below too.
 
 **3.9.0 to 3.9.7:** Reload open tabs to see the sidebar search button, its extra search words, the restored Topology filters, the notice for unavailable approval links and the status check for unconfirmed decisions. No API or database changes. When upgrading from an earlier version, follow the 3.8.0 notes too.
@@ -1140,6 +1151,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `POST` | `/api/routers/fingerprint-all` | Bulk vendor/model/OS probe |
 | `DELETE` | `/api/routers/:id/host-key` | Clear pinned SSH host-key fingerprint (re-pin on next connect) |
 | `GET` | `/api/routers/uptime` | Bulk current uptime % + sparkline series for every device |
+| `GET` | `/api/backups?limit=50&offset=0` | Retained backup records without their content, newest first and then by ID. Optional `routerId` and `kind` (`manual`, `scheduled`, `pre_upgrade`). `total` counts every match, so an empty `items` with a larger `total` means the offset is past the end. `limit` is at most 500 and defaults to 50 |
 | `GET` | `/api/backups/coverage` | Whole-fleet configuration backup totals and 25 matching devices per page. Optional `group` (`all`, `ungrouped` or group ID), `status` (`all`, `current`, `overdue`, `never`, `failed`), `page` (starts at 1) |
 | `GET` | `/api/routers/:id/uptime?days=N` | Per-device daily uptime history |
 | `GET` | `/api/routers/:id/terminal` | Per-device terminal SSE stream (gated by `canTerminal`) |

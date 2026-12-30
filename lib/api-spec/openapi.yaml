@@ -1980,6 +1980,7 @@ paths:
     get:
       tags: [backups]
       summary: List config backups (newest first)
+      description: Reads saved metadata only and never contacts a device. Records with the same time are ordered by ID, highest first, so pages don't repeat or skip them. The total covers every record matching the filters. Without a limit, returns 50 records.
       operationId: listBackups
       parameters:
         - name: routerId
@@ -2005,6 +2006,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BackupPage"
+        "401": { description: Authentication required }
+        "403": { description: Whole-fleet backup access required }
   /backups/coverage:
     get:
       operationId: getBackupCoverage

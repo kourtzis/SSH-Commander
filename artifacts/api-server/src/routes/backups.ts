@@ -80,13 +80,17 @@ router.get("/backups", async (req, res) => {
   }
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [items, [{ value: total }]] = await Promise.all([
-    db.select(metaColumns).from(configBackupsTable).where(where)
-      .orderBy(desc(configBackupsTable.createdAt))
-      .limit(page.limit).offset(page.offset),
-    db.select({ value: count() }).from(configBackupsTable).where(where),
-  ]);
-  res.json({ items, total });
+  // Read the page and its total from one snapshot, so a backup finishing or a
+  // deletion in between cannot make them disagree. The ID settles equal times:
+  // without it, a record could appear on two pages or on none.
+  const result = await db.transaction(async tx => {
+    const items = await tx.select(metaColumns).from(configBackupsTable).where(where)
+      .orderBy(desc(configBackupsTable.createdAt), desc(configBackupsTable.id))
+      .limit(page.limit).offset(page.offset);
+    const [{ value: total }] = await tx.select({ value: count() }).from(configBackupsTable).where(where);
+    return { items, total };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  res.json(result);
 });
 
 // POST /backups/run — kick off backups in the background; rows appear as devices finish.

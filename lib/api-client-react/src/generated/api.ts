@@ -9304,6 +9304,7 @@ export function useExportJob<
 }
 
 /**
+ * Reads saved metadata only and never contacts a device. Records with the same time are ordered by ID, highest first, so pages don't repeat or skip them. The total covers every record matching the filters. Without a limit, returns 50 records.
  * @summary List config backups (newest first)
  */
 export const getListBackupsUrl = (params?: ListBackupsParams) => {
@@ -9338,7 +9339,7 @@ export const getListBackupsQueryKey = (params?: ListBackupsParams) => {
 
 export const getListBackupsQueryOptions = <
   TData = Awaited<ReturnType<typeof listBackups>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params?: ListBackupsParams,
   options?: {
@@ -9368,7 +9369,7 @@ export const getListBackupsQueryOptions = <
 export type ListBackupsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listBackups>>
 >;
-export type ListBackupsQueryError = ErrorType<unknown>;
+export type ListBackupsQueryError = ErrorType<void>;
 
 /**
  * @summary List config backups (newest first)
@@ -9376,7 +9377,7 @@ export type ListBackupsQueryError = ErrorType<unknown>;
 
 export function useListBackups<
   TData = Awaited<ReturnType<typeof listBackups>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void>,
 >(
   params?: ListBackupsParams,
   options?: {

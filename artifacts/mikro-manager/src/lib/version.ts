@@ -1,5 +1,5 @@
-export const APP_VERSION = "3.11.0";
-export const APP_VERSION_DATE = "2026-12-30";
+export const APP_VERSION = "3.12.0";
+export const APP_VERSION_DATE = "2026-12-31";
 
 
 export interface ChangelogSection {
@@ -14,6 +14,26 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.12.0",
+    date: "2026-12-31",
+    sections: [
+      {
+        title: "Browse all of your backup history",
+        items: [
+          "Backups History now lists every saved version and attempt, 50 per page. Filters stay while you change pages.",
+          "Closing a version, or using your browser's Back button, returns you to the same results.",
+        ],
+      },
+      {
+        title: "Safer comparison and deletion",
+        items: [
+          "Compare two versions from different pages. The comparison always runs from the older version to the newer one.",
+          "The delete question now names the device, time and record.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.11.0",
     date: "2026-12-30",

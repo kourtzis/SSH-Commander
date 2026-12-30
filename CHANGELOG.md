@@ -12,6 +12,23 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.12.0] - 2026-12-31
+
+### Browse all of your backup history
+
+- **Backups → History** now lists every retained version and attempt, 50 per page, with the exact total. Previously only the newest 100 matching records could be reached.
+- The device and kind filters stay while you change pages. Closing a version, or using browser Back, returns to the same results. The address keeps your filters and page.
+- Records saved at the same moment keep a fixed order, so none repeat or go missing between pages.
+- If deletions or the retention limit remove the page you are on, the list moves to the last remaining page. Missing versions, lost access and failed loading each have their own message.
+
+### Safer comparison and deletion
+
+- Select two versions from different pages to compare them. The comparison now always runs from the older version to the newer one. Before, selecting the older one first reversed the additions and removals.
+- Failed attempts can no longer be selected, because they contain no configuration.
+- The delete question names the device, time and record. A deleted version also leaves the comparison.
+
+---
+
 ## [3.11.0] - 2026-12-30
 
 ### Go to a time in the Scheduler calendar

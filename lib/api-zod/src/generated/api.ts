@@ -4993,6 +4993,7 @@ export const ExportJobQueryParams = zod.object({
 });
 
 /**
+ * Reads saved metadata only and never contacts a device. Records with the same time are ordered by ID, highest first, so pages don't repeat or skip them. The total covers every record matching the filters. Without a limit, returns 50 records.
  * @summary List config backups (newest first)
  */
 export const ListBackupsQueryParams = zod.object({

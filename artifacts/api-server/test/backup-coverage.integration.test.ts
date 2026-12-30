@@ -48,8 +48,8 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       res.status(err.status ?? 500).json({ error: "denied" })) as express.ErrorRequestHandler);
     const server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
-    const get = async (path: string, status = 200) => {
-      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/backups${path}`);
+    const get = async (path: string, status = 200, method = "GET") => {
+      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/backups${path}`, { method });
       expect(res.status).toBe(status);
       const data = await res.json();
       if (path.startsWith("/coverage")) {
@@ -189,6 +189,58 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
         );
         expect((await tx.execute(coverageEvidence)).rows[0].freshness).toBe("overdue");
       });
+      // History: 130 records for one device, in blocks of 40 that share a time.
+      const target = fleet[27];
+      const versions = await db
+        .insert(backups)
+        .values(
+          Array.from({ length: 130 }, (_, i) => ({
+            ...evidence(target, 0),
+            createdAt: new Date(Date.UTC(2026, 0, 1 + Math.floor(i / 40))),
+            status: i % 10 === 3 ? ("failed" as const) : ("success" as const),
+            kind: i % 5 ? ("scheduled" as const) : ("manual" as const),
+          })),
+        )
+        .returning();
+      const newestFirst = versions
+        .sort((x, y) => +y.createdAt - +x.createdAt || y.id - x.id)
+        .map((row) => row.id);
+      const read = async (query = "") => {
+        const pages: { total: number; items: any[] }[] = [];
+        for (let offset = 0; !pages.length || pages.at(-1)!.items.length; offset += 50)
+          pages.push(await get(`?routerId=${target.id}&limit=50&offset=${offset}${query}`));
+        expect(new Set(pages.map((p) => p.total)).size).toBe(1);
+        return { total: pages[0].total, sizes: pages.map((p) => p.items.length), ids: pages.flatMap((p) => p.items.map((i) => i.id)) };
+      };
+      expect(await read()).toEqual({ total: 130, sizes: [50, 50, 30, 0], ids: newestFirst });
+      const manual = newestFirst.filter((id) => versions.find((row) => row.id === id)!.kind === "manual");
+      expect(await read("&kind=manual")).toEqual({ total: 26, sizes: [26, 0], ids: manual });
+      const listed = await get(`?routerId=${target.id}&limit=50&offset=100`);
+      expect(JSON.stringify(listed)).not.toContain('"content"');
+      expect((await get("?routerId=99999&limit=50")).items[0].routerName).toBe("removed device");
+      // Only administrators delete. A smaller history has fewer pages, and the
+      // old last page answers with the true total, not as an empty history.
+      await get(`/${newestFirst[0]}`, 403, "DELETE");
+      who = admin.id;
+      for (const id of newestFirst.slice(0, 30)) await get(`/${id}`, 200, "DELETE");
+      await get(`/${newestFirst[0]}`, 404, "DELETE");
+      await get(`/${newestFirst[0]}`, 404);
+      await get(`/diff?fromId=${newestFirst[40]}&toId=${newestFirst[0]}`, 404);
+      expect(await read()).toEqual({ total: 100, sizes: [50, 50, 0], ids: newestFirst.slice(30) });
+      expect(await get(`?routerId=${target.id}&limit=50&offset=100`)).toEqual({ total: 100, items: [] });
+      who = scoped.id;
+      for (const path of [
+        `?routerId=${target.id}&limit=50&offset=50`,
+        `?routerId=${a.id}&kind=manual`,
+        `/${newestFirst[40]}`,
+        `/diff?fromId=${newestFirst[41]}&toId=${newestFirst[40]}`,
+      ])
+        expect(await get(path, 403)).toEqual({ error: "denied" });
+      await get(`/${newestFirst[40]}`, 403, "DELETE");
+      who = undefined;
+      await get("?limit=50", 401);
+      who = legacy.id;
+      expect((await get(`?routerId=${target.id}&limit=50`)).total).toBe(100);
       await db.insert(groups).values({ name: "Invalid rule", smartRules: { rules: [] } });
       await get("/coverage", 503);
       await db.execute(sql`alter table config_backups rename to unavailable_history`);

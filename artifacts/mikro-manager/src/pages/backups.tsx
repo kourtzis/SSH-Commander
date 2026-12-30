@@ -1,7 +1,7 @@
-import { recordParam, useDeviceTargets } from "@/components/fleet/device-actions";
+import { useDeviceTargets } from "@/components/fleet/device-actions";
 import { BackupCoverage } from "@/components/fleet/backup-coverage";
-import { Link, useSearch } from "wouter";
-import { useState, useMemo } from "react";
+import { Link, useLocation, useSearch } from "wouter";
+import { useEffect, useRef, useState, useMemo } from "react";
 import {
   useListBackups,
   useGetBackup,
@@ -14,13 +14,13 @@ import {
   getGetBackupQueryKey,
   getDiffBackupsQueryKey,
   getGetBackupSettingsQueryKey,
-  useListRouters
+  useListRouters,
+  type ConfigBackupMeta,
+  type ListBackupsParams,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
 import { useConfirm } from "@/components/confirm-dialog";
-import { useSelection } from "@/hooks/use-selection";
-import { SelectionBar } from "@/components/selection-bar";
 import { FilterSortBar } from "@/components/filter-sort-bar";
 import { TargetSelector } from "@/components/fleet/target-selector";
 import { DiffViewer } from "@/components/fleet/diff-viewer";
@@ -42,6 +42,7 @@ export default function Backups() {
   const search = useSearch();
   const coverage = new URLSearchParams(search).get("tab") === "coverage";
   if (!user || user.scoped) return <p role="alert">Backup history unavailable.</p>;
+  const scope = `${user.id}:${user.role}:${user.accessRevision}`;
   return <div className="space-y-5">
     <nav className="flex gap-2" aria-label="Backup views">
       <Button asChild variant={coverage ? "outline" : "default"}>
@@ -51,40 +52,105 @@ export default function Backups() {
         <Link href="/backups?tab=coverage" aria-current={coverage ? "page" : undefined}>Coverage</Link>
       </Button>
     </nav>
-    {coverage ? <BackupCoverage viewerId={user.id}/> : <BackupHistory key={search}/>}
+    {coverage ? <BackupCoverage viewerId={user.id}/> : <BackupHistory key={scope} scope={scope}/>}
   </div>;
 }
 
-function BackupHistory() {
+const PAGE_SIZE = 50;
+const kinds: Record<string, string> = { manual: "Manual", scheduled: "Scheduled", pre_upgrade: "Pre Upgrade" };
+const failure = (error: unknown) => (error as { status?: number } | null)?.status;
+const nameOf = (b: ConfigBackupMeta) => `${b.routerName}, ${formatDate(b.createdAt)} (#${b.id})`;
+
+// The filters, page and opened version live in the address, as Coverage does.
+// Back therefore returns to the same results, and a reload keeps them.
+function readView(search: string) {
+  const query = new URLSearchParams(search);
+  const id = (name: string) => {
+    const value = query.get(name) ?? "";
+    return /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647 ? Number(value) : null;
+  };
+  const kind = query.get("kind") ?? "";
+  return {
+    device: id("device"),
+    kind: Object.hasOwn(kinds, kind) ? kind : "",
+    page: id("page") ?? 1,
+    backup: id("backup"),
+  };
+}
+
+function BackupHistory({ scope }: { scope: string }) {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
 
   const initialIds = useDeviceTargets();
-  const [routerIdFilter, setRouterIdFilter] = useState(() => recordParam("device")?.toString() ?? "");
-  const [kindFilter, setKindFilter] = useState<string>("");
-  
-  const { data: routers = [] } = useListRouters();
-  
-  const { data: backupPage, isLoading: isBackupsLoading, isError: historyError } = useListBackups(
-    { 
-      routerId: routerIdFilter ? parseInt(routerIdFilter) : undefined,
-      kind: kindFilter as any || undefined,
-      limit: 100
-    },
-    { query: { queryKey: getListBackupsQueryKey({ routerId: routerIdFilter ? parseInt(routerIdFilter) : undefined, kind: kindFilter as any || undefined, limit: 100 }) } }
-  );
+  const { device, kind, page, backup: viewId } = readView(useSearch());
+  const [, navigate] = useLocation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moveToResults = useRef(false);
+  // Read the address when called: clearing both filters calls this twice at once.
+  function address(change: Record<string, string | number | null>) {
+    const query = new URLSearchParams(window.location.search);
+    for (const [name, value] of Object.entries(change)) {
+      if (value) query.set(name, String(value));
+      else query.delete(name);
+    }
+    if (query.get("page") === "1") query.delete("page");
+    return query.size ? `/backups?${query}` : "/backups";
+  }
+  function turn(next: number) {
+    moveToResults.current = true;
+    navigate(address({ page: next }));
+  }
 
-  const backups = backupPage?.items || [];
-  
+  const { data: routers = [] } = useListRouters();
+
+  const params: ListBackupsParams = {
+    routerId: device ?? undefined,
+    kind: (kind || undefined) as ListBackupsParams["kind"],
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
+  };
+  const history = useListBackups(params, {
+    query: { queryKey: [...getListBackupsQueryKey(params), scope], retry: false, staleTime: 0, gcTime: 0 },
+  });
+  // Never leave earlier rows on screen after a failed or refused read.
+  const backupPage = history.isError ? undefined : history.data;
+  const total = backupPage?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // Deletions and retention can remove the page being read. An empty reply for
+  // it is not an empty history, so go to the last page that still exists.
+  const beyond = !!backupPage && page > pages;
+  useEffect(() => {
+    if (!beyond || !window.location.pathname.endsWith("/backups")) return;
+    navigate(address({ page: pages }), { replace: true, state: window.history.state });
+  }, [beyond, pages]);
+  const loading = history.isLoading || beyond;
+  const backups = backupPage?.items ?? [];
+  useEffect(() => {
+    if (!moveToResults.current || history.isFetching || beyond) return;
+    moveToResults.current = false;
+    // Only when the control that had focus is gone, not if the user moved on.
+    const active = document.activeElement;
+    if (active === document.body || active?.closest('[role="alertdialog"]')) heading.current?.focus();
+  }, [history.isFetching, beyond]);
+
   const runMut = useRunBackups();
   const deleteMut = useDeleteBackup();
 
-  const selection = useSelection(backups.map((b: any) => b.id));
+  // Keep whole rows, not IDs: the two versions can be on different pages.
+  const [picked, setPicked] = useState<ConfigBackupMeta[]>([]);
+  const isPicked = (id: number) => picked.some((b) => b.id === id);
+  function toggle(row: ConfigBackupMeta) {
+    setPicked((rows) => {
+      if (rows.some((b) => b.id === row.id)) return rows.filter((b) => b.id !== row.id);
+      return rows.length < 2 ? [...rows, row] : rows;
+    });
+  }
 
   // Run backup modal
-  const [isRunOpen, setIsRunOpen] = useState(initialIds.length > 0 && !routerIdFilter && !recordParam("backup"));
+  const [isRunOpen, setIsRunOpen] = useState(initialIds.length > 0 && !device && !viewId);
   const [runRouterIds, setRunRouterIds] = useState<number[]>(initialIds);
   const [runGroupIds, setRunGroupIds] = useState<number[]>([]);
 
@@ -92,19 +158,50 @@ function BackupHistory() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   
   // View modal
-  const [viewId, setViewId] = useState(() => recordParam("backup"));
-  const { data: backupRecord, isError: viewError, isFetching: isViewLoading } = useGetBackup(viewId || 0, {
-    query: { enabled: !!viewId, queryKey: getGetBackupQueryKey(viewId || 0), refetchOnMount: "always", retry: false }
+  const opened = useRef(0);
+  const closing = useRef(false);
+  useEffect(() => {
+    closing.current = false;
+    if (viewId) opened.current = viewId;
+  }, [viewId]);
+  // Keep reading the closed version's data while its dialog fades out.
+  const shownId = viewId ?? opened.current;
+  const view = useGetBackup(shownId, {
+    query: {
+      enabled: !!viewId,
+      queryKey: [...getGetBackupQueryKey(shownId), scope],
+      // It may have been deleted since it was last opened, so always ask again.
+      retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false,
+    }
   });
-  const viewBackup = !viewError && !isViewLoading ? backupRecord : undefined;
+  const isViewLoading = view.isFetching;
+  const viewBackup = !view.isError && !isViewLoading ? view.data : undefined;
+  function closeView() {
+    if (closing.current) return;
+    closing.current = true;
+    // Opened from the list: go back to it. Opened from a link: there is no
+    // list behind it, so show this one in its place.
+    if (window.history.state?.openedFromHistory) window.history.back();
+    else navigate(address({ backup: null }), { replace: true });
+  }
 
   // Diff modal
   const [isDiffOpen, setIsDiffOpen] = useState(false);
-  const diffIds = Array.from(selection.selected);
-  const { data: diffData, isLoading: isDiffLoading } = useDiffBackups(
-    { fromId: diffIds[1] || 0, toId: diffIds[0] || 0 }, // newest first visually, but diff logic: from older (1) to newer (0)
-    { query: { enabled: isDiffOpen && diffIds.length === 2, queryKey: getDiffBackupsQueryKey({ fromId: diffIds[1] || 0, toId: diffIds[0] || 0 }) } }
+  const compareButton = useRef<HTMLButtonElement>(null);
+  // Always from the older version to the newer one, in whichever order they were picked.
+  const [older, newer] = [...picked].sort(
+    (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id - b.id,
   );
+  const diffParams = { fromId: older?.id ?? 0, toId: newer?.id ?? 0 };
+  const comparison = useDiffBackups(diffParams, {
+    query: {
+      enabled: isDiffOpen && !!newer,
+      queryKey: [...getDiffBackupsQueryKey(diffParams), scope],
+      retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false,
+    }
+  });
+  const isDiffLoading = comparison.isFetching;
+  const diffData = comparison.isError ? undefined : comparison.data;
 
   const missingTargets = useMemo(() => {
     const available = new Set(routers.map(r => r.id));
@@ -127,32 +224,31 @@ function BackupHistory() {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!await confirm({ title: "Delete Backup", description: "Are you sure? This cannot be undone.", variant: "destructive" })) return;
+  const handleDelete = async (row: ConfigBackupMeta) => {
+    // Name the record: the list can change while this question is open.
+    if (!await confirm({ title: "Delete Backup", description: `${nameOf(row)} will be deleted. This cannot be undone.`, confirmLabel: "Delete", variant: "destructive" })) return;
     try {
-      await deleteMut.mutateAsync({ id });
+      await deleteMut.mutateAsync({ id: row.id });
       toast({ title: "Backup deleted" });
-      queryClient.invalidateQueries({ queryKey: ["/api/backups"] });
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      if (failure(err) !== 404) {
+        toast({ title: "Error", description: err.message, variant: "destructive" });
+        return;
+      }
+      toast({ title: "Backup already deleted", description: "Someone else or the retention limit removed it first." });
     }
+    setPicked((rows) => rows.filter((b) => b.id !== row.id));
+    moveToResults.current = true;
+    queryClient.invalidateQueries({ queryKey: ["/api/backups"] });
   };
 
-  const handleOpenDiff = () => {
-    if (diffIds.length !== 2) return;
-    // ensure chronological order for sensible diff (older -> newer)
-    const b1 = backups.find((b: any) => b.id === diffIds[0]);
-    const b2 = backups.find((b: any) => b.id === diffIds[1]);
-    if (!b1 || !b2) return;
-    
-    // Sort by ID assuming higher ID = newer
-    diffIds.sort((a, b) => Number(a) - Number(b));
-    
-    setIsDiffOpen(true);
-  };
+  // History outlives the device, so a filter can name one that is not listed.
+  const deviceOptions = routers.map((r) => ({ label: r.name, value: String(r.id) }));
+  if (device && !routers.some((r) => r.id === device))
+    deviceOptions.unshift({ label: `Device #${device}`, value: String(device) });
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${picked.length ? "pb-56 sm:pb-32" : ""}`}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
@@ -183,61 +279,80 @@ function BackupHistory() {
               key: "routerId",
               label: "Device",
               type: "select",
-              options: routers.map((r: any) => ({ label: r.name, value: String(r.id) }))
+              options: deviceOptions
             },
             {
               key: "kind",
               label: "Kind",
               type: "select",
-              options: [
-                { label: "Manual", value: "manual" },
-                { label: "Scheduled", value: "scheduled" },
-                { label: "Pre Upgrade", value: "pre_upgrade" }
-              ]
+              options: Object.entries(kinds).map(([value, label]) => ({ label, value }))
             }
           ]}
-          activeFilters={{ routerId: routerIdFilter, kind: kindFilter }}
-          onFilterChange={(k, v) => {
-            if (k === "routerId") setRouterIdFilter(v as string);
-            if (k === "kind") setKindFilter(v as string);
-          }}
+          activeFilters={{ routerId: device ? String(device) : "", kind }}
+          onFilterChange={(k, v) =>
+            navigate(address({ [k === "routerId" ? "device" : "kind"]: v as string, page: null }))
+          }
         />
       </div>
 
-      {selection.count === 2 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-primary text-primary-foreground px-6 py-3 rounded-full shadow-2xl flex items-center gap-4 animate-in slide-in-from-bottom-4 z-50">
-          <div className="flex items-center gap-2 font-medium">
-            <GitCompare className="w-4 h-4" />
-            <span>2 backups selected</span>
+      {picked.length > 0 && (
+        <section
+          aria-label="Versions to compare"
+          className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-3 rounded-2xl border border-primary/50 bg-card p-4 shadow-2xl animate-in slide-in-from-bottom-4"
+        >
+          <GitCompare aria-hidden className="hidden w-5 h-5 shrink-0 text-primary sm:block" />
+          <div className="min-w-0 flex-1 basis-56 text-sm [overflow-wrap:anywhere]">
+            <p role="status" className="font-medium">
+              {newer ? "2 versions selected" : "1 version selected. Choose another to compare."}
+            </p>
+            {[newer, older].map((b) => b && <p key={b.id} className="text-xs text-muted-foreground">{nameOf(b)}</p>)}
           </div>
-          <Button size="sm" variant="secondary" onClick={handleOpenDiff} className="rounded-full">
-            Compare Selected
-          </Button>
-          <Button size="sm" variant="ghost" onClick={selection.clear} className="rounded-full hover:bg-black/20">
-            Clear
-          </Button>
-        </div>
+          <div className="flex gap-2">
+            {newer && (
+              <Button size="sm" ref={compareButton} onClick={() => setIsDiffOpen(true)}>
+                Compare Selected
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => { setPicked([]); heading.current?.focus(); }}>
+              Clear
+            </Button>
+          </div>
+        </section>
       )}
 
       <Card className="glass-panel">
         <CardContent className="p-0">
-          {isBackupsLoading ? (
-            <div className="p-6 space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border/50 px-4 py-3">
+            <h2 ref={heading} tabIndex={-1} className="font-semibold">Saved versions and attempts</h2>
+            <p role="status" className="text-sm tabular-nums text-muted-foreground">
+              {loading
+                ? "Loading backup history…"
+                : backupPage && total > 0 &&
+                  `${(params.offset! + 1).toLocaleString()}–${(params.offset! + backups.length).toLocaleString()} of ${total.toLocaleString()} ${total === 1 ? "record" : "records"}`}
+            </p>
+          </div>
+          {loading ? (
+            <div className="p-6 space-y-4" aria-hidden>
               {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
             </div>
-          ) : historyError ? (
-            <p role="alert" className="p-6">Could not load backup history. Check your access and try again.</p>
+          ) : failure(history.error) === 403 ? (
+            <p role="alert" className="p-6 text-sm">You no longer have access to backup history. Ask an administrator if you need it.</p>
+          ) : history.isError ? (
+            <div role="alert" className="flex flex-wrap items-center gap-3 p-6 text-sm">
+              Could not load backup history. This doesn't mean it is empty.
+              <Button variant="outline" size="sm" disabled={history.isFetching} onClick={() => void history.refetch()}>Retry</Button>
+            </div>
           ) : backups.length === 0 ? (
             <div className="p-12 text-center">
               <Archive className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
-              <p className="text-muted-foreground">No backups found.</p>
+              <p className="text-muted-foreground">{device || kind ? "No backups match these filters." : "No backups found."}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-xs uppercase text-muted-foreground bg-black/40 border-b border-border/50">
                   <tr>
-                    <th className="px-4 py-3 w-10"></th>
+                    <th className="px-4 py-3 w-10"><span className="sr-only">Compare</span></th>
                     <th className="px-4 py-3 text-left">Status</th>
                     <th className="px-4 py-3 text-left">Device</th>
                     <th className="px-4 py-3 text-left">Kind</th>
@@ -247,12 +362,15 @@ function BackupHistory() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/50">
-                  {backups.map((b: any) => (
-                    <tr key={b.id} className={`hover:bg-white/[0.02] ${selection.selected.has(b.id) ? 'bg-primary/10' : ''}`}>
+                  {backups.map((b) => (
+                    <tr key={b.id} className={`hover:bg-white/[0.02] ${isPicked(b.id) ? 'bg-primary/10' : ''}`}>
                       <td className="px-4 py-3">
+                        {/* A failed attempt saved nothing to compare. */}
                         <Checkbox 
-                          checked={selection.selected.has(b.id)}
-                          onCheckedChange={() => selection.toggle(b.id)}
+                          aria-label={`Select ${nameOf(b)} to compare`}
+                          checked={isPicked(b.id)}
+                          disabled={b.status !== "success" || (picked.length === 2 && !isPicked(b.id))}
+                          onCheckedChange={() => toggle(b)}
                         />
                       </td>
                       <td className="px-4 py-3">
@@ -286,11 +404,11 @@ function BackupHistory() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" aria-label={`Open backup ${b.id} for ${b.routerName}`} className="h-7 w-7" onClick={() => setViewId(b.id)} disabled={b.status !== "success"}>
+                          <Button variant="ghost" size="icon" aria-label={`Open backup ${b.id} for ${b.routerName}`} data-backup={b.id} className="h-7 w-7" onClick={() => navigate(address({ backup: b.id }), { state: { openedFromHistory: true } })} disabled={b.status !== "success"}>
                             <FileText className="w-4 h-4" />
                           </Button>
                           {user?.role === "admin" && (
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:bg-destructive/10" onClick={() => handleDelete(b.id)}>
+                            <Button variant="ghost" size="icon" aria-label={`Delete backup ${b.id} for ${b.routerName}`} className="h-7 w-7 text-destructive hover:bg-destructive/10" onClick={() => handleDelete(b)}>
                               <Trash2 className="w-4 h-4" />
                             </Button>
                           )}
@@ -302,12 +420,26 @@ function BackupHistory() {
               </table>
             </div>
           )}
+          {!loading && backupPage && pages > 1 && (
+            <nav aria-label="Backup history pages" className="flex items-center justify-between gap-2 border-t border-border/50 p-3">
+              <Button variant="outline" disabled={page <= 1} onClick={() => turn(page - 1)}>Previous</Button>
+              <span className="text-sm tabular-nums">Page {page.toLocaleString()} of {pages.toLocaleString()}</span>
+              <Button variant="outline" disabled={page >= pages} onClick={() => turn(page + 1)}>Next</Button>
+            </nav>
+          )}
         </CardContent>
       </Card>
 
       {/* View Modal */}
-      <Dialog open={!!viewId} onOpenChange={(o) => !o && setViewId(null)}>
-        <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
+      <Dialog open={!!viewId} onOpenChange={(o) => !o && closeView()}>
+        <DialogContent
+          className="max-w-4xl max-h-[85vh] flex flex-col"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const row = document.querySelector<HTMLElement>(`button[data-backup="${opened.current}"]:enabled`);
+            (row ?? heading.current)?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="w-5 h-5 text-primary" />
@@ -329,7 +461,12 @@ function BackupHistory() {
                 </pre>
               </div>
             ) : (
-              <div className="p-4 text-destructive">Failed to load backup.</div>
+              <div role="alert" className="flex flex-wrap items-center gap-3 p-4 text-sm">
+                {failure(view.error) === 404 ? "This backup no longer exists. It was deleted or removed by the retention limit."
+                  : failure(view.error) === 403 ? "You no longer have access to this backup."
+                  : <>Could not load this backup. It may still exist.
+                      <Button variant="outline" size="sm" onClick={() => void view.refetch()}>Retry</Button></>}
+              </div>
             )}
           </div>
         </DialogContent>
@@ -337,14 +474,20 @@ function BackupHistory() {
 
       {/* Diff Modal */}
       <Dialog open={isDiffOpen} onOpenChange={setIsDiffOpen}>
-        <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col">
+        <DialogContent
+          className="max-w-5xl max-h-[90vh] flex flex-col"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            (compareButton.current ?? heading.current)?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <GitCompare className="w-5 h-5 text-primary" />
               Compare Backups
             </DialogTitle>
             <DialogDescription>
-              Comparing older backup #{diffIds[0]} with newer backup #{diffIds[1]}.
+              {older && newer && `From ${nameOf(older)} to ${nameOf(newer)}. Additions are in the newer version.`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex-1 overflow-hidden flex flex-col min-h-[500px]">
@@ -374,7 +517,15 @@ function BackupHistory() {
                 </div>
               </div>
             ) : (
-              <div className="p-4 text-destructive">Failed to compute diff.</div>
+              <div role="alert" className="flex flex-wrap items-center gap-3 p-4 text-sm">
+                {failure(comparison.error) === 404 ? (
+                  <>One of these versions no longer exists, so they can't be compared.
+                    <Button variant="outline" size="sm" onClick={() => { setIsDiffOpen(false); setPicked([]); void history.refetch(); }}>Clear selection</Button></>
+                ) : failure(comparison.error) === 403 ? "You no longer have access to these backups." : (
+                  <>Could not compare these versions.
+                    <Button variant="outline" size="sm" onClick={() => void comparison.refetch()}>Retry</Button></>
+                )}
+              </div>
             )}
           </div>
         </DialogContent>

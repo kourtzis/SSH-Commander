@@ -1058,6 +1058,74 @@ for (const home of ["Dashboard", "My fleet"]) {
   });
 }
 
+test("backup history: pages, versions and a comparison keep their place", async ({ page }) => {
+  const api = createTransport();
+  await signIn(page, api, "requester");
+  await page.route("**/api/routers", (route) => route.fulfill({ json: [{ id: 1, name: "East gateway" }] }));
+  // Record 130 is the newest, one per minute.
+  const record = (id: number) => ({
+    id, routerId: 1, routerName: "East gateway", routerIp: "192.0.2.1", kind: "scheduled",
+    status: id % 10 ? "success" : "failed", sizeBytes: 2048, contentHash: "x",
+    createdAt: new Date(Date.UTC(2030, 0, 1, 0, id)).toISOString(),
+  });
+  const compared: string[] = [];
+  await page.route("**/api/backups**", (route) => {
+    const { searchParams: p } = new URL(route.request().url());
+    const offset = Number(p.get("offset"));
+    return route.fulfill({
+      json: { total: 130, items: Array.from({ length: Math.min(50, 130 - offset) }, (_, i) => record(130 - offset - i)) },
+    });
+  });
+  await page.route("**/api/backups/*", (route) => {
+    const { pathname, searchParams: p } = new URL(route.request().url());
+    if (pathname.endsWith("/diff")) {
+      compared.push(`${p.get("fromId")} ${p.get("toId")}`);
+      return route.fulfill({
+        json: { fromId: 1, toId: 2, addedLines: 1, removedLines: 0, identical: false, diff: "@@ -1 +1,2 @@\n line\n+added" },
+      });
+    }
+    const id = Number(pathname.split("/").at(-1));
+    return route.fulfill({ json: { ...record(id), content: `Saved configuration ${id}` } });
+  });
+  await page.goto("/backups?device=1");
+  const main = page.getByRole("main");
+  await button(page, "Next").press("Enter");
+  await expect(main.getByText("51–100 of 130 records")).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Saved versions and attempts" })).toBeFocused();
+  await expect(main.getByRole("heading", { name: "Saved versions and attempts" })).toBeInViewport();
+  await button(page, "Next").press("Enter");
+  await expect(main.getByText("101–130 of 130 records")).toBeVisible();
+  await fitsPage(page);
+
+  const open = button(page, "Open backup 3 for East gateway");
+  for (const leave of [() => page.keyboard.press("Escape"), () => page.evaluate(() => history.back())]) {
+    await open.press("Enter");
+    await expect(page.getByText("Saved configuration 3")).toBeVisible();
+    await expect(page).toHaveURL("/backups?device=1&page=3&backup=3");
+    await leave();
+    await expect(page).toHaveURL("/backups?device=1&page=3");
+    await expect(open).toBeFocused();
+    await expect(open).toBeInViewport();
+  }
+
+  await page.getByRole("checkbox", { name: /\(#3\) to compare/ }).press("Space");
+  // The comparison bar must not cover the pager at the end of the page.
+  await button(page, "Previous").scrollIntoViewIfNeeded();
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await button(page, "Previous").click();
+  await expect(main.getByText("51–100 of 130 records")).toBeVisible();
+  await page.getByRole("checkbox", { name: /\(#77\) to compare/ }).press("Space");
+  const bar = main.getByRole("region", { name: "Versions to compare" });
+  await expect(bar).toContainText("2 versions selected");
+  await fitsPage(page);
+  await button(page, "Compare Selected").press("Enter");
+  await expect(page.getByText("+1 additions")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Compare Selected")).toBeFocused();
+  expect(compared).toEqual(["3 77"]);
+  expect(api.writes).toEqual([]);
+});
+
 test("scheduler: a time opens its page and focuses the first run inside the list", async ({ page }) => {
   await signIn(page, createTransport(), "requester");
   await page.addInitScript(() => localStorage.setItem("scheduler.view", "calendar"));
