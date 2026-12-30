@@ -43,7 +43,7 @@ First login uses `admin` and the initial password you configured. Otherwise star
 [App port +0s] Check
 [App health +0s] Check
 [Image version +0s] Check
-SSH Commander 3.9.0 ready at http://localhost:3000 (database healthy, HTTP healthy, image version verified).
+SSH Commander 3.9.1 ready at http://localhost:3000 (database healthy, HTTP healthy, image version verified).
 ```
 
 **To check again without changing anything**, run `.\scripts\windows.ps1 Check` from the original checkout. It reads the configuration, service state, published port, local `/api/healthz` response and running image label. It never builds, starts or stops services, writes `.env`, makes a backup or repairs data. Failure returns a nonzero exit code. The script does not print private settings, Docker output, HTTP bodies or container logs.

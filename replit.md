@@ -135,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `3.9.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `3.9.1` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.9.1: Page search aliases live on the sidebar destinations and pass through the same permission filter. Do not use a word from another page's name as an alias; each page must stay the first result for its own name.
 - v3.9.0: The sidebar search button and Ctrl/Cmd+K open one shared page switcher. On phones, let the menu finish closing first so two modal dialogs never overlap. On dismissal, focus whichever opener is visible then: the search button, or the menu button on a phone.
 - v3.8.0: Single and bulk group deletion require an administrator's matching preview, one revision per group. Deletion never removes a device or an unselected child group and keeps retiring baselines through their history. Compute parent coverage for the whole selection, count shared records once, and leave routine drift and policy results out of the revision. Saved references are reported, never rewritten. Use `GROUP_REMOVAL_TEST_DB` only with a disposable socket-only `group_removal_test` database.
 - v3.7.1: The ITSF credit reads "Developed by" beside the full International logo on sign-in, verification and the sidebar. Use the Inverse artwork in the dark theme. Keep the company name in the image alternative text, not as separate visible text.

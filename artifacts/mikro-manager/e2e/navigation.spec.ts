@@ -164,7 +164,8 @@ test("the search button opens the page switcher and returns focus", async ({page
   await expect(opener).toBeFocused();
 
   await openSearch();
-  await field.fill("sched");
+  await field.fill("schedules");
+  await expect(switcher.getByRole("option")).toHaveText(["Scheduler"]);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/scheduler");
   await expect(switcher).toBeHidden();

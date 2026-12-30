@@ -12,6 +12,15 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.9.1] - 2026-12-30
+
+### Page search understands more words
+
+- **Search pages** now finds pages by common alternative names, such as "routers" for Devices, "schedules" for Scheduler, "scripts" for Snippets and "history" for Audit Log. Each page appears once, under its usual name.
+- Page names still rank first, and the search still lists only pages your account can open.
+
+---
+
 ## [3.9.0] - 2026-12-30
 
 ### Page search in the sidebar

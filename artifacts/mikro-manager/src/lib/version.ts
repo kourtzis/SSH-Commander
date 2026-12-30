@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.9.0";
+export const APP_VERSION = "3.9.1";
 export const APP_VERSION_DATE = "2026-12-30";
 
 
@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.9.1",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Page search understands more words",
+        items: [
+          "Find Devices by typing routers, Scheduler by typing schedules, or Snippets by typing scripts. Each page appears once, under its usual name, and only if you can open it.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.9.0",
     date: "2026-12-30",

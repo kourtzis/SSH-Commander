@@ -29,52 +29,96 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type Destination = { name: string; href: string; icon: LucideIcon; pageId?: SidebarPage };
+type Destination = {
+  name: string;
+  href: string;
+  icon: LucideIcon;
+  pageId?: SidebarPage;
+  // Other words people search for. Never shown, and never grant access. Avoid
+  // words from another page's name, which would compete with that page.
+  aliases?: string[];
+};
 export type Pinnable = Destination & { pageId: SidebarPage };
 type Section = { name: string; adminOnly?: boolean; items: Pinnable[] };
 const fixed = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard },
-  { name: "Alerts", href: "/alerts", icon: Bell },
-  { name: "Approvals & compliance", href: "/governance", icon: ShieldCheck },
+  { name: "Dashboard", href: "/", icon: LayoutDashboard, aliases: ["home", "overview"] },
+  { name: "Alerts", href: "/alerts", icon: Bell, aliases: ["notifications", "inbox"] },
+  {
+    name: "Approvals & compliance", href: "/governance", icon: ShieldCheck,
+    aliases: ["governance", "policies"],
+  },
 ];
-const security = { name: "Account & Security", href: "/security", icon: ShieldCheck };
-const firmware: Pinnable = { pageId: "firmware", name: "Firmware inventory", href: "/firmware", icon: Cpu };
+const security = {
+  name: "Account & Security", href: "/security", icon: ShieldCheck,
+  aliases: ["2FA", "two-factor", "API tokens"],
+};
+const firmware: Pinnable = {
+  pageId: "firmware", name: "Firmware inventory", href: "/firmware", icon: Cpu,
+  aliases: ["versions"],
+};
 const sections: Section[] = [
   {
     name: "Fleet",
     items: [
-      { pageId: "devices", name: "Devices", href: "/routers", icon: Server },
-      { pageId: "topology", name: "Topology", href: "/topology", icon: MapPinned },
-      { pageId: "groups", name: "Groups", href: "/groups", icon: Network },
+      {
+        pageId: "devices", name: "Devices", href: "/routers", icon: Server,
+        aliases: ["routers", "switches"],
+      },
+      { pageId: "topology", name: "Topology", href: "/topology", icon: MapPinned, aliases: ["network map"] },
+      { pageId: "groups", name: "Groups", href: "/groups", icon: Network, aliases: ["smart groups"] },
       firmware,
     ],
   },
   {
     name: "Automation",
     items: [
-      { pageId: "jobs", name: "Batch Jobs", href: "/jobs", icon: PlaySquare },
-      { pageId: "changes", name: "Runbooks & changes", href: "/changes", icon: Workflow },
-      { pageId: "scheduler", name: "Scheduler", href: "/scheduler", icon: Clock },
-      { pageId: "snippets", name: "Snippets", href: "/snippets", icon: Code2 },
+      { pageId: "jobs", name: "Batch Jobs", href: "/jobs", icon: PlaySquare, aliases: ["tasks", "runs"] },
+      {
+        pageId: "changes", name: "Runbooks & changes", href: "/changes", icon: Workflow,
+        aliases: ["playbooks", "workflows"],
+      },
+      {
+        pageId: "scheduler", name: "Scheduler", href: "/scheduler", icon: Clock,
+        aliases: ["schedules", "calendar", "recurring"],
+      },
+      {
+        pageId: "snippets", name: "Snippets", href: "/snippets", icon: Code2,
+        aliases: ["scripts", "commands"],
+      },
     ],
   },
   {
     name: "Maintenance",
     items: [
-      { pageId: "backups", name: "Backups", href: "/backups", icon: Archive },
-      { pageId: "drift", name: "Configuration Drift", href: "/drift", icon: GitCompare },
-      { pageId: "upgrades", name: "Upgrades", href: "/upgrades", icon: Rocket },
+      { pageId: "backups", name: "Backups", href: "/backups", icon: Archive, aliases: ["exports"] },
+      {
+        pageId: "drift", name: "Configuration Drift", href: "/drift", icon: GitCompare,
+        aliases: ["baselines", "golden configs"],
+      },
+      { pageId: "upgrades", name: "Upgrades", href: "/upgrades", icon: Rocket, aliases: ["updates"] },
     ],
   },
   {
     name: "Administration",
     adminOnly: true,
     items: [
-      { pageId: "operations", name: "Operations", href: "/admin/operations", icon: Activity },
-      { pageId: "credentials", name: "Credentials", href: "/credentials", icon: KeyRound },
-      { pageId: "terminals", name: "Terminals", href: "/admin/terminals", icon: Terminal },
-      { pageId: "users", name: "Users", href: "/users", icon: Users },
-      { pageId: "audit", name: "Audit Log", href: "/audit", icon: ScrollText },
+      {
+        pageId: "operations", name: "Operations", href: "/admin/operations", icon: Activity,
+        aliases: ["queue", "health"],
+      },
+      {
+        pageId: "credentials", name: "Credentials", href: "/credentials", icon: KeyRound,
+        aliases: ["passwords", "jump hosts"],
+      },
+      {
+        pageId: "terminals", name: "Terminals", href: "/admin/terminals", icon: Terminal,
+        aliases: ["SSH sessions", "console"],
+      },
+      { pageId: "users", name: "Users", href: "/users", icon: Users, aliases: ["operators", "permissions"] },
+      {
+        pageId: "audit", name: "Audit Log", href: "/audit", icon: ScrollText,
+        aliases: ["history", "activity"],
+      },
     ],
   },
 ];
