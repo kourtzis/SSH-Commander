@@ -17,6 +17,15 @@ afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
 });
+function type(label: string, value: string) {
+  const input = [...document.querySelectorAll("input")].find(
+    (node) => node.labels?.[0]?.textContent?.includes(label) || node.placeholder === label,
+  );
+  if (!input) throw Error(`Missing field ${label}`);
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  return input;
+}
 const wait = (check: () => void) => vi.waitFor(check, { timeout: 4000, interval: 20 });
 const text = () => document.body.textContent ?? "";
 function button(selector: string) {
@@ -124,4 +133,69 @@ it("never presents a failed load as an empty month and retries the same day", as
   await wait(() => expect(text()).toContain("No upcoming runs on this day."));
   expect(requests[0].href).toBe(requests[1].href);
   expect(document.querySelector("[role='alert']")).toBeNull();
+});
+
+it("searches the whole month, keeps the search across dates and starts at page one", async () => {
+  let gate: Promise<void> | undefined;
+  const requests = mount(async (p) => {
+    await gate;
+    return response(p, p.get("q") === "nothing");
+  });
+  const calls = () => requests.filter((u) => u.pathname.endsWith("/calendar"));
+  const asked = () => Object.fromEntries(calls().at(-1)!.searchParams);
+  await wait(() => expect(text()).toContain("1–30 of 31 runs"));
+  expect(asked()).not.toHaveProperty("q");
+  expect(text()).not.toContain("Clear search");
+  named("Next page").click();
+  await wait(() => expect(text()).toContain("31–31 of 31 runs"));
+
+  // One request for the finished text. Old counts are gone while it loads.
+  const before = calls().length;
+  let answer!: () => void;
+  gate = new Promise((resolve) => (answer = resolve));
+  const field = "Find a schedule or job in this month";
+  type(field, "50%");
+  type(field, "  50% _A+B ");
+  await wait(() => expect(text()).toContain("Loading upcoming runs…"));
+  expect(text()).not.toMatch(/\d runs|Last start/);
+  expect(document.querySelector("[data-testid^='calendar-day-'][aria-label*='run']")).toBeNull();
+  await wait(() => expect(calls()).toHaveLength(before + 1));
+  expect(asked()).toMatchObject({ q: "50% _A+B", page: "1" });
+  expect(text()).not.toMatch(/\d runs|Last start/);
+  answer();
+  gate = undefined;
+  await wait(() => expect(text()).toContain("1–30 of 31 matching runs"));
+  expect(text()).toContain("31 matching runs upcoming in");
+  expect(location.href).not.toContain("50");
+
+  named("Next page").click();
+  await wait(() => expect(text()).toContain("31–31 of 31 matching runs"));
+  expect(asked()).toMatchObject({ q: "50% _A+B", page: "2" });
+  named("Next month").click();
+  await wait(() => expect(day(1).getAttribute("aria-label")).toContain("31 matching runs"));
+  expect(asked()).toMatchObject({ q: "50% _A+B", page: "1", day: "1" });
+  day(9).click();
+  await wait(() => expect(day(9).getAttribute("aria-label")).toContain("31 matching runs"));
+  expect(asked()).toMatchObject({ q: "50% _A+B", page: "1", day: "9" });
+  [...document.querySelectorAll("button")].find((b) => b.textContent === "Today")!.click();
+  await wait(() => expect(asked().day).toBe(String(new Date().getDate())));
+  expect(asked().q).toBe("50% _A+B");
+
+  const input = type(field, "nothing");
+  await wait(() => expect(text()).toContain("match “nothing”."));
+  expect(text()).toContain("No matching runs on this day. Try part of the name, or another month.");
+  [...document.querySelectorAll("button")].find((b) => b.textContent === "Clear search")!.click();
+  await wait(() => expect(text()).toContain("1–30 of 31 runs"));
+  expect(asked()).not.toHaveProperty("q");
+  expect([input.value, document.activeElement]).toEqual(["", input]);
+  // The list keeps its own, separate filter.
+  type(field, "Early");
+  button('data-testid="scheduler-view-toggle"').click();
+  await wait(() => expect(document.querySelector("input")?.placeholder).toBe("Search schedules..."));
+  expect(document.querySelector("input")!.value).toBe("");
+  type("Search schedules...", "list only");
+  button('data-testid="scheduler-view-toggle"').click();
+  await wait(() => expect(text()).toContain("1–30 of 31 runs"));
+  expect(asked()).not.toHaveProperty("q");
+  expect(document.querySelector("input")!.value).toBe("");
 });

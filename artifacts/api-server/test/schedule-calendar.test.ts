@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scheduleCalendar, type CalendarSource } from "../src/lib/schedule-calendar.js";
+import { nameSearch, scheduleCalendar, type CalendarSource } from "../src/lib/schedule-calendar.js";
 import { computeNextRun } from "../src/lib/schedule-math.js";
 
 const selection = { year: 2028, month: 1, zone: "UTC", day: 31 };
@@ -18,6 +18,13 @@ const source = (props: Partial<CalendarSource> = {}) =>
 const before = Date.parse("2026-01-01T00:00Z");
 
 describe("Recurring schedule calendar", () => {
+  it("matches part of either name literally, in any alphabet, and nothing across the two", () => {
+    const names = ["Nightly 50%_backup (A+B)", "Έλεγχος ΔΙΚΤΥΟΥ"] as const;
+    for (const q of [undefined, "", "  ", "NIGHT", " 50%_b ", "(a+b)", "δικτύου".replace("ύ", "υ"), "έλεγχ"])
+      expect(nameSearch(q)(...names), String(q)).toBe(true);
+    for (const q of ["%", "_"].map((c) => c + c).concat(".*", "50 backup", "(A+B) Έλεγχος", "\\"))
+      expect(nameSearch(q)(...names), q).toBe(false);
+  });
   it("counts all 8,928 five-minute slots and pages the last day through 23:55", () => {
     const all = [];
     for (let page = 1; page <= 10; page++) {

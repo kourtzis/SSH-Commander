@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.10.0] - 2026-12-30
+
+### Find a job in the Scheduler calendar
+
+- Search the Scheduler calendar by part of a schedule or job name. Day counts, the monthly total, the day's list and its pages all show matches only.
+- The search stays when you choose another day or month and always starts at the first page. **Clear search** returns to every upcoming run. A search without matches says so.
+- Only schedules you can already see are searched. The List filter and the runbook change calendar are unchanged.
+- `GET /api/schedules/calendar` accepts an optional `q` of up to 100 characters. It matches literally and ignores case. Update the API and web app together.
+
+---
+
 ## [3.9.7] - 2026-12-30
 
 ### Keep your place in My next actions

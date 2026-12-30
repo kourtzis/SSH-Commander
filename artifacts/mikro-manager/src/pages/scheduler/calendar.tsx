@@ -1,7 +1,8 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   getGetScheduleCalendarQueryKey,
   useGetScheduleCalendar,
+  type GetScheduleCalendarParams,
   type ScheduleCalendar,
 } from "@workspace/api-client-react";
 import {
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
 import { windowLabel } from "../jobs/rollout-settings";
 import ScheduleHistoryButton from "./history";
@@ -21,7 +23,8 @@ import ScheduleHistoryButton from "./history";
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const monthName = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 0 });
-const runs = (n: number) => `${n.toLocaleString()} ${n === 1 ? "run" : "runs"}`;
+const runs = (n: number, matching = false) =>
+  `${n.toLocaleString()} ${matching ? "matching " : ""}${n === 1 ? "run" : "runs"}`;
 function today() {
   const d = new Date();
   return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), page: 1 };
@@ -31,16 +34,36 @@ export default function ScheduleCalendarView() {
   const { user } = useAuth();
   const [selection, select] = useState(today);
   const { year, month, day, page } = selection;
+  // Kept apart from the date, so choosing another one keeps the search.
+  const [filter, setFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const pending = filter.trim() !== search;
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(filter.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [filter]);
+  function find(value: string) {
+    setFilter(value);
+    select({ ...selection, page: 1 });
+  }
+  function clear() {
+    find("");
+    setSearch("");
+    field.current?.focus();
+  }
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const params = { year, month, zone, day, page };
+  const params: GetScheduleCalendarParams = { year, month, zone, day, page, q: search || undefined };
   const scope = `${user?.id}:${user?.role}:${user?.accessRevision}`;
   const query = useGetScheduleCalendar(params, {
     query: {
       queryKey: [...getGetScheduleCalendarQueryKey(params), scope],
-      // Preserve focus on the pager, but never carry results between dates or accounts.
+      enabled: !pending,
+      // Preserve focus on the pager, but never carry results between dates, searches or accounts.
       placeholderData: (previous, prior) =>
         previous &&
         prior?.queryKey.at(-1) === scope &&
+        (prior.queryKey.at(-2) as GetScheduleCalendarParams).q === params.q &&
         previous.year === year &&
         previous.month === month &&
         previous.zone === zone &&
@@ -54,7 +77,9 @@ export default function ScheduleCalendarView() {
       refetchInterval: 60_000,
     },
   });
-  const data = query.isError ? undefined : query.data;
+  // Counts for an earlier search must not stand beside the new text.
+  const failed = query.isError && !pending;
+  const data = failed || pending ? undefined : query.data;
   const now = today();
   // Use UTC only to lay out the Gregorian grid. The API owns the actual
   // time-zone boundaries, per-day totals and chronological page.
@@ -81,6 +106,24 @@ export default function ScheduleCalendarView() {
   }
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <search className="flex min-w-0 flex-wrap items-end gap-2 xl:col-span-2">
+        <label className="min-w-0 flex-1 basis-56 space-y-1 text-sm font-medium sm:max-w-md">
+          Find a schedule or job in this month
+          <Input
+            ref={field}
+            maxLength={100}
+            autoComplete="off"
+            placeholder="Part of a name"
+            value={filter}
+            onChange={(event) => find(event.target.value)}
+          />
+        </label>
+        {filter && (
+          <Button variant="outline" onClick={clear}>
+            Clear search
+          </Button>
+        )}
+      </search>
       <Card className="min-w-0 p-3 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold sm:text-xl" data-testid="calendar-month-title">
@@ -111,17 +154,19 @@ export default function ScheduleCalendarView() {
           </div>
         </div>
         <div className="mt-1 mb-4 flex items-center justify-between gap-2 text-sm">
-          <div role="status" className="text-muted-foreground">
+          <div role="status" className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
             {data ? (
               data.total ? (
                 <>
-                  <strong className="font-semibold text-foreground">{runs(data.total)}</strong> upcoming in{" "}
-                  {name}
+                  <strong className="font-semibold text-foreground">{runs(data.total, !!search)}</strong>{" "}
+                  upcoming in {name}
                 </>
+              ) : search ? (
+                `No upcoming runs in ${name} match “${search}”.`
               ) : (
                 `No upcoming runs in ${name}.`
               )
-            ) : query.isError ? (
+            ) : failed ? (
               "Counts unavailable"
             ) : (
               "Loading upcoming runs…"
@@ -152,7 +197,7 @@ export default function ScheduleCalendarView() {
             const current = year === now.year && month === now.month && date === now.day;
             const active = day === date;
             const count = data?.counts[i];
-            const label = `${name} ${date}, ${year}${count === undefined ? "" : `, ${runs(count)}`}`;
+            const label = `${name} ${date}, ${year}${count === undefined ? "" : `, ${runs(count, !!search)}`}`;
             return (
               <button
                 type="button"
@@ -204,7 +249,7 @@ export default function ScheduleCalendarView() {
             {name} {day}, {year}
           </h3>
         </div>
-        {query.isError ? (
+        {failed ? (
           <div className="mt-4 space-y-3" role="alert">
             <p className="text-sm">Could not load the complete calendar. Try again.</p>
             <Button variant="outline" onClick={() => query.refetch()}>
@@ -215,6 +260,7 @@ export default function ScheduleCalendarView() {
           <DayRuns
             data={data}
             loading={query.isPlaceholderData}
+            matching={!!search}
             go={(page) => select({ ...selection, page })}
           />
         ) : (
@@ -230,10 +276,12 @@ export default function ScheduleCalendarView() {
 function DayRuns({
   data,
   loading,
+  matching,
   go,
 }: {
   data: ScheduleCalendar;
   loading: boolean;
+  matching: boolean;
   go: (n: number) => void;
 }) {
   const { entries, page, pages, pageSize, dayTotal, zone } = data;
@@ -247,7 +295,11 @@ function DayRuns({
   if (!dayTotal)
     return (
       <p className="mt-4 text-sm text-muted-foreground" role="status">
-        No upcoming runs on this day.
+        {!matching
+          ? "No upcoming runs on this day."
+          : data.total
+            ? "No matching runs on this day. Days with a number have matches."
+            : "No matching runs on this day. Try part of the name, or another month."}
       </p>
     );
   const offset = (page - 1) * pageSize;
@@ -256,7 +308,7 @@ function DayRuns({
       <p role="status" className="mt-1 text-sm tabular-nums text-muted-foreground">
         {loading
           ? "Loading page…"
-          : `${(offset + 1).toLocaleString()}–${(offset + entries.length).toLocaleString()} of ${runs(dayTotal)}`}
+          : `${(offset + 1).toLocaleString()}–${(offset + entries.length).toLocaleString()} of ${runs(dayTotal, matching)}`}
       </p>
       {pages > 1 && (
         <nav aria-label="Scheduled runs" className="mt-3 flex flex-wrap items-center justify-between gap-1">

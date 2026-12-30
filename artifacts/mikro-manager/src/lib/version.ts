@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.9.7";
+export const APP_VERSION = "3.10.0";
 export const APP_VERSION_DATE = "2026-12-30";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.10.0",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Find a job in the Scheduler calendar",
+        items: [
+          "Search a whole month of upcoming runs by part of a schedule or job name. Day counts, totals and pages follow your search.",
+          "Your search stays when you choose another day or month. Clear search shows everything again.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.9.7",
     date: "2026-12-30",

@@ -135,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `3.9.7` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `3.10.0` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.10.0: Scheduler calendar search filters authorized rows before the projection, so counts, totals, pages and entries always agree. Match schedule and job names literally in application code, not with database `lower()`, which can skip non-Latin letters. Hidden, paused and unknown names must all give the same empty result. Keep it separate from the List filter.
 - v3.9.7: My next actions keeps its page and opened row in that visit’s own history entry, tagged with the same scope as its query. Always load the list again before showing a row on return. Focus the same request or change, else the row at its position, else the last row, else the empty summary.
 - v3.9.6: The change calendar keeps its month, day, search, page and opened row in that visit’s own history entry, tagged with the account, role and access revision. Store no results, always read again on return, and never put the search in the address. A record offers **Back to calendar** only when a calendar row opened it.
 - v3.9.5: Keep a sent decision in memory per account and request, not in the opened inspection. After a confirmed reply, unlock only when the inbox shows the result. Show a refusal that arrives after the inspection closed, without taking focus. Never write decisions to browser storage.

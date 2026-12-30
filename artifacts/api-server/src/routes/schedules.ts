@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request } from "express";
 import rateLimit from "express-rate-limit";
 import { GetScheduleCalendarQueryParams, GetScheduleCalendarResponse, type MaintenanceWindow } from "@workspace/api-zod";
-import { scheduleCalendar } from "../lib/schedule-calendar.js";
+import { nameSearch, scheduleCalendar } from "../lib/schedule-calendar.js";
 import { GetScheduleHistoryParams, GetScheduleHistoryQueryParams, GetScheduleHistoryResponse } from "@workspace/api-zod";
 import { scheduleHistory } from "../lib/schedule-history.js";
 import { childLogger } from "../lib/logger.js";
@@ -438,7 +438,8 @@ router.get("/schedules/:id/history", historyLimit, async (req, res) => {
     res.status(503).json({error:"Schedule history is unavailable. Try again."});
   }
 });
-const validCalendar = GetScheduleCalendarQueryParams.strict().refine(({ year, month, day, page, zone }) => {
+const validCalendar = GetScheduleCalendarQueryParams.strict().refine(({ year, month, day, page, zone, q }) => {
+  if (q && /\p{Cc}/u.test(q)) return false;
   if ((page && !day) || (day && day > new Date(Date.UTC(year, month, 0)).getUTCDate())) return false;
   if (zone === undefined) return true;
   if (!/^[a-zA-Z][\w.+/-]*$/.test(zone)) return false;
@@ -452,16 +453,17 @@ router.get("/schedules/calendar", calendarLimit, async (req, res) => {
   if (!actor) { res.status(401).json({ error: "Unauthorized" }); return; }
   // Reject repeated fields, fractions and non-decimal inputs before coercion.
   const valid = Object.entries(req.query).every(([key,value]) =>
-    typeof value === "string" && (key === "zone" || /^\d{1,10}$/.test(value)));
+    typeof value === "string" && (key === "zone" || key === "q" || /^\d{1,10}$/.test(value)));
   const parsed = valid && validCalendar.safeParse(req.query);
   if (!parsed || !parsed.success) {
-    res.status(400).json({error:"Choose a valid calendar month, time zone, day and page."});
+    res.status(400).json({error:"Choose a valid calendar month, time zone, day, page and search."});
     return;
   }
   const s = schedulesTable, j = batchJobsTable;
   const owner = actor.role === "admin" ? undefined : and(eq(s.createdBy, actor.id), eq(j.createdBy, actor.id));
   try {
     const projection = scheduleCalendar(parsed.data);
+    const matches = nameSearch(parsed.data.q);
     // Use one consistent snapshot for all batches. A timeout fails the
     // request instead of silently returning an incomplete month.
     await db.transaction(async tx => {
@@ -477,8 +479,10 @@ router.get("/schedules/calendar", calendarLimit, async (req, res) => {
           .orderBy(s.id).limit(500);
         for (const {schedule, jobName, window} of rows) {
           if (Date.now() > deadline || req.destroyed && !req.complete) throw Error("Calendar read stopped");
-          projection.add({...schedule, jobName, window});
           last = schedule.id;
+          // Only authorized rows get here. Counts, pages and entries all
+          // come from what is added, so they always agree.
+          if (matches(schedule.name, jobName)) projection.add({...schedule, jobName, window});
         }
         if (rows.length < 500) break;
       }

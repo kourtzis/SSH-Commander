@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import express from "express";
+import { inArray } from "drizzle-orm";
 import type { AddressInfo } from "node:net";
 
 // Deliberately import only the schedules router, not the server, queue or dispatcher.
@@ -95,12 +96,45 @@ it.skipIf(!process.env.CALENDAR_TEST_DB)(
         ),
       ])
         await get(q, 400);
+      // Search authorized rows only, before anything is counted or paged.
+      await db.insert(schedulesTable).values([
+        { ...base, name: "Έλεγχος 50%_core (A+B)", intervalMinutes: 60 },
+        { ...base, name: "Quarter hour \\ 'x'; --", intervalMinutes: 15 },
+      ]);
+      const search = (q: string, more = "") => get(`${first}${more}&q=${encodeURIComponent(q)}`);
+      const everything = 8928 + 31 * 24 + 31 * 96;
+      expect(await search("fIrS")).toMatchObject({ total: 8928, dayTotal: 288, pages: 10 });
+      // A match that starts on a later page of the full day is on page one here.
+      const special = await search(" 50%_CORE (a+b) ");
+      expect(special).toMatchObject({ total: 744, dayTotal: 24, page: 1, pages: 1 });
+      expect(special.counts).toEqual(Array(31).fill(24));
+      expect(new Set(special.entries.map((e: any) => e.scheduleName))).toEqual(
+        new Set(["Έλεγχος 50%_core (A+B)"]),
+      );
+      expect((await search("έλεγχος")).total).toBe(744);
+      const beyond = await search("\\ 'x'; --", "&page=4");
+      expect(beyond).toMatchObject({ dayTotal: 96, page: 4, pages: 4 });
+      expect(beyond.entries).toHaveLength(6);
+      expect(beyond.entries.at(-1).datetime).toBe("2090-01-31T23:45:00.000Z");
+      expect((await search("owner job")).total).toBe(everything);
+      expect((await search("   ")).total).toBe(everything);
+      expect((await get(`${month}&q=first`)).total).toBe(8928);
+      // Hidden, paused, unscheduled and unmatched names all look the same.
+      const none = { total: 0, dayTotal: 0, page: 1, pages: 1, entries: [], counts: Array(31).fill(0) };
+      for (const q of ["other", "Wrong owner", "Paused", "No next", "internal", "no such name", "%%", ".*"])
+        expect(await search(q, "&page=9"), q).toMatchObject(none);
+      for (const q of ["x".repeat(101), "a\u0000b", "a\nb"]) await get(`${first}&q=${encodeURIComponent(q)}`, 400);
+      await get(`${first}&q=a&q=b`, 400);
+      await db.delete(schedulesTable).where(inArray(schedulesTable.intervalMinutes, [15, 60]));
       who = other.id;
+      expect((await search("first")).total).toBe(0);
+      expect((await search("other")).total).toBe(8928);
       const otherPage = await get(first);
       expect(otherPage.total).toBe(8928);
       expect(JSON.stringify(otherPage)).not.toContain("owner job");
       who = admin.id;
       expect(await get(first)).toMatchObject({ total: 8928 * 3, dayTotal: 288 * 3 });
+      expect(await search("OTHER JOB")).toMatchObject({ total: 8928 * 2, dayTotal: 288 * 2 });
       await db
         .insert(schedulesTable)
         .values(Array.from({ length: 501 }, () => ({ ...base, intervalMinutes: 1 })));

@@ -4494,7 +4494,7 @@ export const GetScheduleHistoryResponse = zod.object({
 });
 
 /**
- * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run.
+ * Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run. Supply q to keep only schedules whose own name or job name contains that text. The match is literal and ignores case, and it applies to the counts, totals, pages and entries alike.
  * @summary Count upcoming schedule runs by local date and browse one day
  */
 export const getScheduleCalendarQueryYearMin = 1900;
@@ -4507,6 +4507,8 @@ export const getScheduleCalendarQueryZoneMax = 100;
 export const getScheduleCalendarQueryDayMax = 31;
 
 export const getScheduleCalendarQueryPageMax = 2147483647;
+
+export const getScheduleCalendarQueryQMax = 100;
 
 export const GetScheduleCalendarQueryParams = zod.object({
   year: zod.coerce
@@ -4529,6 +4531,11 @@ export const GetScheduleCalendarQueryParams = zod.object({
     .min(1)
     .max(getScheduleCalendarQueryPageMax)
     .optional(),
+  q: zod.coerce
+    .string()
+    .max(getScheduleCalendarQueryQMax)
+    .optional()
+    .describe("Part of a schedule or job name"),
 });
 
 export const getScheduleCalendarResponseCountsItemMin = 0;

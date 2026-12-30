@@ -1659,7 +1659,7 @@ paths:
       operationId: getScheduleCalendar
       tags: [schedules]
       summary: Count upcoming schedule runs by local date and browse one day
-      description: Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run.
+      description: Supply an IANA display zone (defaults to the scheduler zone). Day and page start at 1. Omit day for counts only. Outside-window slots remain visible, not guaranteed to run. Supply q to keep only schedules whose own name or job name contains that text. The match is literal and ignores case, and it applies to the counts, totals, pages and entries alike.
       parameters:
         - name: year
           in: query
@@ -1672,13 +1672,14 @@ paths:
         - { name: zone, in: query, schema: { type: string, minLength: 1, maxLength: 100 } }
         - { name: day, in: query, schema: { type: integer, minimum: 1, maximum: 31 } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+        - { name: q, in: query, description: Part of a schedule or job name, schema: { type: string, maxLength: 100 } }
       responses:
         "200":
           description: Authorized monthly totals and at most 30 runs for one date, ordered by instant then schedule ID
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ScheduleCalendar" }
-        "400": { description: "Invalid year, month, display zone, day or page" }
+        "400": { description: "Invalid year, month, display zone, day, page or search text" }
         "401": { description: Authentication required }
         "403": { description: Permission denied }
         "429": { description: Rate limit reached }

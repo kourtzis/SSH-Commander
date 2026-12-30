@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.9.7** · [Release notes](CHANGELOG.md)
+**Version 3.10.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -344,6 +344,7 @@ Open **Scheduler → List → History** beside a schedule, or choose **History**
 
 Open **Scheduler → Calendar**. Use the month arrows or **Today**, then select a date to browse the planned times, schedule names and jobs. Use the arrow keys to move between dates, Home or End to reach the first or last day, and Enter or Space to select. The first, previous, next and last page controls show up to 30 starts at a time. Large counts are abbreviated on the grid; select the day for the exact total. **List** takes you back to managing schedules.
 
+- **Find a schedule or job in this month** keeps only schedules whose own name or job name contains your text, ignoring upper and lower case. Symbols such as `%` are matched as typed. The day counts, monthly total and pages all follow the search, so days with a number have matches. The search stays when you choose another date or month, and is separate from the List filter. **Clear search** shows everything again.
 - The calendar counts **upcoming** starts, not run history. It refreshes every minute, so counts and pages can change while you browse. A five-minute interval covering a full 31-day month without a clock change has 8,928 starts. Paused schedules and schedules with no next run are excluded. Owners see their own schedules and jobs; administrators can see all.
 - Dates and times use your browser’s time zone. Daily, weekly and monthly rules use the scheduler’s clock, shown separately when different. Intervals follow the saved next run. UTC offsets distinguish repeated hours. Month-end dates clamp to the last day of a shorter month; a missing fifth weekday does not run.
 - **Inside window** and **Outside window** use each maintenance window’s own time zone. Both count as planned starts. Dispatch still checks access, windows and other conditions. This is separate from the [runbook change calendar](docs/runbooks.md#find-a-planned-start).
@@ -954,6 +955,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
+**3.10.0:** Update the API and web app together, then reload open tabs to search the Scheduler calendar. An earlier API rejects the new `q` parameter. No database changes. When upgrading from an earlier version, follow the notes below too.
+
 **3.9.0 to 3.9.7:** Reload open tabs to see the sidebar search button, its extra search words, the restored Topology filters, the notice for unavailable approval links and the status check for unconfirmed decisions. No API or database changes. When upgrading from an earlier version, follow the 3.8.0 notes too.
 
 **3.8.0:** Update the API and web app together, then reload open **Device Groups** tabs. No database changes. Update API clients that delete groups: `DELETE /api/groups/:id` now requires the `revision` from a one-group [deletion preview](#review-group-deletion) and returns per-group `results` with its message. A request without a revision is rejected and deletes nothing. When upgrading from an earlier version, follow the 3.7.0 notes too.
@@ -1158,7 +1161,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `GET` | `/api/jobs/:id/export?format=csv\|txt\|zip` | Export job results |
 | `GET/POST` | `/api/schedules` | Job schedule management |
 | `GET` | `/api/schedules/:id/history` | Owner or administrator. Optional inclusive `from` and `to` (`YYYY-MM-DD`), IANA `zone` (default UTC), `status` and one-based `page`. Returns up to 10 records, filtered totals and the oldest retained planned time. |
-| `GET` | `/api/schedules/calendar?year=2030&month=3&zone=Europe%2FAthens&day=31&page=1` | `counts` starts at day 1; `total` covers the month. Omit `day` and `page` for counts only. Supply `day` for `dayTotal`, `page`, `pages`, `pageSize` and up to 30 `entries` ordered by UTC instant and schedule ID. Page numbers start at 1 and clamp to the last page. The IANA display `zone` defaults to the scheduler zone. |
+| `GET` | `/api/schedules/calendar?year=2030&month=3&zone=Europe%2FAthens&day=31&page=1` | `counts` starts at day 1; `total` covers the month. Omit `day` and `page` for counts only. Supply `day` for `dayTotal`, `page`, `pages`, `pageSize` and up to 30 `entries` ordered by UTC instant and schedule ID. Page numbers start at 1 and clamp to the last page. The IANA display `zone` defaults to the scheduler zone. Add `q` (up to 100 characters) to keep only schedules whose own name or job name contains that text, matched literally and ignoring case; every count, page and entry follows it. |
 | `GET/POST/PUT/DELETE` | `/api/saved-views` | Saved filter / sort / view state per user |
 
 ---

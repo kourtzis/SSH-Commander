@@ -124,6 +124,13 @@ function readPage(series: Series[], offset: number): ScheduleCalendarEntry[] {
   return result;
 }
 
+// Match either name, literally and ignoring case, as the Scheduler list does.
+// Compare here, not in SQL: the database's lower() can skip non-Latin letters.
+export function nameSearch(q = "") {
+  const text = q.trim().toLowerCase();
+  return (...names: string[]) => !text || names.some((name) => name.toLowerCase().includes(text));
+}
+
 // Fold authorized schedule batches into at most 31 counters plus a compact
 // series per schedule intersecting the requested day. No dispatch or job I/O.
 export function scheduleCalendar(request: GetScheduleCalendarParams, now = Date.now()) {

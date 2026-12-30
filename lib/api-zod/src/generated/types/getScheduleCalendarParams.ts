@@ -32,4 +32,9 @@ export type GetScheduleCalendarParams = {
    * @maximum 2147483647
    */
   page?: number;
+  /**
+   * Part of a schedule or job name
+   * @maxLength 100
+   */
+  q?: string;
 };
