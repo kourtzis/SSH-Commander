@@ -52,7 +52,7 @@ for (const theme of ['dark', 'light']) {
       document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
       await vi.waitFor(() => expect(document.body.textContent).toContain('Back to sign in'));
       checkCredit(`International${suffix}`);
-      render(<AppSidebar />);
+      render(<AppSidebar opener={{ current: null }} onSearch={() => {}} />);
       if (width < 768) {
         await vi.waitFor(() => expect(document.querySelector('[aria-label="Open menu"]')).toBeTruthy());
         document.querySelector<HTMLButtonElement>('[aria-label="Open menu"]')!.click();

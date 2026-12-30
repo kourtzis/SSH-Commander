@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { type RefObject, useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -7,13 +7,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
 import { useJobAwareSignOut } from "@/contexts/job-navigation";
 import { playAttentionSound } from "@/lib/attention-sound";
-import { LogOut, Menu, Moon, Sun } from "lucide-react";
+import { LogOut, Menu, Moon, Search, Sun } from "lucide-react";
 import { APP_VERSION } from "@/lib/version";
 import { ChangelogDialog } from "@/components/changelog-dialog";
 import { useTheme } from "@/contexts/theme-context";
 import { MakerCredit } from "@/components/maker-credit";
 
-export function AppSidebar() {
+export function AppSidebar({ opener, onSearch }: {
+  // Receives the control that stays visible while the page switcher is open.
+  opener: RefObject<HTMLButtonElement | null>;
+  onSearch: () => void;
+}) {
   const [location] = useLocation();
   const { user } = useAuth();
   const logout = useJobAwareSignOut();
@@ -21,6 +25,15 @@ export function AppSidebar() {
 
   const mobile = useIsMobile();
   useEffect(() => setMobileOpen(false), [location, mobile]);
+  // Two modal dialogs must not overlap. The switcher opens once the menu has
+  // closed and handed focus back to its button.
+  const searchAfterClose = useRef(false);
+  function search() {
+    if (!mobile) return onSearch();
+    searchAfterClose.current = true;
+    setMobileOpen(false);
+  }
+  const apple = /^(mac|iphone|ipad)/i.test(navigator.platform);
 
   const { theme, toggle: toggleTheme } = useTheme();
 
@@ -57,6 +70,15 @@ export function AppSidebar() {
           </ChangelogDialog>
         </div>
       </div>
+      <div className="px-3 pb-3">
+        <button type="button" ref={mobile ? undefined : opener} onClick={search} aria-haspopup="dialog" aria-keyshortcuts={mobile ? undefined : apple ? "Meta+K" : "Control+K"}
+          className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-sidebar-border px-3 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground md:min-h-9">
+          <Search aria-hidden className="size-[18px] shrink-0" />
+          <span className="flex-1 text-left">Search pages</span>
+          {/* The shortcut does nothing while the phone menu is open. */}
+          {!mobile && <kbd aria-hidden className="rounded border border-sidebar-border bg-sidebar-accent px-1.5 font-sans text-xs">{apple ? "⌘K" : "Ctrl K"}</kbd>}
+        </button>
+      </div>
       <SidebarNav admin={user?.role === "admin"} count={parkedCount} />
       <div className="border-t border-sidebar-border p-3">
         <div className="mb-1 flex items-center gap-3 px-3">
@@ -89,12 +111,17 @@ export function AppSidebar() {
 
   return (
     <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-      <SheetTrigger aria-label={parkedCount ? `Open menu, ${parkedCount} waiting for input` : "Open menu"}
+      <SheetTrigger ref={opener} aria-label={parkedCount ? `Open menu, ${parkedCount} waiting for input` : "Open menu"}
         className="fixed left-3 top-3 z-40 flex min-h-11 items-center gap-2 rounded-xl border border-sidebar-border bg-sidebar px-3 text-sidebar-foreground shadow-lg">
         <Menu className="size-5" />
         <WaitingBadge count={parkedCount} />
       </SheetTrigger>
       <SheetContent side="left" aria-describedby={undefined} className="w-72 max-w-[95vw] gap-0 p-0 motion-reduce:animate-none [&>button]:-m-2 [&>button]:p-3"
+        onCloseAutoFocus={() => {
+          if (!searchAfterClose.current) return;
+          searchAfterClose.current = false;
+          onSearch();
+        }}
         onClick={event => {
           if (event.target instanceof Element && event.target.closest("a[href]")) setMobileOpen(false);
         }}>

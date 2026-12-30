@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.8.0** · [Release notes](CHANGELOG.md)
+**Version 3.9.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -146,7 +146,7 @@ Incomplete reads hide the totals. Reset the filters if a group was deleted, or r
 
 ### Finding a device or job
 
-Use the **Fleet**, **Automation**, **Maintenance** and admin-only **Administration** sections, or press **Ctrl+K** (**Cmd+K** on macOS) outside an editor to find a page. The switcher includes pinned pages. The waiting count follows **Batch Jobs** when pinned; otherwise it appears on **Automation** when that section is collapsed.
+Use the **Fleet**, **Automation**, **Maintenance** and admin-only **Administration** sections, or choose **Search pages** at the top of the sidebar or phone menu. You can also press **Ctrl+K** (**Cmd+K** on macOS) outside an editor or open dialog. The switcher includes pinned pages. The waiting count follows **Batch Jobs** when pinned; otherwise it appears on **Automation** when that section is collapsed.
 
 1. Open **Fleet → Devices**. Follow a device name to its bookmarkable `/routers/:id` overview. It shows the last recorded SSH-port check, firmware, backups, drift and recent activity, without connecting to the device. Missing results are unavailable, not failures. Operators see only their own jobs; admins see all jobs.
 2. Start a job or backup review, open a terminal if granted, or plan an upgrade as an admin. For multiple devices, select their checkboxes on the Devices page. Review the selected names and addresses before starting. A missing device must be removed or reselected; it is not silently dropped.
@@ -948,6 +948,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 > **If the app looks empty, stop.** A different Compose project can attach a new, empty volume while the original data still exists. Check the project, `db` volume mount and matching `.env` before making changes. Do not reinstall, activate a restore, delete volumes in Docker Desktop or run `docker compose down -v`.
 
 ### Release-specific upgrade notes
+
+**3.9.0:** Reload open tabs to see the sidebar search button. No API or database changes. When upgrading from an earlier version, follow the 3.8.0 notes too.
 
 **3.8.0:** Update the API and web app together, then reload open **Device Groups** tabs. No database changes. Update API clients that delete groups: `DELETE /api/groups/:id` now requires the `revision` from a one-group [deletion preview](#review-group-deletion) and returns per-group `results` with its message. A request without a revision is rejected and deletes nothing. When upgrading from an earlier version, follow the 3.7.0 notes too.
 

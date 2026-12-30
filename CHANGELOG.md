@@ -12,6 +12,16 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.9.0] - 2026-12-30
+
+### Page search in the sidebar
+
+- **Search pages** at the top of the sidebar opens the page switcher that was previously available only through Ctrl+K or Cmd+K. The button shows the shortcut for your computer.
+- On phones, the button is in the menu. The menu closes before the search opens.
+- Closing the search without choosing a page returns focus to the search button, or to the menu button on phones. The keyboard shortcut still returns to where you pressed it.
+
+---
+
 ## [3.8.0] - 2026-12-30
 
 ### Group deletion impact

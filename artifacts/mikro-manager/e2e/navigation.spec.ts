@@ -140,6 +140,37 @@ test("keyboard and touch: order pins, reload and restore the menu", async ({page
   await expect(nav.locator('#nav-Automation a[href="/jobs"]')).toBeVisible();
 });
 
+test("the search button opens the page switcher and returns focus", async ({page, hasTouch}) => {
+  const phone = usesDrawer(page);
+  await fixtures(page, "operator", 0);
+  await page.goto("/jobs/17");
+  await expect(page.getByRole("heading", { name: "Example job" })).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  const switcher = page.getByRole("dialog", { name: "Jump to page" });
+  const field = switcher.getByPlaceholder("Search pages…");
+  const search = page.getByRole("button", { name: "Search pages" });
+  const opener = phone ? page.getByRole("button", { name: "Open menu" }) : search;
+  const openSearch = async () => {
+    await openMenu(page, phone, hasTouch);
+    if (hasTouch) await search.tap();
+    else await search.click();
+    await expect(field).toBeFocused();
+    await expect(drawer).toHaveCount(0);
+  };
+
+  await openSearch();
+  await page.keyboard.press("Escape");
+  await expect(switcher).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  await openSearch();
+  await field.fill("sched");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/scheduler");
+  await expect(switcher).toBeHidden();
+  await expect(page.locator("main")).toBeFocused();
+});
+
 for (const role of ["admin", "operator"] as const) {
   test(`${role}: role links, keyboard disclosures and bookmarked pages`, async ({
     page,
