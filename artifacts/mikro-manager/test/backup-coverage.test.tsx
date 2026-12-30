@@ -14,6 +14,8 @@ const first = {
   lastSuccessAt,
   attemptId: 10,
   attemptAt,
+  failedAttempts: 4,
+  failedDays: 3,
 };
 const rows = [
   first,
@@ -26,15 +28,18 @@ const rows = [
     lastSuccessAt: null,
     attemptId: null,
     attemptAt: null,
+    failedAttempts: 0,
+    failedDays: 0,
   })),
 ];
-const overall = { total: 26, current: 1, never: 25, overdue: 0, failed: 1 };
+const overall = { total: 26, current: 1, never: 25, overdue: 0, failed: 1, repeated: 1 };
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const groups = [
-  { key: "5", name: "East", counts: { total: 1, current: 1, overdue: 0, never: 0, failed: 1 } },
+  { key: "5", name: "East", counts: { total: 1, current: 1, overdue: 0, never: 0, failed: 1, repeated: 1 } },
   {
     key: "ungrouped",
     name: "Ungrouped",
-    counts: { total: 25, current: 0, overdue: 0, never: 25, failed: 0 },
+    counts: { total: 25, current: 0, overdue: 0, never: 25, failed: 0, repeated: 0 },
   },
 ];
 function result(params: URLSearchParams) {
@@ -44,11 +49,13 @@ function result(params: URLSearchParams) {
   const matches = rows.filter(
     (row) =>
       (group === "all" || (group === "5" ? row.id === 1 : row.id !== 1)) &&
-      (status === "all" || (status === "failed" ? row.latestFailed : row.freshness === status)),
+      (status === "all" ||
+        (status === "failed" ? row.latestFailed : status === "repeated" ? row.failedDays > 1 : row.freshness === status)),
   );
   return {
     complete: true,
     asOf,
+    days: { zone: params.get("zone") ?? zone, first: "2026-12-23", last: "2026-12-29" },
     overall,
     groups,
     group,
@@ -62,7 +69,7 @@ function result(params: URLSearchParams) {
 
 it("rejects missing, inconsistent and incomplete evidence instead of assuming coverage", () => {
   const snapshot = result(new URLSearchParams());
-  const params = { group: "all", status: "all", page: 1 } as const;
+  const params = { group: "all", status: "all", page: 1, zone } as const;
   expect(completeSnapshot(snapshot, params)).not.toBeNull();
   for (const change of [
     { complete: false },
@@ -72,6 +79,14 @@ it("rejects missing, inconsistent and incomplete evidence instead of assuming co
     { items: [first] },
     { overall: { ...overall, current: 26 } },
     { items: [{ ...first, lastSuccessId: null }, ...snapshot.items.slice(1)] },
+    { overall: { ...overall, repeated: undefined } },
+    { overall: { ...overall, repeated: 27 } },
+    { days: undefined },
+    { days: { ...snapshot.days, first: "2026-12-22" } },
+    { days: { ...snapshot.days, zone: "Pacific/Kiritimati" } },
+    { items: [{ ...first, failedDays: 5 }, ...snapshot.items.slice(1)] },
+    { items: [{ ...first, failedAttempts: 0 }, ...snapshot.items.slice(1)] },
+    { items: [{ ...first, failedDays: undefined }, ...snapshot.items.slice(1)] },
   ]) {
     expect(completeSnapshot({ ...snapshot, ...change }, params)).toBeNull();
   }
@@ -170,6 +185,15 @@ it("navigates between group filters, pages, retained history and failed attempts
     expect(document.querySelectorAll<HTMLSelectElement>("main select")[1]?.value).toBe("failed");
     expect(recordLink(9)?.getAttribute("aria-label")).toContain("East gateway");
   });
+  choose(1, "repeated");
+  await wait(() => expect(text()).toContain("Last 7 days: 4 failed attempts on 3 days"));
+  expect(location.search).toContain("status=repeated");
+  expect(text()).toContain(`covers Dec 23 to Dec 29, 2026 (${zone}), including today`);
+  expect(text()).toContain("cannot show whether the failures happened in a row");
+  expect(text()).not.toMatch(/Example failure|streak|consecutive/);
+  choose(1, "failed");
+  await wait(() => expect(location.search).toContain("status=failed"));
+  await wait(() => expect(recordLink(9)).toBeTruthy());
   const filtered = location.pathname + location.search;
   recordLink(10)!.click();
   await wait(() => expect(document.body.textContent).toContain("Example failure"));
@@ -186,6 +210,8 @@ it("navigates between group filters, pages, retained history and failed attempts
   choose(1, "all");
   await wait(() => expect(text()).toContain("25 matching"));
   expect(text()).not.toContain("East gateway");
+  // Nothing saved is not proof that nothing failed, so no zero is claimed.
+  expect(text()).not.toContain("Last 7 days");
   mode = "error";
   button("Refresh").click();
   await wait(() => expect(text()).toContain("Coverage unavailable"));

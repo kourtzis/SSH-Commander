@@ -9399,6 +9399,7 @@ export function useListBackups<
 }
 
 /**
+ * Reads saved metadata only. Recent failures count failed attempts still saved for today and the six days before it, in the requested time zone. They are not a complete run log. Deleted attempts are missing, and an unchanged success only updates the last success, so the counts cannot show whether failures were consecutive.
  * @summary Read configuration backup coverage for the current inventory
  */
 export const getGetBackupCoverageUrl = (params?: GetBackupCoverageParams) => {

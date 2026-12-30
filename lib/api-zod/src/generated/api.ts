@@ -5024,11 +5024,14 @@ export const ListBackupsResponse = zod.object({
 });
 
 /**
+ * Reads saved metadata only. Recent failures count failed attempts still saved for today and the six days before it, in the requested time zone. They are not a complete run log. Deleted attempts are missing, and an unchanged success only updates the last success, so the counts cannot show whether failures were consecutive.
  * @summary Read configuration backup coverage for the current inventory
  */
 export const getBackupCoverageQueryGroupRegExp = new RegExp(
   "^(all|ungrouped|[1-9][0-9]{0,9})$",
 );
+export const getBackupCoverageQueryZoneMax = 100;
+
 export const getBackupCoverageQueryPageMax = 2147483647;
 
 export const GetBackupCoverageQueryParams = zod.object({
@@ -5036,7 +5039,15 @@ export const GetBackupCoverageQueryParams = zod.object({
     .string()
     .regex(getBackupCoverageQueryGroupRegExp)
     .optional(),
-  status: zod.enum(["all", "current", "overdue", "never", "failed"]).optional(),
+  status: zod
+    .enum(["all", "current", "overdue", "never", "failed", "repeated"])
+    .optional(),
+  zone: zod.coerce
+    .string()
+    .min(1)
+    .max(getBackupCoverageQueryZoneMax)
+    .optional()
+    .describe("IANA time zone for the seven days. Defaults to UTC"),
   page: zod.coerce
     .number()
     .min(1)
@@ -5044,6 +5055,12 @@ export const GetBackupCoverageQueryParams = zod.object({
     .optional(),
 });
 
+export const getBackupCoverageResponseDaysFirstRegExp = new RegExp(
+  "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+);
+export const getBackupCoverageResponseDaysLastRegExp = new RegExp(
+  "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+);
 export const getBackupCoverageResponseOverallTotalMin = 0;
 
 export const getBackupCoverageResponseOverallCurrentMin = 0;
@@ -5053,6 +5070,8 @@ export const getBackupCoverageResponseOverallOverdueMin = 0;
 export const getBackupCoverageResponseOverallNeverMin = 0;
 
 export const getBackupCoverageResponseOverallFailedMin = 0;
+
+export const getBackupCoverageResponseOverallRepeatedMin = 0;
 
 export const getBackupCoverageResponseGroupsItemCountsTotalMin = 0;
 
@@ -5064,9 +5083,25 @@ export const getBackupCoverageResponseGroupsItemCountsNeverMin = 0;
 
 export const getBackupCoverageResponseGroupsItemCountsFailedMin = 0;
 
+export const getBackupCoverageResponseGroupsItemCountsRepeatedMin = 0;
+
+export const getBackupCoverageResponseItemsItemFailedAttemptsMin = 0;
+
+export const getBackupCoverageResponseItemsItemFailedDaysMin = 0;
+export const getBackupCoverageResponseItemsItemFailedDaysMax = 7;
+
 export const GetBackupCoverageResponse = zod.object({
   complete: zod.boolean(),
   asOf: zod.date(),
+  days: zod
+    .object({
+      zone: zod.string(),
+      first: zod.string().regex(getBackupCoverageResponseDaysFirstRegExp),
+      last: zod.string().regex(getBackupCoverageResponseDaysLastRegExp),
+    })
+    .describe(
+      "The seven local dates that recent failures cover, both included",
+    ),
   overall: zod.object({
     total: zod.number().min(getBackupCoverageResponseOverallTotalMin),
     current: zod.number().min(getBackupCoverageResponseOverallCurrentMin),
@@ -5076,6 +5111,12 @@ export const GetBackupCoverageResponse = zod.object({
       .number()
       .min(getBackupCoverageResponseOverallFailedMin)
       .describe("Latest attempt failed"),
+    repeated: zod
+      .number()
+      .min(getBackupCoverageResponseOverallRepeatedMin)
+      .describe(
+        "Failed attempts saved on at least two of the last seven days, independently of capture age and the latest attempt",
+      ),
   }),
   groups: zod.array(
     zod.object({
@@ -5098,11 +5139,24 @@ export const GetBackupCoverageResponse = zod.object({
           .number()
           .min(getBackupCoverageResponseGroupsItemCountsFailedMin)
           .describe("Latest attempt failed"),
+        repeated: zod
+          .number()
+          .min(getBackupCoverageResponseGroupsItemCountsRepeatedMin)
+          .describe(
+            "Failed attempts saved on at least two of the last seven days, independently of capture age and the latest attempt",
+          ),
       }),
     }),
   ),
   group: zod.string(),
-  status: zod.enum(["all", "current", "overdue", "never", "failed"]),
+  status: zod.enum([
+    "all",
+    "current",
+    "overdue",
+    "never",
+    "failed",
+    "repeated",
+  ]),
   page: zod.number(),
   pages: zod.number(),
   total: zod.number(),
@@ -5116,6 +5170,15 @@ export const GetBackupCoverageResponse = zod.object({
       attemptId: zod.number().nullable(),
       attemptAt: zod.date().nullable(),
       latestFailed: zod.boolean(),
+      failedAttempts: zod
+        .number()
+        .min(getBackupCoverageResponseItemsItemFailedAttemptsMin)
+        .describe("Failed attempts still saved for the last seven days"),
+      failedDays: zod
+        .number()
+        .min(getBackupCoverageResponseItemsItemFailedDaysMin)
+        .max(getBackupCoverageResponseItemsItemFailedDaysMax)
+        .describe("Different local dates those attempts fell on"),
     }),
   ),
 });

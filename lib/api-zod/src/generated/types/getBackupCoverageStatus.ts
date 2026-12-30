@@ -15,4 +15,5 @@ export const GetBackupCoverageStatus = {
   overdue: "overdue",
   never: "never",
   failed: "failed",
+  repeated: "repeated",
 } as const;

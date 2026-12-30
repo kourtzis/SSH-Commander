@@ -18,6 +18,7 @@ const labels = {
   overdue: "Overdue",
   never: "Never backed up",
   failed: "Latest attempt failed",
+  repeated: "Failed on 2+ days",
 };
 const buckets = Object.keys(labels) as CoverageSelection["status"][];
 const colors = {
@@ -26,7 +27,14 @@ const colors = {
   overdue: "text-amber-400 [.light_&]:text-amber-800",
   never: "",
   failed: "text-rose-400 [.light_&]:text-rose-800",
+  repeated: "text-rose-400 [.light_&]:text-rose-800",
 };
+const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+// The API sends dates without a time. Keep them from shifting to another day.
+const dayLabel = (date: string, options: Intl.DateTimeFormatOptions = {}) =>
+  new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...options }).format(
+    new Date(`${date}T00:00:00Z`),
+  );
 const field =
   "w-full rounded-lg border bg-card px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring";
 const link =
@@ -175,6 +183,12 @@ function DeviceRow({ row }: { row: BackupCoverageDevice }) {
         ) : (
           <p>No attempt recorded</p>
         )}
+        {row.failedAttempts > 0 && (
+          <p className="text-xs leading-relaxed">
+            <span className="text-muted-foreground">Last 7 days:</span>{" "}
+            {plural(row.failedAttempts, "failed attempt")} on {plural(row.failedDays, "day")}
+          </p>
+        )}
       </div>
     </li>
   );
@@ -188,7 +202,10 @@ export function BackupCoverage({ viewerId }: { viewerId: number }) {
     status: query.get("status") ?? "all",
     page: query.get("page") ?? "1",
   });
-  const params: CoverageSelection = parsed.success ? parsed.data : { group: "all", status: "all", page: 1 };
+  const params = {
+    ...(parsed.success ? parsed.data : ({ group: "all", status: "all", page: 1 } as CoverageSelection)),
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
   const report = useGetBackupCoverage(params, {
     query: {
       queryKey: [...getGetBackupCoverageQueryKey(params), viewerId],
@@ -260,12 +277,9 @@ export function BackupCoverage({ viewerId }: { viewerId: number }) {
               Whole fleet{" "}
               <span className="font-normal text-muted-foreground">· As of {formatDate(data.asOf)}</span>
             </h2>
-            <dl className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {buckets.map((key) => (
-                <div
-                  key={key}
-                  className={cn("rounded-xl border bg-card p-3", key === "all" && "max-lg:col-span-2")}
-                >
+                <div key={key} className="rounded-xl border bg-card p-3">
                   <dt className="text-xs text-muted-foreground">{labels[key]}</dt>
                   <dd className={cn("mt-1 text-2xl font-semibold tabular-nums", colors[key])}>
                     {data.overall[key === "all" ? "total" : key]}
@@ -276,6 +290,12 @@ export function BackupCoverage({ viewerId }: { viewerId: number }) {
             <p className="text-xs leading-relaxed text-muted-foreground">
               A failed attempt can overlap any status. It does not erase an earlier success. Never backed up
               means no success in retained history.
+            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              <strong className="font-medium text-foreground">Failed on 2+ days</strong> covers{" "}
+              {dayLabel(data.days.first)} to {dayLabel(data.days.last, { year: "numeric" })} (
+              {data.days.zone}), including today. It counts only the failed attempts still saved, so it can
+              miss deleted ones and cannot show whether the failures happened in a row.
             </p>
           </div>
           {data.overall.total === 0 ? (

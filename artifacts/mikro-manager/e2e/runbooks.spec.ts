@@ -1058,6 +1058,48 @@ for (const home of ["Dashboard", "My fleet"]) {
   });
 }
 
+test("backup coverage: repeated failures fit the page and state their dates", async ({ page }) => {
+  const api = createTransport();
+  await signIn(page, api, "requester");
+  const asked: string[] = [];
+  const device = (id: number, failedAttempts: number, failedDays: number) => ({
+    id, name: id === 1 ? "Harbour office core switch" : `Site ${id}`, freshness: "current", latestFailed: id === 1,
+    lastSuccessId: id * 10, lastSuccessAt: "2029-12-30T04:00:00Z",
+    attemptId: id === 1 ? 11 : id * 10, attemptAt: id === 1 ? "2029-12-31T04:00:00Z" : "2029-12-30T04:00:00Z",
+    failedAttempts, failedDays,
+  });
+  await page.route("**/api/backups/coverage?**", (route) => {
+    const p = new URL(route.request().url()).searchParams;
+    const [status, zone] = [p.get("status"), p.get("zone")];
+    asked.push(`${status} ${zone}`);
+    const items = [device(1, 1204, 7), device(2, 1, 1), device(3, 0, 0)].filter((d) => status !== "repeated" || d.failedDays > 1);
+    const counts = { total: 3, current: 3, overdue: 0, never: 0, failed: 1, repeated: 1 };
+    return route.fulfill({
+      json: {
+        complete: true, asOf: "2029-12-31T10:00:00Z", overall: counts, group: "all", status, page: 1, pages: 1,
+        days: { zone, first: "2029-12-25", last: "2029-12-31" }, total: items.length, items,
+        groups: [{ key: "ungrouped", name: "Ungrouped", counts }],
+      },
+    });
+  });
+  await page.goto("/backups?tab=coverage");
+  const main = page.getByRole("main");
+  const devices = main.getByRole("list", { name: "Matching devices" }).getByRole("listitem");
+  await expect(devices).toHaveCount(3);
+  await expect(devices.nth(1)).toContainText("Last 7 days: 1 failed attempt on 1 day");
+  await expect(devices.nth(2)).not.toContainText("Last 7 days");
+  await fitsPage(page);
+  await main.getByLabel("Status").selectOption({ label: "Failed on 2+ days" });
+  await expect(devices).toHaveCount(1);
+  await expect(devices).toContainText("Last 7 days: 1,204 failed attempts on 7 days");
+  await expect(main.getByText(/covers Dec 25 to Dec 31, 2029 \(.+\), including today/)).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Devices", exact: true })).toBeFocused();
+  await fitsPage(page);
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  expect(asked).toEqual([`all ${zone}`, `repeated ${zone}`]);
+  expect(api.writes).toEqual([]);
+});
+
 test("backup history: pages, versions and a comparison keep their place", async ({ page }) => {
   const api = createTransport();
   await signIn(page, api, "requester");

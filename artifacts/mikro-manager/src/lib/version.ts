@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.12.0";
+export const APP_VERSION = "3.13.0";
 export const APP_VERSION_DATE = "2026-12-31";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.13.0",
+    date: "2026-12-31",
+    sections: [
+      {
+        title: "Spot repeated backup failures",
+        items: [
+          "Backups Coverage can now show devices whose backups failed on 2 or more of the last 7 days.",
+          "Each affected device shows its failed attempts and days. The counts cover saved attempts only.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.12.0",
     date: "2026-12-31",

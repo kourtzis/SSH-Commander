@@ -2311,6 +2311,11 @@ export interface BackupCoverageCounts {
    * @minimum 0
    */
   failed: number;
+  /**
+   * Failed attempts saved on at least two of the last seven days, independently of capture age and the latest attempt
+   * @minimum 0
+   */
+  repeated: number;
 }
 
 export interface BackupCoverageGroup {
@@ -2341,6 +2346,28 @@ export interface BackupCoverageDevice {
   /** @nullable */
   attemptAt: string | null;
   latestFailed: boolean;
+  /**
+   * Failed attempts still saved for the last seven days
+   * @minimum 0
+   */
+  failedAttempts: number;
+  /**
+   * Different local dates those attempts fell on
+   * @minimum 0
+   * @maximum 7
+   */
+  failedDays: number;
+}
+
+/**
+ * The seven local dates that recent failures cover, both included
+ */
+export interface BackupCoverageDays {
+  zone: string;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  first: string;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  last: string;
 }
 
 export type BackupCoveragePageStatus =
@@ -2352,11 +2379,13 @@ export const BackupCoveragePageStatus = {
   overdue: "overdue",
   never: "never",
   failed: "failed",
+  repeated: "repeated",
 } as const;
 
 export interface BackupCoveragePage {
   complete: boolean;
   asOf: string;
+  days: BackupCoverageDays;
   overall: BackupCoverageCounts;
   groups: BackupCoverageGroup[];
   group: string;
@@ -3511,6 +3540,12 @@ export type GetBackupCoverageParams = {
   group?: string;
   status?: GetBackupCoverageStatus;
   /**
+   * IANA time zone for the seven days. Defaults to UTC
+   * @minLength 1
+   * @maxLength 100
+   */
+  zone?: string;
+  /**
    * @minimum 1
    * @maximum 2147483647
    */
@@ -3526,6 +3561,7 @@ export const GetBackupCoverageStatus = {
   overdue: "overdue",
   never: "never",
   failed: "failed",
+  repeated: "repeated",
 } as const;
 
 export type DiffBackupsParams = {

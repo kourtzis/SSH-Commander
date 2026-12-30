@@ -45,6 +45,7 @@ export * from "./auditSelection";
 export * from "./authResponse";
 export * from "./automationReceipt";
 export * from "./backupCoverageCounts";
+export * from "./backupCoverageDays";
 export * from "./backupCoverageDevice";
 export * from "./backupCoverageDeviceFreshness";
 export * from "./backupCoverageGroup";

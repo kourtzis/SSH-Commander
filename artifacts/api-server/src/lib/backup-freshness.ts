@@ -22,3 +22,17 @@ export const coverageEvidence = sql`
     a.id "attemptId",a.attempted "attemptAt",coalesce(a.status='failed',false) "latestFailed"
   from routers r left join (${captures}) b on b.router_id=r.id
   left join attempts a on a.router_id=r.id order by lower(r.name),r.id`;
+
+// Failed attempts still saved since the first of these day starts, and how many
+// of the days they fell on. Only counts leave this query, never a reason.
+// Successes are left out: an unchanged one is not saved as a separate attempt,
+// so nothing here can tell whether two failures were consecutive.
+export const recentFailures = (starts: Date[]) => {
+  const days = sql.join(starts.map((start) => sql`${start.toISOString()}::timestamptz`), sql`,`);
+  return sql`
+  select b.router_id id,count(*)::int attempts,
+    count(distinct width_bucket(b.created_at,array[${days}]))::int days
+  from config_backups b join routers r on r.id=b.router_id
+  where b.status='failed' and b.created_at>=${starts[0].toISOString()}::timestamptz and b.created_at<=now()
+  group by b.router_id`;
+};

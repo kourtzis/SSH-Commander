@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BackupCoverageCounts } from "./backupCoverageCounts";
+import type { BackupCoverageDays } from "./backupCoverageDays";
 import type { BackupCoverageDevice } from "./backupCoverageDevice";
 import type { BackupCoverageGroup } from "./backupCoverageGroup";
 import type { BackupCoveragePageStatus } from "./backupCoveragePageStatus";
@@ -13,6 +14,7 @@ import type { BackupCoveragePageStatus } from "./backupCoveragePageStatus";
 export interface BackupCoveragePage {
   complete: boolean;
   asOf: Date;
+  days: BackupCoverageDays;
   overall: BackupCoverageCounts;
   groups: BackupCoverageGroup[];
   group: string;

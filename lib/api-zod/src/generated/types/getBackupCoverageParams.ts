@@ -14,6 +14,12 @@ export type GetBackupCoverageParams = {
   group?: string;
   status?: GetBackupCoverageStatus;
   /**
+   * IANA time zone for the seven days. Defaults to UTC
+   * @minLength 1
+   * @maxLength 100
+   */
+  zone?: string;
+  /**
    * @minimum 1
    * @maximum 2147483647
    */

@@ -74,7 +74,7 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
         .returning();
       await get("/coverage", 401);
       who = admin.id;
-      expect((await backupCoverage({ group: "all", status: "all", page: 1 }))?.items).toEqual([]);
+      expect((await backupCoverage({ group: "all", status: "all", page: 1, zone: "UTC" }))?.items).toEqual([]);
       expect((await coverage()).overall.total).toBe(0);
       const fleet = await db
         .insert(devices)
@@ -142,7 +142,8 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       who = legacy.id;
       const first = await coverage();
       expect(first.complete).toBe(true);
-      expect(first.overall).toEqual({ total: 28, current: 2, overdue: 1, never: 25, failed: 3 });
+      expect(first.overall).toEqual({ total: 28, current: 2, overdue: 1, never: 25, failed: 3, repeated: 0 });
+      expect(first.days.zone).toBe("UTC");
       expect(first.items).toHaveLength(25);
       expect(first.items[0]).toMatchObject({
         id: a.id,
@@ -163,7 +164,7 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       expect(first.items[4]).toMatchObject({ attemptId: null, latestFailed: false, freshness: "never" });
       expect((await get(`/${saved.id}`)).id).toBe(saved.id);
       const byName = Object.fromEntries(first.groups.map((g) => [g.name, g.counts]));
-      expect(byName.Parent).toEqual({ total: 3, current: 1, overdue: 1, never: 1, failed: 3 });
+      expect(byName.Parent).toEqual({ total: 3, current: 1, overdue: 1, never: 1, failed: 3, repeated: 0 });
       expect(byName.Live.total).toBe(2);
       expect(byName.Child.total).toBe(2);
       expect(byName.Ungrouped.total).toBe(25);
@@ -175,9 +176,71 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       expect((await coverage("?status=never")).total).toBe(25);
       expect((await summary(legacy)).protectedDevices).toBe(2);
       expect((await fleetPage(legacy, false, { kind: "backups" })).total).toBe(26);
-      for (const q of ["page=0", "page=1.5", "group=1a", "status=unknown", "page=1&page=2"])
+      for (const q of ["page=0", "page=1.5", "group=1a", "status=unknown", "page=1&page=2", "zone=Mars/Base", "zone=%2B03:00", "zone=", "zone=UTC&zone=CET"])
         await get(`/coverage?${q}`, 400);
       await get("/coverage?group=9999", 404);
+      // Repeated failures. PostgreSQL places the attempts at exact local times,
+      // so it checks the day boundaries that the API works out for itself.
+      const athens = async (path = "") => coverage(`?zone=Europe/Athens${path}`);
+      const evidenceBefore = await db.select().from(backups);
+      await db.delete(backups).where(sql`status='failed'`);
+      const local = (days: number, time: string, micros = 0) =>
+        sql`(((now() at time zone 'Europe/Athens')::date-${days}::int+${time}::time) at time zone 'Europe/Athens')+${micros}*interval '1 microsecond'`;
+      const fail = async (device: { id: number; name: string }, ...times: ReturnType<typeof local>[]) => {
+        for (const at of times)
+          await db.execute(
+            sql`insert into config_backups(router_id,router_name,router_ip,status,error_message,created_at) values(${device.id},${device.name},'192.0.2.1','failed','private-fixture',${at})`,
+          );
+      };
+      // Three tries in one night are one day.
+      await fail(a, local(2, "01:00"), local(2, "01:05"), local(2, "23:59:59"));
+      // The last and first microsecond of two dates, which are one date in UTC.
+      await fail(b, local(3, "00:00", -1), local(3, "00:00"));
+      // The first instant of the window counts. One microsecond earlier does not.
+      await fail(c, local(6, "00:00"), local(1, "12:00"));
+      await fail(d, local(6, "00:00", -1), local(1, "12:00"));
+      await fail({ id: 99999, name: "removed device" }, local(1, "12:00"), local(2, "12:00"));
+      const counted = async (path = "") =>
+        Object.fromEntries(
+          (await athens(path)).items
+            .filter((i) => i.failedAttempts)
+            .map((i) => [i.id, [i.failedAttempts, i.failedDays]]),
+        );
+      expect(await counted()).toEqual({ [a.id]: [3, 1], [b.id]: [2, 2], [c.id]: [2, 2], [d.id]: [1, 1] });
+      const repeated = await athens("&status=repeated");
+      expect(repeated.items.map((i) => i.id)).toEqual([b.id, c.id]);
+      expect(repeated).toMatchObject({ total: 2, overall: { total: 28, repeated: 2 } });
+      const [{ first: from, last: to }] = (
+        await db.execute<{ first: string; last: string }>(
+          sql`select ((now() at time zone 'Europe/Athens')::date-6)::text first,((now() at time zone 'Europe/Athens')::date)::text last`,
+        )
+      ).rows;
+      expect(repeated.days).toEqual({ zone: "Europe/Athens", first: from, last: to });
+      const utc = (await coverage()).items.find((i) => i.id === b.id)!;
+      expect([utc.failedAttempts, utc.failedDays]).toEqual([2, 1]);
+      // c is in Child and so in Parent. b joins Parent only through the Smart Group.
+      const inGroups = Object.fromEntries(repeated.groups.map((g) => [g.name, g.counts.repeated]));
+      expect(inGroups).toMatchObject({ Parent: 2, Child: 1, Live: 1, Ungrouped: 0 });
+      expect((await athens(`&status=repeated&group=${child.id}`)).items.map((i) => i.id)).toEqual([c.id]);
+      // An unchanged success clears the latest failure, not the earlier ones.
+      await db.execute(sql`update config_backups set last_seen_at=now() where router_id=${b.id} and status='success'`);
+      const recovered = (await athens("&status=repeated")).items.find((i) => i.id === b.id)!;
+      expect(recovered).toMatchObject({ latestFailed: false, freshness: "current", failedDays: 2 });
+      // Never captured successfully, as far as the saved records show.
+      expect((await athens("&status=repeated")).items.find((i) => i.id === c.id)).toMatchObject({
+        latestFailed: true,
+        freshness: "never",
+        lastSuccessAt: null,
+      });
+      // Deleting evidence lowers the counts instead of leaving a stale total.
+      await db.execute(sql`delete from config_backups where router_id=${c.id} and created_at=${local(1, "12:00")}`);
+      expect((await athens("&status=repeated")).items.map((i) => i.id)).toEqual([b.id]);
+      expect((await athens()).items.find((i) => i.id === c.id)).toMatchObject({ failedAttempts: 1, failedDays: 1 });
+      who = scoped.id;
+      await get("/coverage?status=repeated&zone=Europe/Athens", 403);
+      who = legacy.id;
+      await db.delete(backups);
+      await db.insert(backups).values(evidenceBefore);
       // PostgreSQL now() is constant across one transaction, down to a microsecond.
       await db.transaction(async (tx) => {
         await tx.execute(

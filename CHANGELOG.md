@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.13.0] - 2026-12-31
+
+### Spot repeated backup failures
+
+- **Backups → Coverage** has a new **Failed on 2+ days** count and filter. It finds devices whose backups failed on at least two different days, out of today and the six days before it, in your browser's time zone.
+- Each affected device shows how many attempts failed and on how many days, next to its last success and latest attempt.
+- The page says what these counts cannot show: they use only the failed attempts still saved, and cannot tell whether failures happened in a row. Failure reasons are not included.
+- `GET /api/backups/coverage` accepts `status=repeated` and an optional `zone`, and returns the new counts. Update the API and web app together.
+
+---
+
 ## [3.12.0] - 2026-12-31
 
 ### Browse all of your backup history

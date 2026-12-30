@@ -20,4 +20,9 @@ export interface BackupCoverageCounts {
    * @minimum 0
    */
   failed: number;
+  /**
+   * Failed attempts saved on at least two of the last seven days, independently of capture age and the latest attempt
+   * @minimum 0
+   */
+  repeated: number;
 }

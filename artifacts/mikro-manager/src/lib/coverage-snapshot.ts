@@ -5,8 +5,10 @@ const count = z.number().int().nonnegative();
 const id = z.number().int().positive();
 const instant = z.iso.datetime({ offset: true });
 const counts = z
-  .object({ total: count, current: count, overdue: count, never: count, failed: count })
-  .refine((c) => c.current + c.overdue + c.never === c.total && c.failed <= c.total);
+  .object({ total: count, current: count, overdue: count, never: count, failed: count, repeated: count })
+  .refine(
+    (c) => c.current + c.overdue + c.never === c.total && c.failed <= c.total && c.repeated <= c.total,
+  );
 const device = z.object({
   id,
   name: z.string(),
@@ -16,10 +18,16 @@ const device = z.object({
   attemptId: id.nullable(),
   attemptAt: instant.nullable(),
   latestFailed: z.boolean(),
+  failedAttempts: count,
+  failedDays: count.max(7),
 });
+// Seven dates, both ends included.
+const days = z
+  .object({ zone: z.string(), first: z.iso.date(), last: z.iso.date() })
+  .refine((d) => Date.parse(d.last) - Date.parse(d.first) === 6 * 86_400_000);
 export const selection = z.object({
   group: z.string().regex(/^(all|ungrouped|[1-9]\d{0,9})$/),
-  status: z.enum(["all", "current", "overdue", "never", "failed"]),
+  status: z.enum(["all", "current", "overdue", "never", "failed", "repeated"]),
   page: z
     .string()
     .regex(/^[1-9]\d{0,9}$/)
@@ -30,6 +38,7 @@ export type CoverageSelection = z.output<typeof selection>;
 const snapshot = z.object({
   complete: z.literal(true),
   asOf: instant,
+  days,
   overall: counts,
   groups: z.array(z.object({ key: z.string(), name: z.string(), counts })),
   items: z.array(device),
@@ -41,7 +50,10 @@ const snapshot = z.object({
 });
 // A successful HTTP response alone does not establish that all the counts
 // and the requested page were received. Never default missing data to zero.
-export function completeSnapshot(raw: unknown, params: CoverageSelection): BackupCoveragePage | null {
+export function completeSnapshot(
+  raw: unknown,
+  params: CoverageSelection & { zone: string },
+): BackupCoveragePage | null {
   const result = snapshot.safeParse(raw);
   if (!result.success) return null;
   const data = result.data;
@@ -52,6 +64,7 @@ export function completeSnapshot(raw: unknown, params: CoverageSelection): Backu
     !selected ||
     data.group !== group ||
     data.status !== status ||
+    data.days.zone !== params.zone ||
     !byKey.has("ungrouped") ||
     byKey.size !== data.groups.length ||
     data.groups.some((g) => g.counts.total > data.overall.total) ||
@@ -72,7 +85,13 @@ export function completeSnapshot(raw: unknown, params: CoverageSelection): Backu
         : d.attemptId !== d.lastSuccessId || d.attemptAt !== d.lastSuccessAt) ||
       (d.attemptAt && Date.parse(d.attemptAt) > Date.parse(data.asOf)) ||
       (d.lastSuccessAt && (!d.attemptAt || Date.parse(d.lastSuccessAt) > Date.parse(d.attemptAt))) ||
-      (status !== "all" && (status === "failed" ? !d.latestFailed : status !== d.freshness))
+      // Days need attempts and attempts need days, never more days than attempts.
+      d.failedDays > d.failedAttempts ||
+      !d.failedDays !== !d.failedAttempts ||
+      (d.failedAttempts && !d.attemptId) ||
+      (status === "failed" && !d.latestFailed) ||
+      (status === "repeated" && d.failedDays < 2) ||
+      (["current", "overdue", "never"].includes(status) && status !== d.freshness)
     )
       return null;
   }

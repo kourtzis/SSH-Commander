@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.12.0** · [Release notes](CHANGELOG.md)
+**Version 3.13.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -138,6 +138,8 @@ Open **Maintenance → Backups → Coverage** as an administrator or an unrestri
 
 - **Current** means the last successful capture is at most 24 elapsed hours old, including exactly 24 hours. **Overdue** means older than 24 hours. **Never backed up** means no successful version survives in history, including devices with only failed attempts. These match the dashboard’s backup rule. This is not a test of whether the configuration can be restored.
 - **Latest attempt failed** is separate. A device can be current and still have failed on the next attempt. Identical successful exports update the confirmation time on the retained version; that time counts for both freshness and latest attempt. Deleted or pruned attempts cannot appear.
+- **Failed on 2+ days** finds devices whose backups failed on at least two different days, out of today and the six days before it. Choose it under **Status**. The page shows the dates and the time zone, which is your browser’s. Several failed tries on one day count as one day. Each affected device shows its failed attempts and days next to its last success and latest attempt.
+- These counts cover only the failed attempts still saved. Deleted attempts are missing, and failed attempts older than seven days can be removed when a new version is saved. An unchanged success only updates the last success time, so the counts cannot show whether failures happened in a row. A device without a count has no saved failures for those days, which is not proof that every backup worked. The reason for a failure is only shown when you open the attempt.
 - **Whole fleet** counts each current inventory device once, regardless of the selected group, status or page. Group counts include nested groups and live Smart Group membership. Overlapping groups are not additive. **Ungrouped** means no membership. History for deleted devices does not count.
 - Choose a group name or use **Group** and **Status** to filter the device list (25 per page). **View history** opens every retained version and attempt for that device in [History](#configuration-backup-history). Click the capture or failed attempt timestamp to open that specific retained record. Use browser Back to return to the filtered list. Times are displayed locally.
 
@@ -965,7 +967,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.12.0:** Update the API and web app together, then reload open tabs to browse all of your backup history. No database changes. When upgrading from an earlier version, follow the notes below too.
+**3.12.0 to 3.13.0:** Update the API and web app together, then reload open tabs to browse all of your backup history and find repeated backup failures. Until both are updated, **Coverage** reports itself as unavailable. No database changes. When upgrading from an earlier version, follow the notes below too.
 
 **3.10.0 to 3.11.0:** Update the API and web app together, then reload open tabs to search the Scheduler calendar and go to a time on a busy day. An earlier API rejects the new `q` and `time` parameters. No database changes. When upgrading from an earlier version, follow the notes below too.
 
@@ -1152,7 +1154,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `DELETE` | `/api/routers/:id/host-key` | Clear pinned SSH host-key fingerprint (re-pin on next connect) |
 | `GET` | `/api/routers/uptime` | Bulk current uptime % + sparkline series for every device |
 | `GET` | `/api/backups?limit=50&offset=0` | Retained backup records without their content, newest first and then by ID. Optional `routerId` and `kind` (`manual`, `scheduled`, `pre_upgrade`). `total` counts every match, so an empty `items` with a larger `total` means the offset is past the end. `limit` is at most 500 and defaults to 50 |
-| `GET` | `/api/backups/coverage` | Whole-fleet configuration backup totals and 25 matching devices per page. Optional `group` (`all`, `ungrouped` or group ID), `status` (`all`, `current`, `overdue`, `never`, `failed`), `page` (starts at 1) |
+| `GET` | `/api/backups/coverage` | Whole-fleet configuration backup totals and 25 matching devices per page. Optional `group` (`all`, `ungrouped` or group ID), `status` (`all`, `current`, `overdue`, `never`, `failed`, `repeated`), `page` (starts at 1) and IANA `zone` (defaults to UTC). `failedAttempts` and `failedDays` count saved failures between `days.first` and `days.last` in that zone |
 | `GET` | `/api/routers/:id/uptime?days=N` | Per-device daily uptime history |
 | `GET` | `/api/routers/:id/terminal` | Per-device terminal SSE stream (gated by `canTerminal`) |
 | `POST` | `/api/routers/:id/terminal/input` | Send input to per-device terminal (4 KiB cap) |

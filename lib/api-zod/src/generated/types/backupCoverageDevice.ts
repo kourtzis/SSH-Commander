@@ -20,4 +20,15 @@ export interface BackupCoverageDevice {
   /** @nullable */
   attemptAt: Date | null;
   latestFailed: boolean;
+  /**
+   * Failed attempts still saved for the last seven days
+   * @minimum 0
+   */
+  failedAttempts: number;
+  /**
+   * Different local dates those attempts fell on
+   * @minimum 0
+   * @maximum 7
+   */
+  failedDays: number;
 }

@@ -25,8 +25,12 @@ const log = childLogger("backup-coverage");
 const coverageQuery = z.strictObject({
   group: z.string().regex(/^(all|ungrouped|[1-9]\d{0,9})$/)
     .refine(g => g === "all" || g === "ungrouped" || Number(g) <= 2147483647).default("all"),
-  status: z.enum(["all", "current", "overdue", "never", "failed"]).default("all"),
+  status: z.enum(["all", "current", "overdue", "never", "failed", "repeated"]).default("all"),
   page: z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).refine(p => p <= 2147483647).default(1),
+  zone: z.string().max(100).regex(/^[A-Za-z][\w.+/-]*$/).refine(zone => {
+    try { new Intl.DateTimeFormat("en", { timeZone: zone }); return true; }
+    catch { return false; }
+  }).default("UTC"),
 });
 
 // Like history and individual backups, this fleet-wide read is behind
