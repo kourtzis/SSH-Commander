@@ -208,6 +208,43 @@ test("choosing a page closes the drawer, even when it is already open", async ({
   await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
 });
 
+test("closing release notes returns to the drawer, then to the menu button", async ({page, hasTouch}) => {
+  test.skip(!usesDrawer(page), "Persistent sidebar at tablet and desktop widths");
+  await fixtures(page, "operator", 0);
+  await page.goto("/jobs/17");
+  const heading = page.getByRole("heading", { name: "Example job" });
+  await expect(heading).toBeVisible();
+  await openMenu(page, true, hasTouch);
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  const opener = drawer.getByRole("button", { name: /View changelog/ });
+  const notes = page.getByRole("dialog", { name: "Changelog" });
+  await opener.press("Enter");
+  await expect(notes).toBeVisible();
+  await expect(notes.locator(":focus")).toHaveCount(1);
+
+  await page.keyboard.press("Escape");
+  await expect(notes).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await expect(opener).toBeFocused();
+
+  // Tab through the whole drawer and back round to the same button.
+  let steps = 0;
+  do {
+    await page.keyboard.press("Tab");
+    await expect(drawer.locator(":focus")).toHaveCount(1);
+    steps++;
+  } while (steps < 60 && !(await opener.evaluate((el) => el === document.activeElement)));
+  await expect(opener).toBeFocused();
+  expect(steps).toBeGreaterThan(5);
+
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator("body > .fixed.inset-0[data-state]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
+  await expect(page).toHaveURL("/jobs/17");
+  await expect(heading).toBeVisible();
+});
+
 for (const role of ["admin", "operator"] as const) {
   test(`${role}: role links, keyboard disclosures and bookmarked pages`, async ({
     page,
