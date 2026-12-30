@@ -12,6 +12,16 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.9.2] - 2026-12-30
+
+### Topology keeps your place
+
+- Opening a device from **Topology** and returning with browser Back restores the search, site, health, affected-only setting and Map or List view. Focus returns to that device if it is still visible.
+- Each visit keeps its own filters for the signed-in account. Opening Topology from another page starts clean, and a proposal's **Locate these devices** link still starts with its own devices.
+- A site or health filter stays listed when no device matches it any more. Previously the menu showed "All sites" or "Any health" while the filter still hid devices.
+
+---
+
 ## [3.9.1] - 2026-12-30
 
 ### Page search understands more words

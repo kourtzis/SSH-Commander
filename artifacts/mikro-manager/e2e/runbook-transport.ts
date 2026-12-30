@@ -224,6 +224,9 @@ export function createTransport(
     const change = changes[0];
     const summary = change?.summary;
     if (method === "GET") {
+      const device = topology.devices.find((d) =>
+        [`/api/routers/${d.id}/overview`, `/api/fleet/devices/${d.id}`].includes(path),
+      );
       switch (path) {
         case "/api/auth/me":
           return accounts[actor];
@@ -231,11 +234,13 @@ export function createTransport(
           return [];
         case "/api/fleet/inbox":
           return { items: [], total: 0, unread: 0 };
-        case "/api/routers/1/overview":
+        case "/api/sidebar-pins":
+          return { viewerId: accounts[actor].id, pins: [] };
+        case `/api/routers/${device?.id}/overview`:
           return {
-            id: 1,
-            name: "North",
-            ipAddress: "192.0.2.1",
+            id: device!.id,
+            name: device!.name,
+            ipAddress: device!.address,
             sshPort: 22,
             createdAt,
             vendor: null,
@@ -248,7 +253,7 @@ export function createTransport(
             driftedCount: null,
             activity: [],
           } satisfies DeviceOverview;
-        case "/api/fleet/devices/1":
+        case `/api/fleet/devices/${device?.id}`:
           return {
             settings: { enabled: false, intervalMinutes: 15 },
             supported: false,

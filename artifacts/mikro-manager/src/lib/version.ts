@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.9.1";
+export const APP_VERSION = "3.9.2";
 export const APP_VERSION_DATE = "2026-12-30";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.9.2",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Topology keeps your place",
+        items: [
+          "Open a device from Topology and go Back to find the same search, filters and view, with that device focused if it is still visible.",
+          "Opening Topology from another page starts with clean filters. An active filter now stays visible in its menu even when no device matches.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.9.1",
     date: "2026-12-30",

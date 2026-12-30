@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { MapPinned } from "lucide-react";
@@ -8,6 +8,7 @@ import {
   type TopologyEdit,
   type MapDevice,
   type DocumentedLink,
+  type User,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,30 @@ import { Input } from "@/components/ui/input";
 import { selectClass } from "./jobs/rollout-settings";
 import { muted, textLink, panel, Status, problem } from "./changes/shared";
 const place = (r: MapDevice) => r.site || "Unassigned";
-function MapView({ devices, links }: { devices: MapDevice[]; links: DocumentedLink[] }) {
+
+// The view belongs to one visit and one account. Keep it in that visit's own
+// history entry, so Back restores it and a new link to this page starts clean.
+type SavedView = {
+  q: string;
+  site: string;
+  health: string;
+  affected: boolean;
+  map: boolean;
+  focus?: number; // the device opened from here
+};
+function savedView(user: User | null): SavedView | undefined {
+  const saved = window.history.state?.topology;
+  if (!user || saved?.actorId !== user.id || saved.accessRevision !== user.accessRevision) return undefined;
+  const { q, site, health, affected, map, focus } = saved;
+  if ([q, site, health].some((v) => typeof v !== "string")) return undefined;
+  return { q, site, health, affected: !!affected, map: !!map, focus: Number(focus) || undefined };
+}
+
+function MapView({ devices, links, open }: {
+  devices: MapDevice[];
+  links: DocumentedLink[];
+  open: (id: number) => void;
+}) {
   // Fixed node coordinates keep the graph usable without a pointer. All
   // edges come from inventory records; proximity never implies connectivity.
   const rows = new Map<number, { x: number; y: number }>(),
@@ -67,6 +91,8 @@ function MapView({ devices, links }: { devices: MapDevice[]; links: DocumentedLi
             <Link
               key={d.id}
               href={`/routers/${d.id}`}
+              data-device={d.id}
+              onClick={() => open(d.id)}
               style={{ top: p.y, left: p.x }}
               className={
                 "absolute rounded-lg border bg-card p-3 w-[216px] h-[84px] hover:border-primary focus-visible:ring-2 ring-primary " +
@@ -166,19 +192,62 @@ function Document({ devices, refresh }: { devices: MapDevice[]; refresh: () => v
   );
 }
 export default function Topology() {
+  const search = useSearch();
+  const [visit, revisit] = useState(0);
+  // Back and Forward can move between two visits without leaving this page.
+  useEffect(() => {
+    const next = () => revisit((n) => n + 1);
+    window.addEventListener("popstate", next);
+    return () => window.removeEventListener("popstate", next);
+  }, []);
+  return <Inventory key={`${visit}?${search}`} search={search} />;
+}
+function Inventory({ search: query }: { search: string }) {
   const { user } = useAuth(),
-    params = new URLSearchParams(useSearch());
+    params = new URLSearchParams(query);
   const chosen = new Set((params.get("devices") ?? "").split(",").map(Number).filter(Boolean));
   const { data, isError, refetch } = useQuery({
     queryKey: ["topology", user?.id, user?.accessRevision],
     queryFn: () => getTopology(),
     refetchInterval: 30000,
   });
-  const [q, search] = useState(""),
-    [site, select] = useState(""),
-    [health, filter] = useState(""),
-    [affected, restrict] = useState(chosen.size > 0),
-    [map, show] = useState(() => window.innerWidth >= 768);
+  const [entry] = useState(() => ({ href: window.location.href, view: savedView(user) }));
+  const [q, search] = useState(entry.view?.q ?? ""),
+    [site, select] = useState(entry.view?.site ?? ""),
+    [health, filter] = useState(entry.view?.health ?? ""),
+    [affected, restrict] = useState(entry.view?.affected ?? chosen.size > 0),
+    [map, show] = useState(() => entry.view?.map ?? window.innerWidth >= 768);
+  const returning = useRef(entry.view?.focus);
+  const results = useRef<HTMLElement>(null);
+  function save(focus?: number) {
+    // This page can stay mounted briefly while the next one loads. Never write
+    // to another page's entry, and keep whatever else this entry holds.
+    if (!user || window.location.href !== entry.href) return;
+    const view: SavedView = { q, site, health, affected, map, focus };
+    const topology = { ...view, actorId: user.id, accessRevision: user.accessRevision };
+    window.history.replaceState({ ...window.history.state, topology }, "");
+  }
+  useEffect(() => {
+    const store = () => save(returning.current);
+    // Safari rejects more than 100 history updates in 30 seconds.
+    const timer = setTimeout(store, 400);
+    // Choosing Topology in the menu again starts another entry, same view.
+    window.addEventListener("pushState", store);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pushState", store);
+    };
+  }, [q, site, health, affected, map]);
+  const ready = !!data && !isError;
+  useEffect(() => {
+    if (!ready || !returning.current) return;
+    const link = results.current?.querySelector<HTMLElement>(`[data-device="${returning.current}"]`);
+    returning.current = undefined;
+    // Leave focus alone if the user moved on while the inventory loaded. Page
+    // search parks it on main, which is not a control.
+    if (document.activeElement?.matches("body, main")) link?.focus();
+    save();
+  }, [ready]);
   if (isError)
     return (
       <p role="alert">
@@ -197,6 +266,8 @@ export default function Topology() {
       (!health || health === d.health) &&
       `${d.name} ${d.address} ${d.site}`.toLowerCase().includes(q.toLowerCase()),
   );
+  // List the active filter even when no device has that value any more.
+  const options = (values: string[], active: string) => [...new Set(active ? [...values, active] : values)];
   const byId = new Map(visible.map((d) => [d.id, d]));
   const links = data.links.filter((l) => byId.has(l.a) && byId.has(l.b));
   return (
@@ -211,7 +282,7 @@ export default function Topology() {
           hour.
         </p>
       </header>
-      <section className={panel}>
+      <section className={panel} ref={results}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <label>
             Search inventory
@@ -221,7 +292,7 @@ export default function Topology() {
             Site
             <select className={selectClass} value={site} onChange={(e) => select(e.target.value)}>
               <option value="">All sites</option>
-              {[...new Set(devices.map(place))].map((s) => (
+              {options(devices.map(place), site).map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
@@ -230,7 +301,7 @@ export default function Topology() {
             Health
             <select className={selectClass} value={health} onChange={(e) => filter(e.target.value)}>
               <option value="">Any health</option>
-              {[...new Set(devices.map((d) => d.health))].map((s) => (
+              {options(devices.map((d) => d.health), health).map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
@@ -258,7 +329,7 @@ export default function Topology() {
         {visible.length === 0 ? (
           <p>No matching devices.</p>
         ) : map && visible.length <= 150 ? (
-          <MapView devices={visible} links={links} />
+          <MapView devices={visible} links={links} open={save} />
         ) : (
           <>
             {map && <p>Showing the list. Narrow the selection to 150 devices for the map.</p>}
@@ -271,6 +342,8 @@ export default function Topology() {
                     <Link
                       className="flex flex-wrap gap-2 justify-between border-t py-3 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
                       href={`/routers/${d.id}`}
+                      data-device={d.id}
+                      onClick={() => save(d.id)}
                       key={d.id}
                     >
                       <span>
@@ -288,11 +361,11 @@ export default function Topology() {
         {!links.length && <p className={muted}>No links documented between these devices.</p>}
         {links.map((l) => (
           <p key={`${l.a}:${l.b}`}>
-            <Link className={textLink} href={`/routers/${l.a}`}>
+            <Link className={textLink} href={`/routers/${l.a}`} onClick={() => save(l.a)}>
               {byId.get(l.a)?.name}
             </Link>{" "}
             ↔{" "}
-            <Link href={`/routers/${l.b}`} className={textLink}>
+            <Link className={textLink} href={`/routers/${l.b}`} onClick={() => save(l.b)}>
               {byId.get(l.b)?.name}
             </Link>{" "}
             · {l.label}

@@ -654,3 +654,77 @@ for (const view of ["Map", "List"]) {
     expect(api.writes).toEqual([]);
   });
 }
+
+for (const view of ["Map", "List"]) {
+  test(`topology ${view}: Back restores the filters, view and keyboard position`, async ({ page }) => {
+    const api = createTransport("empty", largeInventory());
+    await signIn(page, api, "requester");
+    await page.goto("/topology");
+    const main = page.getByRole("main");
+    const search = main.getByRole("textbox", { name: "Search inventory" });
+    const site = main.getByRole("combobox", { name: "Site", exact: true });
+    const health = main.getByRole("combobox", { name: "Health", exact: true });
+    const row = (n: number) => main.getByRole("link", { name: new RegExp(`Router ${n}.*192\\.0\\.2\\.${n}`) });
+    await search.fill("Router 1");
+    await site.selectOption("Lab");
+    await health.selectOption("reachable");
+    await button(page, view).press("Enter");
+    await expect(main.getByRole("status")).toHaveText("52 devices · 0 documented connections");
+
+    // Far enough down to need scrolling in both views.
+    await row(140).press("Enter");
+    await expect(page).toHaveURL("/routers/140");
+    await expect(main.getByRole("heading", { name: "Router 140", exact: true })).toBeVisible();
+    await page.evaluate(() => history.back());
+    const restored = async () => {
+      await expect(page).toHaveURL("/topology");
+      await expect(search).toHaveValue("Router 1");
+      await expect(site).toHaveValue("Lab");
+      await expect(health).toHaveValue("reachable");
+      await expect(button(page, view)).toHaveAttribute("aria-pressed", "true");
+      await expect(main.getByRole("status")).toHaveText("52 devices · 0 documented connections");
+    };
+    await restored();
+    await expect(row(140)).toBeFocused();
+    await expect(row(140)).toBeInViewport();
+    await tab(page, row(141));
+    await fitsPage(page);
+
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/routers/141");
+    // A new visit starts clean and does not change the first one.
+    await page.keyboard.press("Control+k");
+    await page.getByPlaceholder("Search pages…").fill("Topology");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/topology");
+    await expect(search).toHaveValue("");
+    await expect(main.getByRole("status")).toHaveText("151 devices · 3 documented connections");
+    await page.evaluate(() => history.go(-2));
+    await restored();
+    await expect(row(141)).toBeFocused();
+    expect(api.writes).toEqual([]);
+  });
+}
+
+test("topology: Back keeps an unchecked proposal filter, and its link still starts checked", async ({ page }) => {
+  const api = createTransport("completed");
+  await signIn(page, api, "requester");
+  await page.goto("/topology?devices=1");
+  const main = page.getByRole("main");
+  const affected = main.getByRole("checkbox", { name: /Affected only · this proposal/ });
+  await expect(affected).toBeChecked();
+  await affected.press("Space");
+  await expect(main.getByRole("status")).toHaveText("3 devices · 1 documented connections");
+  const north = main.getByRole("link", { name: /North.*192\.0\.2\.1/ });
+  await north.press("Enter");
+  await expect(main.getByRole("heading", { name: "North", exact: true })).toBeVisible();
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL("/topology?devices=1");
+  await expect(affected).not.toBeChecked();
+  await expect(north).toBeFocused();
+  await page.goto("/changes/4");
+  await page.getByText("Reviewed path and differences").press("Enter");
+  await page.getByRole("link", { name: "Locate these devices" }).press("Enter");
+  await expect(affected).toBeChecked();
+  await expect(main.getByRole("status")).toHaveText("1 devices · 0 documented connections");
+});
