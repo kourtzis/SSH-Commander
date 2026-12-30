@@ -1,5 +1,5 @@
-export const APP_VERSION = "3.7.1";
-export const APP_VERSION_DATE = "2026-12-29";
+export const APP_VERSION = "3.8.0";
+export const APP_VERSION_DATE = "2026-12-30";
 
 
 export interface ChangelogSection {
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.8.0",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Review group deletion",
+        items: [
+          "Before deleting one or more groups, administrators see what is removed, what stops resolving, what may cover different devices and what is kept. Devices and unselected child groups are never deleted.",
+          "Shared records count once across a bulk selection. If a group or a related record changes after the review, nothing is deleted and each group shows its outcome.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.7.1",
     date: "2026-12-29",

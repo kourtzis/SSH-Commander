@@ -165,6 +165,107 @@ export interface DeviceRemovalReceipt {
   results: DeviceRemovalOutcome[];
 }
 
+export interface GroupRemovalSelection {
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  groupIds: number[];
+}
+
+export interface GroupRemovalRevision {
+  /**
+   * Covers this group and the whole reviewed selection
+   * @pattern ^[a-f0-9]{64}$
+   */
+  revision: string;
+}
+
+export interface ReviewedGroup {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  id: number;
+  /** @pattern ^[a-f0-9]{64}$ */
+  revision: string;
+}
+
+export interface GroupRemovalConfirmation {
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  groups: ReviewedGroup[];
+}
+
+/**
+ * removed is deleted with the group; unresolved keeps a group ID that no longer resolves; changed still resolves but may cover different devices; retained is kept
+ */
+export type GroupRemovalEffectEffect =
+  (typeof GroupRemovalEffectEffect)[keyof typeof GroupRemovalEffectEffect];
+
+export const GroupRemovalEffectEffect = {
+  removed: "removed",
+  unresolved: "unresolved",
+  changed: "changed",
+  retained: "retained",
+} as const;
+
+export interface GroupRemovalEffect {
+  /** removed is deleted with the group; unresolved keeps a group ID that no longer resolves; changed still resolves but may cover different devices; retained is kept */
+  effect: GroupRemovalEffectEffect;
+  label: string;
+  /** @minimum 1 */
+  count: number;
+  /** @maxItems 3 */
+  examples: string[];
+}
+
+export type GroupRemovalTargetStatus =
+  (typeof GroupRemovalTargetStatus)[keyof typeof GroupRemovalTargetStatus];
+
+export const GroupRemovalTargetStatus = {
+  ready: "ready",
+  missing: "missing",
+} as const;
+
+export interface GroupRemovalTarget {
+  id: number;
+  name?: string;
+  smart?: boolean;
+  status: GroupRemovalTargetStatus;
+  /** @pattern ^[a-f0-9]{64}$ */
+  revision?: string;
+  effects: GroupRemovalEffect[];
+}
+
+export interface GroupRemovalPreview {
+  groups: GroupRemovalTarget[];
+  /** Distinct records across the selection. Overlapping groups are not counted twice. */
+  totals: GroupRemovalEffect[];
+}
+
+export type GroupRemovalOutcomeStatus =
+  (typeof GroupRemovalOutcomeStatus)[keyof typeof GroupRemovalOutcomeStatus];
+
+export const GroupRemovalOutcomeStatus = {
+  deleted: "deleted",
+  changed: "changed",
+  missing: "missing",
+  not_deleted: "not_deleted",
+} as const;
+
+export interface GroupRemovalOutcome {
+  id: number;
+  status: GroupRemovalOutcomeStatus;
+}
+
+export interface GroupRemovalReceipt {
+  message: string;
+  results: GroupRemovalOutcome[];
+}
+
 export type PersonalActionAction =
   (typeof PersonalActionAction)[keyof typeof PersonalActionAction];
 

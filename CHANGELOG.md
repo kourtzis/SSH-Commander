@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.8.0] - 2026-12-30
+
+### Group deletion impact
+
+- Deleting one group or up to 50 now starts with an [impact review](README.md#review-group-deletion) for administrators. It counts what is removed, what keeps a group ID that no longer resolves, what may cover different devices through a parent group, and what is kept. Bulk totals count shared records once.
+- Confirmation rejects the whole selection if a group, its members or a related record changed, and reports the outcome for each group. Previously, a bulk deletion could finish for only some of the selected groups.
+- What deletion does is unchanged: devices and unselected child groups stay, and baselines retire into their history. The audit entry now commits with the deletion.
+- **API change:** `DELETE /api/groups/:id` requires a reviewed `revision`. Added `POST /api/groups/delete-preview` and `POST /api/groups/delete-confirm`. No database changes.
+
+---
+
 ## [3.7.1] - 2026-12-29
 
 ### Developer credit

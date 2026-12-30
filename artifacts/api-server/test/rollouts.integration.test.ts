@@ -257,7 +257,8 @@ it.skipIf(!process.env.ROLLOUT_TEST_DB)(
       await cmd(scheduled!,"continue");
       await phase(scheduled!,"completed");expect(execute).toHaveBeenCalledTimes(9);
       actor = admin.id;
-      await api(`/groups/${group.id}`, undefined, 200, "DELETE");
+      const removal = await api("/groups/delete-preview", { groupIds: [group.id] });
+      await api(`/groups/${group.id}`, { revision: removal.groups[0].revision }, 200, "DELETE");
     } finally {
       server.close();
       await new Promise((r) => setTimeout(r, 700));

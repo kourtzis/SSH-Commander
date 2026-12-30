@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.7.1** · [Release notes](CHANGELOG.md)
+**Version 3.8.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -221,6 +221,25 @@ Monitoring counts are a snapshot. Routine reachability checks, health samples an
 Choose **Cancel** to leave everything unchanged, or **Delete _N_ devices** to permanently remove the reviewed entries. No commands are sent to devices. The result lists each device. If the connection drops during confirmation, check **Devices** and the **Audit Log** before retrying. Each committed removal records the actor, device ID and counts, not the device name, address, credentials or command output.
 
 **API clients:** First post `{"routerIds":[12,15]}` to `/api/routers/delete-preview`. After review, post the same ordered IDs and the returned `revision` to `/api/routers/delete-confirm`. The single-device `DELETE` route now requires a JSON body containing the revision from a one-device preview. A missing revision is rejected. On `409`, nothing was removed: preview again and obtain fresh confirmation. These administrator endpoints share a 30-request-per-minute limit per account. The preview stops rather than reporting partial results on a database timeout or more than 1,000 Smart Group definitions.
+
+### Review group deletion
+
+In **Fleet → Groups**, administrators can choose the trash icon on one group or select up to **50 groups** and choose **Delete**. The first step only reads saved data. **Devices are never deleted with a group.** Child groups stay too, unless you selected them.
+
+| What happens | Records |
+| --- | --- |
+| **Removed** | The group entry and any Smart Group rules, direct device memberships, and links to parent and child groups. The live baseline retires. |
+| **Kept · group no longer resolves** | Jobs, schedules, job templates, runbook versions, access rules, alert rules and concurrency limits that name the group, plus compliance policies using its baseline. They keep the old group ID. Open approvals and changes may stop matching their reviewed targets. |
+| **Kept · may cover different devices** | Parent groups that lose devices, and the records that use those parents. Smart Groups with a drift rule can also change, because a retired baseline no longer reports drift. |
+| **Kept** | Devices, unselected child groups, baseline revisions, drift results and compliance results. Child groups placed under the deleted group move to the top level. |
+
+After deletion, jobs and schedules skip the missing group and run on any targets they have left. A schedule with none records a skipped run. Templates and runbooks refuse to start until you choose new targets. Access and alerts that relied on the group stop; an alert rule never widens to the whole fleet.
+
+With several groups selected, **Whole selection** counts each shared record once. A parent is listed only if it loses a device it cannot reach another way.
+
+**The selection is all-or-nothing.** If a group, its members, or a related record changes after the preview, nothing is deleted. The result marks each group **Changed**, **Missing** or **Not deleted**. Choose **Refresh impact** and review again. Routine drift and compliance checks do not require a new review, unless they change Smart Group membership.
+
+**API clients:** Post `{"groupIds":[4,9]}` to `/api/groups/delete-preview`. After review, post `{"groups":[{"id":4,"revision":"…"},{"id":9,"revision":"…"}]}` to `/api/groups/delete-confirm`. Each revision is valid only for the same administrator and the same set of groups. On `409`, nothing was removed. These endpoints share a 30-request-per-minute limit per account. The preview stops rather than reporting partial results on a database timeout, more than 1,000 Smart Groups, or more than 200,000 Smart Group matches.
 
 ### Hierarchical Device Groups
 Organize devices into a flexible tree structure:
@@ -930,6 +949,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
+**3.8.0:** Update the API and web app together, then reload open **Device Groups** tabs. No database changes. Update API clients that delete groups: `DELETE /api/groups/:id` now requires the `revision` from a one-group [deletion preview](#review-group-deletion) and returns per-group `results` with its message. A request without a revision is rejected and deletes nothing. When upgrading from an earlier version, follow the 3.7.0 notes too.
+
 **3.7.1:** Refresh open tabs to load the new developer credit. No database, API or configuration changes from 3.7.0. When upgrading from an earlier version, follow the 3.7.0 notes too.
 
 **3.7.0:** Update the API and web app together and reload open tabs for [filtered CSV export](#export-a-filtered-audit-log) and [compliance exception deadlines](#review-compliance-exception-deadlines). No audit or policy migration, retention change or manual recheck is required for these views. Keep the Windows scripts together. [Scheduled database backups](docs/windows.md#schedule-database-backups) require an explicit Enable step; pulling or installing this release never registers a task.
@@ -1113,6 +1134,9 @@ pnpm --filter @workspace/api-spec run codegen
 | `GET` | `/api/routers/:id/terminal` | Per-device terminal SSE stream (gated by `canTerminal`) |
 | `POST` | `/api/routers/:id/terminal/input` | Send input to per-device terminal (4 KiB cap) |
 | `GET/POST` | `/api/groups` | Group management |
+| `POST` | `/api/groups/delete-preview` | Review deletion of 1–50 unique group IDs (admin) |
+| `POST` | `/api/groups/delete-confirm` | Confirm the reviewed groups, each with its revision (admin) |
+| `DELETE` | `/api/groups/:id` | Confirm a single group deletion with its reviewed revision (admin) |
 | `PUT` | `/api/groups/:id/move` | Move group to new parent (with circular ref protection) |
 | `POST` | `/api/groups/:id/members` | Add members to group (with circular ref protection) |
 | `DELETE` | `/api/groups/:id/members` | Remove member (sub-groups move one level up) |

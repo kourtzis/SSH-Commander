@@ -9,8 +9,7 @@ import { SaveSmartGroupBody } from "@workspace/api-zod";
 import { isNotNull } from "drizzle-orm";
 import rateLimit from "express-rate-limit";
 import { logAudit } from "../lib/audit.js";
-import { retireForGroup } from "../lib/baseline-history.js";
-import { childLogger, safeErrorClass } from "../lib/logger.js";
+import groupRemoval from "./group-removal.js";
 import { db, routerGroupsTable, groupRoutersTable, groupSubgroupsTable, routersTable } from "@workspace/db";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -271,29 +270,8 @@ router.put("/groups/:id/move", async (req, res) => {
   res.json(updated);
 });
 
-// DELETE /groups/:id — Delete a group and clean up all its membership links.
-// Removes: router members, parent subgroup links, child subgroup links, then the group itself.
-router.delete("/groups/:id", async (req, res) => {
-  const actor = await requireAdminAuth(req);
-  const id = parseInt(req.params.id);
-  if (isNaN(id)) { res.status(400).json({ error: "Invalid group id" }); return; }
-  // Wrap all four deletes in a transaction so a mid-cascade failure can't
-  // leave orphan rows in the join tables (e.g. group_routers entries
-  // pointing at a group_id that no longer exists). All-or-nothing.
-  await db.transaction(async (tx) => {
-    await retireForGroup(tx,id,actor);
-    await tx.delete(groupRoutersTable).where(eq(groupRoutersTable.groupId, id));
-    await tx.delete(groupSubgroupsTable).where(eq(groupSubgroupsTable.parentGroupId, id));
-    await tx.delete(groupSubgroupsTable).where(eq(groupSubgroupsTable.childGroupId, id));
-    await tx.delete(routerGroupsTable).where(eq(routerGroupsTable.id, id));
-  }).catch((err) => {
-    // Never relay a failed archive statement or its bound values.
-    childLogger("group-delete").warn({groupId:id,errorClass:safeErrorClass(err)},"Group removal rolled back");
-    throw Object.assign(new Error("Group could not be removed safely. Refresh and try again."), {status:503});
-  });
-  void logAudit(req, "group.delete", { resourceType: "group", resourceId: id });
-  res.json({ message: "Group deleted" });
-});
+// DELETE /groups/:id and its bulk form require a reviewed impact preview.
+router.use(groupRemoval);
 
 // POST /groups/:id/members — Add a router or subgroup to this group.
 // Uses onConflictDoNothing to safely handle duplicate additions.

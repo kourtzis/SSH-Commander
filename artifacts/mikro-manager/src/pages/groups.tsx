@@ -1,4 +1,5 @@
 import { SmartEditor, SmartDetails } from "@/components/fleet/smart-groups";
+import { GroupRemovalDialog } from "@/components/fleet/group-removal-dialog";
 import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { useListGroups, useListRouters, useGetGroup, useGetGroupsCounts, getListGroupsQueryKey, getGetGroupQueryKey, getGetGroupsCountsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,7 +28,7 @@ export default function Groups() {
   const { data: groups = [], isLoading } = useListGroups();
   const { data: routers = [] } = useListRouters();
   const { data: groupsCounts } = useGetGroupsCounts();
-  const { createGroup, updateGroup, deleteGroup, addMember, removeMember } = useGroupsMutations();
+  const { createGroup, updateGroup, addMember, removeMember } = useGroupsMutations();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [, navigate] = useLocation();
@@ -39,7 +40,7 @@ export default function Groups() {
   const [isGroupDialogOpen, setIsGroupDialogOpen] = useState(false);
   const [isMemberDialogOpen, setIsMemberDialogOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<any>(null);
-  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [removal, setRemoval] = useState<number[] | null>(null);
   const [groupSearch, setGroupSearch] = useState("");
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<Set<number>>(new Set());
   const [isBulkRemoving, setIsBulkRemoving] = useState(false);
@@ -104,6 +105,8 @@ export default function Groups() {
   const { data: groupDetails } = useGetGroup(selectedGroup!, { query: { queryKey: getGetGroupQueryKey(selectedGroup!), enabled: !!selectedGroup, refetchInterval:q=>q.state.data?.smartRules?30000:false } });
 
   const selection = useSelection(groups.map(g => g.id));
+  // Ignore selected groups that were deleted elsewhere since the last refresh.
+  const selectedIds = groups.filter(g => selection.selected.has(g.id)).map(g => g.id);
 
   const selectGroup = (id: number) => {
     setSelectedGroup(id);
@@ -204,19 +207,6 @@ export default function Groups() {
     });
   };
 
-  const handleDeleteGroup = async (id: number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const ok = await confirmDialog({ title: "Delete Group", description: "Delete this group? Its baseline will retire and linked policies will lose their active baseline. Revision history will remain. This cannot be undone.", confirmLabel: "Delete", variant: "destructive" });
-    if (!ok) return;
-    try {
-      await deleteGroup.mutateAsync({ id });
-      if (selectedGroup === id) setSelectedGroup(null);
-      toast({ title: "Group deleted" });
-    } catch (e: any) {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
-    }
-  };
-
   const getDescendantIds = (groupId: number): Set<number> => {
     const descendants = new Set<number>();
     const walk = (parentId: number) => {
@@ -306,22 +296,6 @@ export default function Groups() {
       if (selectedGroup && selectedGroup !== targetGroupId) queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(selectedGroup) });
     } catch (e: any) {
       toast({ title: "Error adding device", description: e.message, variant: "destructive" });
-    }
-  };
-
-  const handleBulkDelete = async () => {
-    const ok = await confirmDialog({ title: "Delete Groups", description: `Delete ${selection.count} selected group(s)? Their baselines will retire and linked policies will lose their active baseline. Revision history will remain. This cannot be undone.`, confirmLabel: "Delete All", variant: "destructive" });
-    if (!ok) return;
-    setIsBulkDeleting(true);
-    try {
-      await Promise.all(selection.ids.map(id => deleteGroup.mutateAsync({ id })));
-      toast({ title: `${selection.count} group(s) deleted` });
-      selection.clear();
-      setSelectedGroup(null);
-    } catch (err: any) {
-      toast({ title: "Error deleting groups", description: err.message, variant: "destructive" });
-    } finally {
-      setIsBulkDeleting(false);
     }
   };
 
@@ -450,7 +424,7 @@ export default function Groups() {
                     </span>
                   )}
                 </div>
-                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" aria-label={`Delete ${group.name}`} disabled={user?.role!=="admin"} onClick={(e) => handleDeleteGroup(group.id, e)}>
+                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" aria-label={`Delete ${group.name}`} disabled={user?.role!=="admin"} onClick={(e) => { e.stopPropagation(); setRemoval([group.id]); }}>
                   <Trash2 className="w-3 h-3" />
                 </Button>
               </div>
@@ -481,7 +455,14 @@ export default function Groups() {
         searchPlaceholder="Search groups by name..."
       />
 
-      <SelectionBar count={selection.count} label="groups" onDelete={handleBulkDelete} onClear={selection.clear} isDeleting={isBulkDeleting} />
+      {user?.role === "admin" && removal && (
+        <GroupRemovalDialog key={user.id} ids={removal} onClose={() => setRemoval(null)}
+          onDeleted={() => {
+            removal.forEach(id => { if (selection.selected.has(id)) selection.toggle(id); });
+            if (selectedGroup !== null && removal.includes(selectedGroup)) setSelectedGroup(null);
+          }} />
+      )}
+      <SelectionBar count={selectedIds.length} label="groups" onDelete={user?.role === "admin" ? () => setRemoval(selectedIds) : undefined} onClear={selection.clear} />
 
       <div ref={containerRef} className="flex flex-col md:flex-row gap-3 md:gap-0 md:h-[600px]">
         <Card className="glass-panel flex flex-col overflow-hidden h-[350px] max-md:!w-full md:h-auto" style={{ width: `${leftPanelPct}%`, minWidth: "150px" }}>

@@ -1,7 +1,7 @@
 import { Router, type IRouter, type RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { auditLogTable, db, routersTable, usersTable } from "@workspace/db";
+import { inArray, sql } from "drizzle-orm";
+import { auditLogTable, db, routersTable } from "@workspace/db";
 import {
   ConfirmDeviceRemovalBody,
   ConfirmDeviceRemovalResponse,
@@ -10,7 +10,7 @@ import {
   PreviewDeviceRemovalBody,
 } from "@workspace/api-zod";
 import { getCurrentUser, requireAdminAuth } from "../lib/auth.js";
-import type { ApiTokenAuthInfo } from "../lib/api-token-auth.js";
+import { liveAdmin } from "../lib/live-admin.js";
 import { removalImpact } from "../lib/device-removal-impact.js";
 import { mutex, type Tx } from "../lib/operations/queue.js";
 import { childLogger } from "../lib/logger.js";
@@ -56,7 +56,6 @@ function handle(mode: "preview" | "confirm" | "single"): RequestHandler {
   return async (req, res) => {
     res.set("Cache-Control", "no-store");
     const admin = await requireAdminAuth(req);
-    const token: ApiTokenAuthInfo | undefined = (req as { apiTokenAuth?: ApiTokenAuthInfo }).apiTokenAuth;
     const params = mode === "single" && DeleteRouterParams.safeParse(req.params);
     const body =
       mode === "single"
@@ -83,22 +82,8 @@ function handle(mode: "preview" | "confirm" | "single"): RequestHandler {
           await tx.execute(sql`set local statement_timeout = '4s'`);
           await tx.execute(sql`set local lock_timeout = '1200ms'`);
           await tx.execute(sql`set local jit = off`);
-          const actorQuery = tx
-            .select({ id: usersTable.id, username: usersTable.username })
-            .from(usersTable)
-            .where(and(eq(usersTable.id, admin.id), eq(usersTable.role, "admin")));
-          const [actor] = await (confirm ? actorQuery.for("share") : actorQuery);
-          if (
-            !actor ||
-            (token &&
-              !(
-                await tx.execute(sql`
-          select 1 from api_tokens where id=${token.tokenId} and user_id=${admin.id} and scope='write'
-            and revoked_at is null and (expires_at is null or expires_at>now())
-          ${confirm ? sql`for share` : sql``}
-        `)
-              ).rowCount)
-          ) {
+          const actor = await liveAdmin(tx, req, admin.id, confirm);
+          if (!actor) {
             return { code: 403, data: { error: "Administrator permission required." } };
           }
           if (confirm) await lockSelection(tx, ids);

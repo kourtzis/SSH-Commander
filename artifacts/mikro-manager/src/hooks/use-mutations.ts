@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { 
   useCreateRouter, useUpdateRouter, getListRoutersQueryKey, getGetRouterQueryKey,
-  useCreateGroup, useUpdateGroup, useDeleteGroup, getListGroupsQueryKey, getGetGroupQueryKey, useAddGroupMember, useRemoveGroupMember, getGetGroupsCountsQueryKey,
+  useCreateGroup, useUpdateGroup, getListGroupsQueryKey, getGetGroupQueryKey, useAddGroupMember, useRemoveGroupMember, getGetGroupsCountsQueryKey,
   useCreateSnippet, useUpdateSnippet, useDeleteSnippet, getListSnippetsQueryKey, getGetSnippetQueryKey,
   useCreateJob, useUpdateJob, useCancelJob, useRerunJob, useDeleteJob, getListJobsQueryKey, getGetJobQueryKey,
   useCreateUser, useUpdateUser, useDeleteUser, getListUsersQueryKey,
@@ -48,10 +48,6 @@ export function useGroupsMutations() {
     }
   });
 
-  const deleteGroup = useDeleteGroup({
-    mutation: { onSuccess: () => { qc.invalidateQueries({ queryKey: getListGroupsQueryKey() }); invalidateCounts(); } }
-  });
-
   const addMember = useAddGroupMember({
     mutation: { 
       onSuccess: (_, vars) => {
@@ -72,7 +68,7 @@ export function useGroupsMutations() {
     }
   });
 
-  return { createGroup, updateGroup, deleteGroup, addMember, removeMember };
+  return { createGroup, updateGroup, addMember, removeMember };
 }
 
 export function useSnippetsMutations() {

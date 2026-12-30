@@ -3365,6 +3365,109 @@ export const GetGroupsCountsResponse = zod.record(
 );
 
 /**
+ * @summary Review what deleting a group selection would remove, keep or leave unresolved (admin only)
+ */
+export const previewGroupRemovalBodyGroupIdsItemMax = 2147483647;
+
+export const previewGroupRemovalBodyGroupIdsMax = 50;
+
+export const PreviewGroupRemovalBody = zod.object({
+  groupIds: zod
+    .array(zod.number().min(1).max(previewGroupRemovalBodyGroupIdsItemMax))
+    .min(1)
+    .max(previewGroupRemovalBodyGroupIdsMax),
+});
+
+export const previewGroupRemovalResponseGroupsItemRevisionRegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+
+export const previewGroupRemovalResponseGroupsItemEffectsItemExamplesMax = 3;
+
+export const previewGroupRemovalResponseTotalsItemExamplesMax = 3;
+
+export const PreviewGroupRemovalResponse = zod.object({
+  groups: zod.array(
+    zod.object({
+      id: zod.number(),
+      name: zod.string().optional(),
+      smart: zod.boolean().optional(),
+      status: zod.enum(["ready", "missing"]),
+      revision: zod
+        .string()
+        .regex(previewGroupRemovalResponseGroupsItemRevisionRegExp)
+        .optional(),
+      effects: zod.array(
+        zod.object({
+          effect: zod
+            .enum(["removed", "unresolved", "changed", "retained"])
+            .describe(
+              "removed is deleted with the group; unresolved keeps a group ID that no longer resolves; changed still resolves but may cover different devices; retained is kept",
+            ),
+          label: zod.string(),
+          count: zod.number().min(1),
+          examples: zod
+            .array(zod.string())
+            .max(previewGroupRemovalResponseGroupsItemEffectsItemExamplesMax),
+        }),
+      ),
+    }),
+  ),
+  totals: zod
+    .array(
+      zod.object({
+        effect: zod
+          .enum(["removed", "unresolved", "changed", "retained"])
+          .describe(
+            "removed is deleted with the group; unresolved keeps a group ID that no longer resolves; changed still resolves but may cover different devices; retained is kept",
+          ),
+        label: zod.string(),
+        count: zod.number().min(1),
+        examples: zod
+          .array(zod.string())
+          .max(previewGroupRemovalResponseTotalsItemExamplesMax),
+      }),
+    )
+    .describe(
+      "Distinct records across the selection. Overlapping groups are not counted twice.",
+    ),
+});
+
+/**
+ * @summary Atomically delete an unchanged group selection without deleting devices (admin only)
+ */
+export const confirmGroupRemovalBodyGroupsItemIdMax = 2147483647;
+
+export const confirmGroupRemovalBodyGroupsItemRevisionRegExp = new RegExp(
+  "^[a-f0-9]{64}$",
+);
+export const confirmGroupRemovalBodyGroupsMax = 50;
+
+export const ConfirmGroupRemovalBody = zod.object({
+  groups: zod
+    .array(
+      zod.object({
+        id: zod.number().min(1).max(confirmGroupRemovalBodyGroupsItemIdMax),
+        revision: zod
+          .string()
+          .regex(confirmGroupRemovalBodyGroupsItemRevisionRegExp),
+      }),
+    )
+    .min(1)
+    .max(confirmGroupRemovalBodyGroupsMax),
+});
+
+export const ConfirmGroupRemovalResponse = zod.object({
+  message: zod.string(),
+  results: zod.array(
+    zod.object({
+      id: zod.number(),
+      status: zod.enum(["deleted", "changed", "missing", "not_deleted"]),
+    }),
+  ),
+});
+
+/**
  * @summary Get group by ID with members
  */
 export const GetGroupParams = zod.object({
@@ -3513,14 +3616,31 @@ export const UpdateGroupResponse = zod.object({
 });
 
 /**
- * @summary Delete a group
+ * @summary Delete a single group with its reviewed one-group revision (admin only)
  */
+export const deleteGroupPathIdMax = 2147483647;
+
 export const DeleteGroupParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.number().min(1).max(deleteGroupPathIdMax),
+});
+
+export const deleteGroupBodyRevisionRegExp = new RegExp("^[a-f0-9]{64}$");
+
+export const DeleteGroupBody = zod.object({
+  revision: zod
+    .string()
+    .regex(deleteGroupBodyRevisionRegExp)
+    .describe("Covers this group and the whole reviewed selection"),
 });
 
 export const DeleteGroupResponse = zod.object({
   message: zod.string(),
+  results: zod.array(
+    zod.object({
+      id: zod.number(),
+      status: zod.enum(["deleted", "changed", "missing", "not_deleted"]),
+    }),
+  ),
 });
 
 /**

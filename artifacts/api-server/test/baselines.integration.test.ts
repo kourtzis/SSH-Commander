@@ -262,7 +262,8 @@ it.skipIf(!process.env.BASELINES_TEST_DB)(
       await call("", "POST", fresh, 409);
       await call(`/comparison?baselineId=${second.id}&from=1&to=2`, "GET", undefined, 404);
       await call(root, "DELETE", { expectedRevision: 1, reason: "Obsolete" }, 409);
-      await call(`groups/${b.id}`, "DELETE");
+      const review = await call("groups/delete-preview", "POST", { groupIds: [b.id] });
+      await call(`groups/${b.id}`, "DELETE", { revision: review.groups[0].revision });
       expect((await call(past)).items[0].retirementReason).toBe("Target group removed");
       expect((await call(evidence + "2")).items[0]).toEqual(checked);
       expect((await call(comparison)).afterGroupId).toBe(b.id);

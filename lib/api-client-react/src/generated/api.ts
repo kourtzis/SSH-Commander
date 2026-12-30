@@ -112,6 +112,11 @@ import type {
   GoldenConfigInput,
   GoldenConfigUpdate,
   GovernanceOverview,
+  GroupRemovalConfirmation,
+  GroupRemovalPreview,
+  GroupRemovalReceipt,
+  GroupRemovalRevision,
+  GroupRemovalSelection,
   HealthStatus,
   HeldUpgrade,
   ImportRoutersRequest,
@@ -5763,6 +5768,180 @@ export function useGetGroupsCounts<
 }
 
 /**
+ * @summary Review what deleting a group selection would remove, keep or leave unresolved (admin only)
+ */
+export const getPreviewGroupRemovalUrl = () => {
+  return `/api/groups/delete-preview`;
+};
+
+export const previewGroupRemoval = async (
+  groupRemovalSelection: GroupRemovalSelection,
+  options?: RequestInit,
+): Promise<GroupRemovalPreview> => {
+  return customFetch<GroupRemovalPreview>(getPreviewGroupRemovalUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(groupRemovalSelection),
+  });
+};
+
+export const getPreviewGroupRemovalMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewGroupRemoval>>,
+    TError,
+    { data: BodyType<GroupRemovalSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewGroupRemoval>>,
+  TError,
+  { data: BodyType<GroupRemovalSelection> },
+  TContext
+> => {
+  const mutationKey = ["previewGroupRemoval"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewGroupRemoval>>,
+    { data: BodyType<GroupRemovalSelection> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return previewGroupRemoval(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewGroupRemovalMutationResult = NonNullable<
+  Awaited<ReturnType<typeof previewGroupRemoval>>
+>;
+export type PreviewGroupRemovalMutationBody = BodyType<GroupRemovalSelection>;
+export type PreviewGroupRemovalMutationError = ErrorType<void>;
+
+/**
+ * @summary Review what deleting a group selection would remove, keep or leave unresolved (admin only)
+ */
+export const usePreviewGroupRemoval = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewGroupRemoval>>,
+    TError,
+    { data: BodyType<GroupRemovalSelection> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof previewGroupRemoval>>,
+  TError,
+  { data: BodyType<GroupRemovalSelection> },
+  TContext
+> => {
+  return useMutation(getPreviewGroupRemovalMutationOptions(options));
+};
+
+/**
+ * @summary Atomically delete an unchanged group selection without deleting devices (admin only)
+ */
+export const getConfirmGroupRemovalUrl = () => {
+  return `/api/groups/delete-confirm`;
+};
+
+export const confirmGroupRemoval = async (
+  groupRemovalConfirmation: GroupRemovalConfirmation,
+  options?: RequestInit,
+): Promise<GroupRemovalReceipt> => {
+  return customFetch<GroupRemovalReceipt>(getConfirmGroupRemovalUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(groupRemovalConfirmation),
+  });
+};
+
+export const getConfirmGroupRemovalMutationOptions = <
+  TError = ErrorType<void | GroupRemovalReceipt>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmGroupRemoval>>,
+    TError,
+    { data: BodyType<GroupRemovalConfirmation> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof confirmGroupRemoval>>,
+  TError,
+  { data: BodyType<GroupRemovalConfirmation> },
+  TContext
+> => {
+  const mutationKey = ["confirmGroupRemoval"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof confirmGroupRemoval>>,
+    { data: BodyType<GroupRemovalConfirmation> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return confirmGroupRemoval(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConfirmGroupRemovalMutationResult = NonNullable<
+  Awaited<ReturnType<typeof confirmGroupRemoval>>
+>;
+export type ConfirmGroupRemovalMutationBody =
+  BodyType<GroupRemovalConfirmation>;
+export type ConfirmGroupRemovalMutationError =
+  ErrorType<void | GroupRemovalReceipt>;
+
+/**
+ * @summary Atomically delete an unchanged group selection without deleting devices (admin only)
+ */
+export const useConfirmGroupRemoval = <
+  TError = ErrorType<void | GroupRemovalReceipt>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmGroupRemoval>>,
+    TError,
+    { data: BodyType<GroupRemovalConfirmation> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof confirmGroupRemoval>>,
+  TError,
+  { data: BodyType<GroupRemovalConfirmation> },
+  TContext
+> => {
+  return useMutation(getConfirmGroupRemovalMutationOptions(options));
+};
+
+/**
  * @summary Get group by ID with members
  */
 export const getGetGroupUrl = (id: number) => {
@@ -5935,7 +6114,7 @@ export const useUpdateGroup = <
 };
 
 /**
- * @summary Delete a group
+ * @summary Delete a single group with its reviewed one-group revision (admin only)
  */
 export const getDeleteGroupUrl = (id: number) => {
   return `/api/groups/${id}`;
@@ -5943,29 +6122,32 @@ export const getDeleteGroupUrl = (id: number) => {
 
 export const deleteGroup = async (
   id: number,
+  groupRemovalRevision: GroupRemovalRevision,
   options?: RequestInit,
-): Promise<MessageResponse> => {
-  return customFetch<MessageResponse>(getDeleteGroupUrl(id), {
+): Promise<GroupRemovalReceipt> => {
+  return customFetch<GroupRemovalReceipt>(getDeleteGroupUrl(id), {
     ...options,
     method: "DELETE",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(groupRemovalRevision),
   });
 };
 
 export const getDeleteGroupMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void | GroupRemovalReceipt>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteGroup>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<GroupRemovalRevision> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof deleteGroup>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<GroupRemovalRevision> },
   TContext
 > => {
   const mutationKey = ["deleteGroup"];
@@ -5979,11 +6161,11 @@ export const getDeleteGroupMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof deleteGroup>>,
-    { id: number }
+    { id: number; data: BodyType<GroupRemovalRevision> }
   > = (props) => {
-    const { id } = props ?? {};
+    const { id, data } = props ?? {};
 
-    return deleteGroup(id, requestOptions);
+    return deleteGroup(id, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -5992,27 +6174,27 @@ export const getDeleteGroupMutationOptions = <
 export type DeleteGroupMutationResult = NonNullable<
   Awaited<ReturnType<typeof deleteGroup>>
 >;
-
-export type DeleteGroupMutationError = ErrorType<unknown>;
+export type DeleteGroupMutationBody = BodyType<GroupRemovalRevision>;
+export type DeleteGroupMutationError = ErrorType<void | GroupRemovalReceipt>;
 
 /**
- * @summary Delete a group
+ * @summary Delete a single group with its reviewed one-group revision (admin only)
  */
 export const useDeleteGroup = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<void | GroupRemovalReceipt>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteGroup>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<GroupRemovalRevision> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof deleteGroup>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<GroupRemovalRevision> },
   TContext
 > => {
   return useMutation(getDeleteGroupMutationOptions(options));
