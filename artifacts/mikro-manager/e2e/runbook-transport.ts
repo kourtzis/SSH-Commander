@@ -48,6 +48,27 @@ export function largeInventory(): TopologyInventory {
   };
 }
 
+// A ring of four devices: 1-2-3-4-1. When device 3 goes stale, its two links
+// must go with it while the other two stay.
+export function ringInventory(third: "reachable" | "stale" = "reachable"): TopologyInventory {
+  return {
+    devices: [1, 2, 3, 4].map((id) => ({
+      id,
+      name: `Node ${id}`,
+      address: `192.0.2.${id}`,
+      site: "Ring",
+      health: id === 3 ? third : "reachable",
+      affected: false,
+    })),
+    links: [
+      { a: 1, b: 2, label: "North side" },
+      { a: 2, b: 3, label: "East side" },
+      { a: 3, b: 4, label: "South side" },
+      { a: 1, b: 4, label: "West side" },
+    ],
+  };
+}
+
 const createdAt = new Date().toISOString();
 const expires = new Date(Date.parse(createdAt) + 86_400_000).toISOString();
 const accounts = {
@@ -391,5 +412,9 @@ export function createTransport(
       change.review = change.summary.state = "expired";
     },
     setInspectionError,
+    // What the next inventory read returns.
+    setTopology(next: TopologyInventory) {
+      topology = next;
+    },
   };
 }

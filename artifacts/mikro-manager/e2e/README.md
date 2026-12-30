@@ -33,6 +33,8 @@ The changed-proposal checks first inspect a valid pending or approved request. R
 
 The map-limit check starts with 151 simulated devices and verifies the fallback list reaches the final device. Typing `Router` removes one switch and restores the 150-device map without moving focus. Only connections between visible devices should remain in the map and connection list. Run just this check by appending `runbooks.spec.ts -g "151 devices"` to `test:navigation`.
 
+The topology Back checks open a device and return, then confirm the filters, view and focused device are restored and that a new visit starts clean. The refresh checks filter by health, change one connected device in the next simulated inventory and advance the browser clock by 30 seconds. The device and its connections must disappear while the filter, the other connections and keyboard focus stay. Filter with `runbooks.spec.ts -g "topology"`.
+
 The delayed inspection checks hold the response to an already inspected proposal. They verify that both decision buttons wait for revalidation and that an open release confirmation cannot start a change during a focus refresh. They cover both a valid response and a mismatch. Filter with `runbooks.spec.ts -g "during a recheck"`.
 
 The slow decision cases record and apply a simulated approval or release, then hold its reply. They check a burst of clicks, repeated Enter presses, the busy state, the exact request count and the final change record. Filter with `runbooks.spec.ts -g "a slow"`.

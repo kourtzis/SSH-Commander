@@ -3,6 +3,7 @@ import {
   createTransport,
   largeInventory,
   longSite,
+  ringInventory,
   type Actor,
   type InspectionError,
 } from "./runbook-transport";
@@ -728,3 +729,60 @@ test("topology: Back keeps an unchecked proposal filter, and its link still star
   await expect(affected).toBeChecked();
   await expect(main.getByRole("status")).toHaveText("1 devices · 0 documented connections");
 });
+
+for (const view of ["Map", "List"]) {
+  test(`topology ${view}: a refresh drops a changed device with its connections`, async ({ page }) => {
+    await page.clock.install();
+    const api = createTransport("empty", ringInventory());
+    await signIn(page, api, "requester");
+    let reads = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/orchestration/topology") reads++;
+    });
+    await page.goto("/topology");
+    const main = page.getByRole("main");
+    const health = main.getByRole("combobox", { name: "Health", exact: true });
+    const connections = main.locator("p").filter({ hasText: "↔" });
+    const paths = main.getByRole("region", { name: /^Site map/ }).locator("svg path");
+    // Only inventory entries include addresses; endpoint links do not.
+    const devices = main.getByRole("link", { name: /192\.0\.2\./ });
+    const last = main.getByRole("link", { name: /Node 4.*192\.0\.2\.4/ });
+    await health.selectOption("reachable");
+    await button(page, view).press("Enter");
+    const north = "Node 1 ↔ Node 2 · North side";
+    const west = "Node 1 ↔ Node 4 · West side";
+    const before = async () => {
+      await expect(main.getByRole("status")).toHaveText("4 devices · 4 documented connections");
+      await expect(devices).toHaveCount(4);
+      await expect(connections).toHaveText([
+        north,
+        "Node 2 ↔ Node 3 · East side",
+        "Node 3 ↔ Node 4 · South side",
+        west,
+      ]);
+      await expect(paths).toHaveCount(view === "Map" ? 4 : 0);
+    };
+    await before();
+    // This device comes after the one that will disappear, so it moves up.
+    await last.focus();
+
+    api.setTopology(ringInventory("stale"));
+    await before();
+    expect(reads).toBe(1);
+    await page.clock.runFor(30_000);
+
+    await expect(main.getByRole("status")).toHaveText("3 devices · 2 documented connections");
+    await expect(devices).toHaveText([/Node 1/, /Node 2/, /Node 4/]);
+    await expect(main.getByRole("link", { name: /Node 3/ })).toHaveCount(0);
+    await expect(connections).toHaveText([north, west]);
+    await expect(paths).toHaveCount(view === "Map" ? 2 : 0);
+    await expect(health).toHaveValue("reachable");
+    await expect(button(page, view)).toHaveAttribute("aria-pressed", "true");
+    await expect(last).toBeFocused();
+    expect(reads).toBe(2);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/routers/4");
+    await expect(main.getByRole("heading", { name: "Node 4", exact: true })).toBeVisible();
+    expect(api.writes).toEqual([]);
+  });
+}
