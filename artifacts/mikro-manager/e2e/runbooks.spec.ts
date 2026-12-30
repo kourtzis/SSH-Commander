@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { User } from "@workspace/api-client-react";
 import {
   createTransport,
   largeInventory,
@@ -1057,6 +1058,153 @@ for (const home of ["Dashboard", "My fleet"]) {
     await fitsPage(page);
   });
 }
+
+// One browser, whichever account is signed in. The transport only knows its own
+// accounts, so answer the account and home page reads from here.
+async function operatorHome(page: Page, first: User | null) {
+  const api = createTransport();
+  await signIn(page, api, "viewer");
+  const session = { me: first, next: first, deleted: false };
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/api/")) asked.push(`${request.method()} ${pathname}`);
+  });
+  const json = (path: string, body: () => unknown) =>
+    page.route(path, (route) => route.fulfill({ json: body() }));
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill(session.me ? { json: session.me } : { status: 401, json: { error: "Not authenticated" } }),
+  );
+  await json("**/api/auth/login", () => {
+    session.me = session.next;
+    return { user: session.me, message: "Login successful" };
+  });
+  await json("**/api/auth/logout", () => {
+    session.me = null;
+    return { message: "Logged out" };
+  });
+  await json("**/api/sidebar-pins", () => ({ viewerId: session.me?.id, pins: [] }));
+  await json("**/api/routers", () =>
+    session.me?.scopeOps?.length && !session.deleted
+      ? [{ id: 1, name: "North", ipAddress: "192.0.2.1", operations: session.me.scopeOps }]
+      : [],
+  );
+  await json("**/api/governance/actions?**", () => ({ items: [], page: 1, pages: 1, total: 0, attention: 0, checked: 0 }));
+  await json("**/api/fleet/summary", () => ({
+    preferences: { days: 7, widgets: [] },
+    counts: { prompts: 0, failures: 0, drift: 0, outages: 0, backups: 0, upgrades: 0 },
+    active: 0, devices: 3, groups: 0, snippets: 0, knownFirmware: 0, protectedDevices: 0,
+    trend: [], activity: [], frequent: [], upcoming: [],
+  }));
+  const guide = page.getByRole("region", { name: /^(Pages you can open|No devices are assigned to you)$/ });
+  return { session, asked, guide, toggle: button(page, "What can I do here?") };
+}
+const operator = (id: number, username: string, scopeOps?: string[]): User => ({
+  id, username, role: "operator", createdAt: "2026-12-01T00:00:00Z",
+  scoped: !!scopeOps, scopeOps, accessRevision: `${id}:${scopeOps}`,
+});
+
+test("operator guide: links follow access that is reduced, removed and given back", async ({ page }) => {
+  await page.clock.install();
+  const { session, asked, guide, toggle } = await operatorHome(page, operator(4, "viewer", ["view", "run"]));
+  await page.goto("/");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(guide.getByRole("link")).toHaveCount(6);
+  await fitsPage(page);
+  await tab(page, guide.getByRole("link", { name: /^Devices/ }));
+  await tab(page, guide.getByRole("link", { name: /^Topology/ }));
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/topology");
+  await page.goBack();
+  await expect(guide.getByRole("link", { name: /^Batch Jobs/ })).toBeVisible();
+
+  // The account is read again every 15 seconds. A change reloads the page.
+  session.me = operator(4, "viewer", ["view"]);
+  await page.clock.runFor(16_000);
+  await expect(page.getByText("1 assigned devices")).toBeVisible();
+  await expect(guide).toHaveCount(0);
+  await toggle.press("Enter");
+  await expect(guide.getByRole("link")).toHaveText([/^Devices/, /^Topology/, /^Firmware inventory/, /^Account & Security/]);
+
+  // Deleting the last device leaves the permission, so the account is unchanged.
+  await toggle.press("Enter");
+  await expect(guide).toHaveCount(0);
+  session.deleted = true;
+  await page.clock.runFor(16_000);
+  await expect(page.getByText("0 assigned devices")).toBeVisible();
+  await expect(guide).toContainText("Tell an administrator your username, viewer,");
+  await expect(guide.getByRole("link")).toHaveCount(4);
+  session.deleted = false;
+  await page.clock.runFor(16_000);
+  await expect(page.getByText("1 assigned devices")).toBeVisible();
+  await expect(guide).toHaveCount(0);
+
+  session.me = operator(4, "viewer", []);
+  await page.clock.runFor(16_000);
+  await expect(guide.getByRole("heading", { name: "No devices are assigned to you" })).toBeVisible();
+  await expect(guide).toContainText("Tell an administrator your username, viewer,");
+  await expect(guide.getByRole("link")).toHaveText([/^Account & Security/]);
+  await fitsPage(page);
+
+  session.me = operator(4, "viewer", ["view", "health"]);
+  await page.clock.runFor(16_000);
+  await expect(page.getByText("1 assigned devices")).toBeVisible();
+  await expect(guide).toHaveCount(0);
+  expect(asked.filter((request) => !request.startsWith("GET "))).toEqual([]);
+  expect(asked).not.toContain("GET /api/fleet/setup");
+});
+
+test("operator guide: the next person on a shared browser sees only their own pages", async ({ page }) => {
+  const { session, asked, guide, toggle } = await operatorHome(page, operator(5, "day-shift"));
+  const signOut = async () => {
+    const menu = button(page, "Open menu");
+    if (await menu.isVisible()) await menu.press("Enter");
+    await button(page, "Sign Out").press("Enter");
+    await expect(page).toHaveURL("/login");
+  };
+  const signInAs = async (user: User) => {
+    session.next = user;
+    await page.getByPlaceholder("Username").fill(user.username);
+    await page.getByPlaceholder("Password").fill("fixture-only");
+    await button(page, "Sign In").press("Enter");
+    await expect(page).toHaveURL("/");
+  };
+  await page.goto("/");
+  await toggle.press("Enter");
+  await expect(guide.getByRole("link")).toHaveCount(14);
+  await expect(guide).toContainText("day-shift");
+  await fitsPage(page);
+  await signOut();
+  await expect(guide).toHaveCount(0);
+
+  await signInAs(operator(4, "night-shift", ["view"]));
+  await expect(page.getByText("1 assigned devices")).toBeVisible();
+  await expect(guide).toHaveCount(0);
+  // Back passes the sign-in page to where the first person left the guide open.
+  await page.goBack();
+  await expect(page).toHaveURL("/login");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  expect(await page.evaluate(() => history.state.operatorGuide)).toMatchObject({ open: true });
+  await expect(page.getByText("1 assigned devices")).toBeVisible();
+  await expect(guide).toHaveCount(0);
+  await toggle.press("Enter");
+  await expect(guide.getByRole("link")).toHaveCount(4);
+  await expect(guide).toContainText("night-shift");
+  await expect(page.getByRole("main")).not.toContainText("day-shift");
+  await signOut();
+
+  await signInAs(operator(6, "new-starter", []));
+  await expect(guide.getByRole("heading", { name: "No devices are assigned to you" })).toBeVisible();
+  await expect(guide).toContainText("new-starter");
+  await expect(guide.getByRole("link")).toHaveCount(1);
+  expect(new Set(asked.filter((request) => !request.startsWith("GET ")))).toEqual(
+    new Set(["POST /api/auth/logout", "POST /api/auth/login"]),
+  );
+  expect(asked).not.toContain("GET /api/fleet/setup");
+});
 
 test("backup coverage: repeated failures fit the page and state their dates", async ({ page }) => {
   const api = createTransport();

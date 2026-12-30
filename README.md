@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.13.0** · [Release notes](CHANGELOG.md)
+**Version 3.14.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -20,6 +20,14 @@ Open **Dashboard** as an administrator. The optional checklist opens for an empt
 4. **Backups** — confirm at least one successful configuration backup remains in history for a current device. This milestone does not assess freshness, restore readiness or coverage of the entire fleet. Use [Backup coverage](#configuration-backup-coverage) for freshness.
 
 Opening a link does not mark a step complete. Return to **Dashboard** or select **Refresh status** to recheck saved evidence. Membership can show **Status unknown** if rules cannot be verified or a bounded check of 100 Smart Groups and 500 devices finds no match in a larger inventory. **Retry setup** retries an unavailable read. The checklist never polls devices, runs a backup, collects passwords or starts any setup operation.
+
+### First-use guide for operators
+
+Operators can choose **What can I do here?** on **Dashboard** or **My fleet**. The guide lists the pages the account can open now, with a line about what each one is for. It uses the same permissions as the menu, so it never offers a page the menu leaves out. A limited account may have a permission on some of its devices and not on others; the wording says so.
+
+When no devices are assigned, or all of them have been deleted, the guide opens by itself. It shows the username and what to tell an administrator: which devices or groups, and what the operator needs to do with them. An administrator assigns this in **Users → Access**. The page updates by itself after a change of access.
+
+Administrators see the setup checklist instead. The guide loads nothing of its own, shows no device or group counts, starts nothing and keeps no record of its use.
 
 ### My next actions
 
@@ -966,6 +974,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 > **If the app looks empty, stop.** A different Compose project can attach a new, empty volume while the original data still exists. Check the project, `db` volume mount and matching `.env` before making changes. Do not reinstall, activate a restore, delete volumes in Docker Desktop or run `docker compose down -v`.
 
 ### Release-specific upgrade notes
+
+**3.13.0 to 3.14.0:** Reload open tabs to see the first-use guide for operators. No API or database changes. When upgrading from an earlier version, follow the notes below too.
 
 **3.12.0 to 3.13.0:** Update the API and web app together, then reload open tabs to browse all of your backup history and find repeated backup failures. Until both are updated, **Coverage** reports itself as unavailable. No database changes. When upgrading from an earlier version, follow the notes below too.
 

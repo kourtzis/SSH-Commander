@@ -12,6 +12,16 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.14.0] - 2026-12-31
+
+### A first-use guide for operators
+
+- Operators have a new **What can I do here?** button on **Dashboard** and **My fleet**. It lists the pages their account can open, says what each one is for and explains how to ask an administrator for more. Administrators keep their own setup checklist.
+- The guide opens by itself when no devices are assigned, or all of them have been deleted, with the username and the details to give an administrator. It replaces the short "No devices assigned" line.
+- The list always follows current access. It loads nothing of its own, never shows device or group counts, and nothing about its use is recorded. Browser Back finds it as you left it; the next person to sign in on the same browser does not.
+
+---
+
 ## [3.13.0] - 2026-12-31
 
 ### Spot repeated backup failures

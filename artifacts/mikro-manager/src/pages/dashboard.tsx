@@ -26,6 +26,7 @@ import { Link } from "wouter";
 import { issues, RecordLink, selectStyle } from "@/components/fleet/health-lists";
 import { Trends } from "@/components/fleet/health-trends";
 import { FirstSetupChecklist } from "@/components/fleet/first-setup";
+import { OperatorGuide } from "@/components/fleet/operator-guide";
 import { useAuth } from "@/contexts/auth-context";
 const icons = {
   prompts: MessageCircleWarning,
@@ -109,6 +110,7 @@ export default function Dashboard() {
         {user?.role === "admin" && (
           <FirstSetupChecklist key={`${user.id}:${user.accessRevision}`} viewerId={user.id} />
         )}
+        <OperatorGuide />
       </header>
       <GovernanceSummary/>
       {error && <p role="alert">{error}</p>}

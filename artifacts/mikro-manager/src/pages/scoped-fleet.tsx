@@ -11,6 +11,7 @@ import { useJobExit } from "@/contexts/job-navigation";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DeviceHealthPanel } from "@/components/fleet/device-health";
 import { GovernanceSummary } from "@/components/governance/summary";
+import { OperatorGuide } from "@/components/fleet/operator-guide";
 import { formatDate } from "@/lib/utils";
 
 // Scoped responses contain only device facts or task status, never raw job
@@ -254,7 +255,10 @@ export default function ScopedFleet() {
   if (!["/", "/routers"].includes(path)) return unavailable;
   return (
     <div className="space-y-4">
-      <h1 className="font-bold text-3xl">My fleet</h1>
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="mr-auto font-bold text-3xl">My fleet</h1>
+        <OperatorGuide noDevices={!rows.length} />
+      </header>
       <GovernanceSummary />
       <p>{rows.length} assigned devices</p>
       {!!rows.length && (
@@ -265,11 +269,6 @@ export default function ScopedFleet() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-      )}
-      {!rows.length && (
-        <p className="text-muted-foreground">
-          No devices assigned. An administrator can assign access in Users.
-        </p>
       )}
       <div className="grid gap-3 lg:grid-cols-2">
         {rows

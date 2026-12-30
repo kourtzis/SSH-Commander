@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.13.0";
+export const APP_VERSION = "3.14.0";
 export const APP_VERSION_DATE = "2026-12-31";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.14.0",
+    date: "2026-12-31",
+    sections: [
+      {
+        title: "A first-use guide for operators",
+        items: [
+          "Operators can choose What can I do here? on Dashboard or My fleet to see the pages they can open and what each one is for.",
+          "If no devices are assigned to you, the guide opens by itself and explains how to ask an administrator for access.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.13.0",
     date: "2026-12-31",
