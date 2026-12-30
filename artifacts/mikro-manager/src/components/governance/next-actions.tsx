@@ -5,6 +5,7 @@ import { Link } from "wouter";
 import { getMyNextActions, type PersonalAction, type PersonalActionPage } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
+import { isReturning } from "@/components/fleet/setup-return";
 
 const labels = {
   review: { icon: ClipboardCheck, label: "Review request" },
@@ -115,14 +116,15 @@ export function NextActions() {
   }, []);
   if (!user) return null;
   const scope = `${user.id}:${user.role}:${user.accessRevision}:${!!user.scoped}`;
-  return <ActionPanel key={`${visit}:${scope}`} scope={scope} />;
+  return <ActionPanel key={`${visit}:${scope}`} scope={scope} toSetup={isReturning(user.id)} />;
 }
 
-function ActionPanel({ scope }: { scope: string }) {
+function ActionPanel({ scope, toSetup }: { scope: string; toSetup: boolean }) {
   const [entry] = useState(() => ({ href: window.location.href, place: savedPlace(scope) }));
   const [page, setPage] = useState(entry.place?.page ?? 1);
   const opened = useRef(entry.place?.opened);
-  const returning = useRef(!!opened.current);
+  // Leaving for a setup page came after opening a row, so focus belongs there.
+  const returning = useRef(!!opened.current && !toSetup);
   const heading = useRef<HTMLHeadingElement>(null);
   const summary = useRef<HTMLParagraphElement>(null);
   const list = useRef<HTMLUListElement>(null);

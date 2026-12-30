@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.14.0** · [Release notes](CHANGELOG.md)
+**Version 3.14.1** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -19,7 +19,7 @@ Open **Dashboard** as an administrator. The optional checklist opens for an empt
 3. **Groups** — add a current device to a group or match it with a Smart Group. An empty group does not count.
 4. **Backups** — confirm at least one successful configuration backup remains in history for a current device. This milestone does not assess freshness, restore readiness or coverage of the entire fleet. Use [Backup coverage](#configuration-backup-coverage) for freshness.
 
-Opening a link does not mark a step complete. Return to **Dashboard** or select **Refresh status** to recheck saved evidence. Membership can show **Status unknown** if rules cannot be verified or a bounded check of 100 Smart Groups and 500 devices finds no match in a larger inventory. **Retry setup** retries an unavailable read. The checklist never polls devices, runs a backup, collects passwords or starts any setup operation.
+Opening a link does not mark a step complete. A page opened from the checklist shows **Back to setup**, which returns to **Dashboard**, rechecks saved evidence and moves keyboard focus to the checklist, or to **Show setup checklist** if you have hidden it. The browser’s Back button does the same. You can also select **Refresh status** at any time. Membership can show **Status unknown** if rules cannot be verified or a bounded check of 100 Smart Groups and 500 devices finds no match in a larger inventory. **Retry setup** retries an unavailable read. The checklist never polls devices, runs a backup, collects passwords or starts any setup operation.
 
 ### First-use guide for operators
 
@@ -975,7 +975,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.13.0 to 3.14.0:** Reload open tabs to see the first-use guide for operators. No API or database changes. When upgrading from an earlier version, follow the notes below too.
+**3.13.0 to 3.14.1:** Reload open tabs to see the first-use guide for operators and the **Back to setup** link. No API or database changes. When upgrading from an earlier version, follow the notes below too.
 
 **3.12.0 to 3.13.0:** Update the API and web app together, then reload open tabs to browse all of your backup history and find repeated backup failures. Until both are updated, **Coverage** reports itself as unavailable. No database changes. When upgrading from an earlier version, follow the notes below too.
 

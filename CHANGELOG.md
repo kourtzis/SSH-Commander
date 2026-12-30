@@ -12,6 +12,16 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.14.1] - 2026-12-31
+
+### Return to the setup checklist
+
+- **Account & Security**, **Devices**, **Groups** and **Backups** show **Back to setup** when an administrator opened them from the setup checklist. Visits from the menu or a bookmark look the same as before.
+- Returning, with the link or the browser's Back button, checks the evidence again and moves keyboard focus to the checklist. If the checklist is hidden, focus goes to **Show setup checklist** and it stays hidden.
+- The link stays while you change tabs, filters or pages of results. It always leads to Dashboard, and nothing is added to the address.
+
+---
+
 ## [3.14.0] - 2026-12-31
 
 ### A first-use guide for operators

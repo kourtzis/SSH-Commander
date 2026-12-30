@@ -6,6 +6,7 @@ import { getGetFirstSetupQueryKey, setSetupVisibility, useGetFirstSetup } from "
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { isReturning, markReturn } from "./setup-return";
 
 const steps = [
   {
@@ -66,6 +67,9 @@ export function FirstSetupChecklist({ viewerId }: { viewerId: number }) {
   const [failed, setFailed] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  const returning = useRef(isReturning(viewerId));
   const parsed = report.isSuccess && !report.isPlaceholderData ? evidence.safeParse(report.data) : null;
   const data = parsed?.success ? parsed.data : null;
   const status = (report.error as { status?: number } | null)?.status;
@@ -75,6 +79,16 @@ export function FirstSetupChecklist({ viewerId }: { viewerId: number }) {
       restoreFocus.current = false;
     }
   }, [saving, report.isFetching]);
+  // Back from a setup page: once the new evidence is in, focus the checklist, or
+  // whichever control stands in for it. Never open one the server says to hide.
+  useEffect(() => {
+    if (!returning.current || report.isFetching) return;
+    returning.current = false;
+    markReturn(undefined);
+    // Leave focus alone if the user moved on while the evidence loaded.
+    if (document.activeElement?.matches("body, main"))
+      (heading.current ?? toggle.current ?? retry.current)?.focus();
+  }, [report.isFetching]);
   if (status === 401 || status === 403 || (data && data.viewerId !== viewerId)) return null;
   if (report.isLoading)
     return (
@@ -87,6 +101,7 @@ export function FirstSetupChecklist({ viewerId }: { viewerId: number }) {
       <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
         Setup status unavailable.
         <Button
+          ref={retry}
           variant="outline"
           size="sm"
           disabled={report.isFetching}
@@ -137,7 +152,7 @@ export function FirstSetupChecklist({ viewerId }: { viewerId: number }) {
       <section aria-labelledby="first-setup-title" aria-busy={saving || report.isFetching}>
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
           <div className="space-y-1.5">
-            <h2 id="first-setup-title" className="text-lg font-semibold">
+            <h2 id="first-setup-title" ref={heading} tabIndex={-1} className="text-lg font-semibold">
               Setup checklist
             </h2>
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
@@ -179,6 +194,11 @@ export function FirstSetupChecklist({ viewerId }: { viewerId: number }) {
               <li key={key} className="min-w-0 border-t sm:even:border-l">
                 <Link
                   href={href}
+                  state={{ fromSetup: viewerId }}
+                  onClick={(event) => {
+                    // A modified click opens another tab and leaves this visit as it is.
+                    if (!(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) markReturn(viewerId);
+                  }}
                   className="flex h-full items-start gap-3 p-4 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:p-5"
                 >
                   <span

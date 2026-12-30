@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/auth-context";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { BackToSetup } from "@/components/fleet/setup-return";
 import { sidebarDestinations } from "./sidebar-nav";
 import { AppSidebar } from "./sidebar";
 import { motion } from "framer-motion";
@@ -88,6 +89,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           transition={{ duration: 0.3 }}
           className="max-w-7xl mx-auto p-4 pt-16 md:pt-8 md:p-8"
         >
+          <BackToSetup />
           {children}
         </motion.div>
       </main>

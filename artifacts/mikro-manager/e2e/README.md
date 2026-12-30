@@ -37,6 +37,8 @@ The topology Back checks open a device and return, then confirm the filters, vie
 
 The operator guide checks sign in as limited and full operators. They reduce, remove and return access while the guide is open, then sign out and let two other people use the same browser. Each must see only their own pages. Filter with `runbooks.spec.ts -g "operator guide"`.
 
+The setup check opens Devices from the menu and from the setup checklist. Only the second visit offers a way back, which must focus the updated checklist or its button when hidden. It also starts a job from there and confirms that unsaved edits still ask before leaving. Filter with `runbooks.spec.ts -g "setup:"`.
+
 The delayed inspection checks hold the response to an already inspected proposal. They verify that both decision buttons wait for revalidation and that an open release confirmation cannot start a change during a focus refresh. They cover both a valid response and a mismatch. Filter with `runbooks.spec.ts -g "during a recheck"`.
 
 The slow decision cases record and apply a simulated approval or release, then hold its reply. They check a burst of clicks, repeated Enter presses, the busy state, the exact request count and the final change record. Filter with `runbooks.spec.ts -g "a slow"`.

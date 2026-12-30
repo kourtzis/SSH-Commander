@@ -1206,6 +1206,86 @@ test("operator guide: the next person on a shared browser sees only their own pa
   expect(asked).not.toContain("GET /api/fleet/setup");
 });
 
+test("setup: the checklist's pages lead back to it, and other visits do not", async ({ page }) => {
+  const api = createTransport();
+  await signIn(page, api, "reviewer");
+  const evidence = { viewerId: 2, visible: true, protectedAccount: false, device: false, grouped: false, backup: false };
+  let reads = 0;
+  const json = (path: string, body: () => unknown) => page.route(path, (route) => route.fulfill({ json: body() }));
+  // Pages outside the simulated runbook data only need to open here.
+  await json("**/api/{groups,snippets,jobs,saved-views,credentials,credential-profiles,smart-groups}{,/**,?**}", () => []);
+  await json("**/api/{groups-counts,routers/uptime,routers/check-reachability}", () => ({}));
+  await json("**/api/jobs/resolve-count", () => ({ count: 1 }));
+  await json("**/api/routers", () => [{ id: 1, name: "North", ipAddress: "192.0.2.1", sshPort: 22, sshUsername: "fixture", createdAt: api.expires }]);
+  await json("**/api/governance/actions?**", () => ({ items: [], page: 1, pages: 1, total: 0, attention: 0, checked: 0 }));
+  await json("**/api/fleet/setup", () => {
+    reads++;
+    return evidence;
+  });
+  await json("**/api/fleet/summary", () => ({
+    preferences: { days: 7, widgets: [] },
+    counts: { prompts: 0, failures: 0, drift: 0, outages: 0, backups: 0, upgrades: 0 },
+    active: 0, devices: 3, groups: 0, snippets: 0, knownFirmware: 0, protectedDevices: 0,
+    trend: [], activity: [], frequent: [], upcoming: [],
+  }));
+  const main = page.getByRole("main");
+  const checklist = main.getByRole("region", { name: "Setup checklist" });
+  const heading = checklist.getByRole("heading", { name: "Setup checklist" });
+  const step = checklist.getByRole("link", { name: /^Add your first device/ });
+  const back = main.getByRole("link", { name: "Back to setup" });
+  const devices = main.getByRole("heading", { name: "Devices", exact: true });
+
+  // From the menu, Devices is an ordinary page.
+  await page.goto("/");
+  await expect(checklist).toBeVisible();
+  const menu = button(page, "Open menu");
+  if (await menu.isVisible()) await menu.press("Enter");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Devices" }).press("Enter");
+  await expect(devices).toBeVisible();
+  await expect(back).toHaveCount(0);
+  await page.goBack();
+
+  await step.press("Enter");
+  await expect(page).toHaveURL("/routers");
+  await expect(back).toBeInViewport({ ratio: 1 });
+  evidence.device = true;
+  const before = reads;
+  await back.press("Enter");
+  await expect(page).toHaveURL("/");
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(checklist).toContainText("1 of 4 complete");
+  expect(reads).toBe(before + 1);
+  await tab(page, button(page, "Refresh status"));
+
+  // Going on to a job keeps its own warning about unsaved edits.
+  await step.press("Enter");
+  await expect(back).toBeVisible();
+  await main.getByRole("checkbox", { name: "Select North" }).press("Space");
+  await button(page, "Run job").press("Enter");
+  await expect(page).toHaveURL("/jobs/new");
+  await expect(back).toHaveCount(0);
+  const name = main.getByPlaceholder(/^e\.g\./).first();
+  await name.fill("Half finished");
+  const dialog = page.getByRole("alertdialog", { name: "Discard unsaved job changes?" });
+  await page.evaluate(() => history.back());
+  await dialog.getByRole("button", { name: "Stay" }).press("Enter");
+  await expect(name).toHaveValue("Half finished");
+  await page.evaluate(() => history.back());
+  await dialog.getByRole("button", { name: "Discard" }).press("Enter");
+  await expect(page).toHaveURL("/routers");
+  await expect(back).toBeVisible();
+
+  // Hidden while away: focus its button, and never open it.
+  evidence.visible = false;
+  if (test.info().project.use.hasTouch) await back.tap();
+  else await back.click();
+  await expect(button(page, "Show setup checklist")).toBeFocused();
+  await expect(checklist).toHaveCount(0);
+  await fitsPage(page);
+  expect(api.writes).toEqual([]);
+});
+
 test("backup coverage: repeated failures fit the page and state their dates", async ({ page }) => {
   const api = createTransport();
   await signIn(page, api, "requester");

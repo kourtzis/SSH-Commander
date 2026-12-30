@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.14.0";
+export const APP_VERSION = "3.14.1";
 export const APP_VERSION_DATE = "2026-12-31";
 
 
@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.14.1",
+    date: "2026-12-31",
+    sections: [
+      {
+        title: "Return to the setup checklist",
+        items: [
+          "Pages opened from the setup checklist have a Back to setup link. It returns to Dashboard, checks your progress again and moves the keyboard to the checklist.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.14.0",
     date: "2026-12-31",

@@ -24,7 +24,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount(state = initial, role = "admin") {
+async function mount(state = initial, role = "admin", entry: { state: unknown; path: string } | null = null) {
   vi.resetModules();
   HTMLElement.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
@@ -49,6 +49,7 @@ async function mount(state = initial, role = "admin") {
     status: 200,
     denyWrite: false,
     reads: 0,
+    actions: [] as unknown[],
     writes: [] as unknown[],
     unexpected: [] as string[],
   };
@@ -92,12 +93,14 @@ async function mount(state = initial, role = "admin") {
         upcoming: [],
       });
     if (path === "/api/governance/actions")
-      return Response.json({ items: [], page: 1, pages: 1, total: 0, checked: 0, attention: 0 });
+      return Response.json({
+        items: api.actions, page: 1, pages: 1, total: api.actions.length, checked: 0, attention: 0,
+      });
     if (path === "/api/backups") return Response.json({ items: [], total: 0 });
     if (path === "/api/routers/uptime" || path === "/api/groups/counts") return Response.json({});
     return Response.json([]);
   });
-  history.replaceState(null, "", "/");
+  history.replaceState(entry?.state ?? null, "", entry?.path ?? "/");
   const [{ default: App }] = await Promise.all([
     import("../src/App"),
     import("../src/pages/dashboard"),
@@ -108,7 +111,7 @@ async function mount(state = initial, role = "admin") {
   ]);
   root = createRoot(document.body.appendChild(document.createElement("div")));
   root.render(<App />);
-  await wait(() => expect(main()).toContain("Needs Attention"));
+  await wait(() => expect(main()).toContain(entry ? "Devices" : "Needs Attention"));
   return api;
 }
 
@@ -202,4 +205,136 @@ it("never requests administrator setup for an operator", async () => {
   expect(api.reads).toBe(0);
   expect(main()).not.toMatch(/setup checklist|Setup checklist|Setup status|Protect your account/);
   expect(panel()).toBeNull();
+}, 30000);
+
+const title = () => document.querySelector("main h1")?.textContent ?? "";
+const heading = () => document.getElementById("first-setup-title");
+const back = () =>
+  [...document.querySelectorAll<HTMLAnchorElement>("main a")].find((a) => a.textContent === "← Back to setup");
+const step = (href: string) => panel()!.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
+const menu = (href: string) =>
+  document.querySelector<HTMLAnchorElement>(`nav[aria-label="Main"] a[href="${href}"]`)!;
+
+it("offers a way back from the four pages only when the checklist opened them", async () => {
+  const api = await mount();
+  await wait(() => expect(panel()).toBeTruthy());
+  expect(back()).toBeUndefined();
+  for (const [href, name] of [
+    ["/security", "Security Center"],
+    ["/routers", "Devices"],
+    ["/groups", "Device Groups"],
+    ["/backups", "Config Backups"],
+  ]) {
+    menu(href)?.click();
+    if (!menu(href)) history.pushState(null, "", href);
+    await wait(() => expect(title()).toContain(name));
+    expect(back(), `ordinary ${href}`).toBeUndefined();
+    menu("/").click();
+    await wait(() => expect(panel()).toBeTruthy());
+
+    step(href).click();
+    await wait(() => expect(title()).toContain(name));
+    expect(back()?.getAttribute("href")).toBe("/");
+    expect(location.pathname + location.search).toBe(href);
+    const reads = api.reads;
+    back()!.click();
+    await wait(() => expect(document.activeElement).toBe(heading()));
+    expect(heading()).toBeTruthy();
+    expect(location.href).toBe(`${location.origin}/`);
+    expect(api.reads).toBe(reads + 1);
+    expect(back()).toBeUndefined();
+  }
+  expect(api.writes).toEqual([]);
+  expect(api.unexpected).toEqual([]);
+}, 60000);
+
+it("respects a hidden checklist on return and stays usable when evidence is unavailable", async () => {
+  const api = await mount({ ...initial, device: true, grouped: true });
+  await wait(() => expect(panel()).toBeTruthy());
+  // The last step finished while away, so the server no longer shows the list.
+  step("/backups").click();
+  await wait(() => expect(back()).toBeTruthy());
+  Object.assign(api.state, { backup: true, protectedAccount: true, visible: false });
+  back()!.click();
+  await wait(() => expect(document.activeElement).toBe(button("Show setup checklist")));
+  expect(panel()).toBeNull();
+  expect(api.writes).toEqual([]);
+
+  button("Show setup checklist").click();
+  await wait(() => expect(panel()?.textContent).toContain("4 of 4 complete"));
+  step("/groups").click();
+  await wait(() => expect(back()).toBeTruthy());
+  api.status = 503;
+  back()!.click();
+  await wait(() => expect(document.activeElement).toBe(button("Retry setup")));
+  expect(main()).toContain("Setup status unavailable");
+}, 30000);
+
+it("keeps the way back through tabs and filters, but not when the page is chosen again", async () => {
+  await mount();
+  await wait(() => expect(panel()).toBeTruthy());
+  step("/backups").click();
+  await wait(() => expect(back()).toBeTruthy());
+  const tab = (name: string) =>
+    [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Backup views"] a')].find(
+      (a) => a.textContent === name,
+    )!;
+  tab("Coverage").click();
+  await wait(() => expect(location.search).toBe("?tab=coverage"));
+  expect(back()).toBeTruthy();
+  tab("History").click();
+  await wait(() => expect(location.search).toBe(""));
+  expect(back()).toBeTruthy();
+  menu("/backups").click();
+  await wait(() => expect(back()).toBeUndefined());
+  history.back();
+  await wait(() => expect(back()).toBeTruthy());
+  // A page opened from here is not a setup page.
+  menu("/routers").click();
+  await wait(() => expect(title()).toBe("Devices"));
+  expect(back()).toBeUndefined();
+}, 30000);
+
+it("focuses the checklist after browser Back, even with an earlier action to return to", async () => {
+  const api = await mount();
+  api.actions = [{ id: 3, action: "review", subject: "job", expiresAt: "2099-01-01T00:00:00Z" }];
+  const row = () =>
+    document.querySelector<HTMLAnchorElement>('main section[aria-labelledby="next-actions-title"] li a');
+  history.pushState(null, "", "/routers");
+  await wait(() => expect(title()).toBe("Devices"));
+  menu("/").click();
+  await wait(() => expect(row()).toBeTruthy());
+  row()!.click();
+  await wait(() => expect(location.pathname).toBe("/governance"));
+  history.back();
+  await wait(() => expect(document.activeElement).toBe(row()));
+
+  // A click for another tab changes nothing here.
+  await wait(() => expect(panel()).toBeTruthy());
+  const before = history.state;
+  step("/groups").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
+  expect(history.state).toBe(before);
+  expect(location.pathname).toBe("/");
+
+  step("/groups").click();
+  await wait(() => expect(back()).toBeTruthy());
+  history.back();
+  await wait(() => expect(document.activeElement).toBe(heading()));
+  await wait(() => expect(row()).toBeTruthy());
+  expect(document.activeElement).toBe(heading());
+  expect(history.state.toSetup).toBeUndefined();
+}, 30000);
+
+it("ignores a mark left by another account and never shows it to an operator", async () => {
+  await mount(initial, "admin", { state: { fromSetup: 2 }, path: "/routers" });
+  expect(back()).toBeUndefined();
+  root.unmount();
+  document.body.replaceChildren();
+  await mount(initial, "operator", { state: { fromSetup: 1 }, path: "/routers" });
+  expect(back()).toBeUndefined();
+  root.unmount();
+  document.body.replaceChildren();
+  // A reload keeps the entry, so the way back stays.
+  await mount(initial, "admin", { state: { fromSetup: 1 }, path: "/routers" });
+  await wait(() => expect(back()).toBeTruthy());
 }, 30000);
