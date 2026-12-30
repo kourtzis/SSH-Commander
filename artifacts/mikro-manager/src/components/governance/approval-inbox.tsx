@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import {
   decideChange,
@@ -287,20 +287,42 @@ function Inspection({ r, overdue }: { r: ChangeReview; overdue: boolean }) {
     </section>
   );
 }
+// One wording for every reason: hidden, never existed, or no approval access.
+export function RequestUnavailable({ children }: { children: ReactNode }) {
+  return (
+    <Card className="glass-panel p-4 space-y-3 text-sm">
+      <div role="status" className="space-y-1">
+        <h2 className="font-semibold text-base">This request isn’t available to you</h2>
+        <p>It may not exist, or your access may not include it. Check the link with the person who sent it.</p>
+      </div>
+      <Button asChild variant="outline">
+        {children}
+      </Button>
+    </Card>
+  );
+}
 export function ApprovalInbox({
   reviews,
   settings,
-  initial,
+  link,
+  fresh,
 }: {
   reviews: ChangeReview[];
   settings: ReviewRequirements;
-  initial: number;
+  link: string | null; // the request ID in the address, if any
+  fresh: boolean; // false while only an earlier copy of the inbox is loaded
 }) {
+  // -1 never matches a request, so a damaged link is treated like a missing one.
+  const initial = link === null ? 0 : /^[1-9]\d{0,9}$/.test(link) ? Number(link) : -1;
   const { user } = useAuth(),
     [selected, setSelected] = useState(initial),
     [filter, setFilter] = useState(initial ? "all" : "open");
+  const openFilter = useRef<HTMLButtonElement>(null);
   const asOf = useApprovalDeadlines(reviews);
   const inspected = reviews.find((r) => r.id === selected);
+  // Decide from the inbox alone. Never ask the server about an unlisted ID, and
+  // use the same words whether it is hidden from this account or never existed.
+  const missing = initial !== 0 && selected === initial && filter === "all" && !inspected;
   const expired = inspected?.state === "expired";
   const awaitingExpiry =
     inspected && ["pending", "approved"].includes(inspected.state) && pastDeadline(inspected, asOf);
@@ -335,9 +357,13 @@ export function ApprovalInbox({
         ].map(([key, label]) => (
           <Button
             key={key}
+            ref={key === "open" ? openFilter : undefined}
             size="sm"
-            variant={filter === key ? "default" : "outline"}
-            onClick={() => setFilter(key)}
+            variant={filter === key && !missing ? "default" : "outline"}
+            onClick={() => {
+              setFilter(key);
+              if (missing) setSelected(0);
+            }}
           >
             {label}
           </Button>
@@ -355,8 +381,25 @@ export function ApprovalInbox({
             : `The deadline for request #${selected} has passed. Waiting for server confirmation.`}
         </p>
       )}
-      {!rows.length && <p role="status">No matching requests.</p>}
-      {rows.map((r) => (
+      {missing && !fresh && <p role="status">Checking your inbox for this request…</p>}
+      {missing && fresh && (
+        <RequestUnavailable>
+          {/* Replace the dead link so Back does not return to it. */}
+          <Link
+            replace
+            href="/governance?tab=approvals"
+            onClick={() => {
+              setSelected(0);
+              setFilter("open");
+              openFilter.current?.focus();
+            }}
+          >
+            View open approvals
+          </Link>
+        </RequestUnavailable>
+      )}
+      {!missing && !rows.length && <p role="status">No matching requests.</p>}
+      {(missing ? [] : rows).map((r) => (
         <Card key={r.id} className="glass-panel p-4 break-words">
           <div className="flex gap-3 flex-wrap items-center justify-between">
             <div className="space-y-1">

@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.9.2** · [Release notes](CHANGELOG.md)
+**Version 3.9.3** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -39,6 +39,7 @@ In **Automation → Runbooks & changes**, select a local start before previewing
 - **Approval deadlines**: when the displayed deadline passes, the inbox disables decisions and dismisses the release dialog. It checks with the server before marking the request expired. Submit a fresh request after expiry.
 - **Submitting a decision**: while the inbox waits for a reply, it disables competing actions and ignores repeat clicks or Enter presses. Approval still requires a separate release by the requester.
 - **Rechecking a proposal**: Approve, Release and the final start button wait for a fresh inspection. You can still reject or withdraw. A successful check never starts the change on its own.
+- **Unavailable approval links**: if a linked request is not in your inbox, a notice says so and **View open approvals** takes you to the requests you can see. Accounts without approval access get the same notice, with a link to a page they can use. The wording never shows whether the request exists.
 - **Changed proposals**: if the snapshot no longer matches, the reviewer can reject the request or the requester can withdraw it. Submit a fresh proposal instead of approving or releasing the old one. See the [simulated checks](artifacts/mikro-manager/e2e/README.md#runbooks-and-topology).
 - **Fleet → Topology**: document sites and links, filter affected devices, and open a device from the keyboard-accessible map or list. Browser **Back** returns to the same filters, view and device.
 - **Change records**: inspect batches, compare snapshots, add notes, export a redacted report and plan separately approved recovery.
@@ -949,7 +950,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**3.9.0 to 3.9.2:** Reload open tabs to see the sidebar search button, its extra search words and the restored Topology filters. No API or database changes. When upgrading from an earlier version, follow the 3.8.0 notes too.
+**3.9.0 to 3.9.3:** Reload open tabs to see the sidebar search button, its extra search words, the restored Topology filters and the notice for unavailable approval links. No API or database changes. When upgrading from an earlier version, follow the 3.8.0 notes too.
 
 **3.8.0:** Update the API and web app together, then reload open **Device Groups** tabs. No database changes. Update API clients that delete groups: `DELETE /api/groups/:id` now requires the `revision` from a one-group [deletion preview](#review-group-deletion) and returns per-group `results` with its message. A request without a revision is rejected and deletes nothing. When upgrading from an earlier version, follow the 3.7.0 notes too.
 

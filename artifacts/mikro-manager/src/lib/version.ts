@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.9.2";
+export const APP_VERSION = "3.9.3";
 export const APP_VERSION_DATE = "2026-12-30";
 
 
@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.9.3",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Clear answer for unavailable approval links",
+        items: [
+          "A link to an approval request that is not in your inbox now says so and offers a page you can use instead. The notice never reveals whether the request exists.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.9.2",
     date: "2026-12-30",

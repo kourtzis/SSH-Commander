@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
-import { ApprovalInbox } from "@/components/governance/approval-inbox";
+import { ApprovalInbox, RequestUnavailable } from "@/components/governance/approval-inbox";
 import { Policies, History, Findings } from "@/components/governance/policies";
 import { useGovernance } from "@/components/governance/summary";
 import { ExceptionDeadlines } from "@/components/governance/exception-deadlines";
@@ -18,7 +18,11 @@ export default function Governance() {
     ...(compliance ? ["Findings", "History"] : []),
     ...(admin ? ["Policies", "Exceptions"] : []),
   ];
-  const tab = tabs.find((t) => t.toLowerCase() === q.get("tab")) ?? tabs[0];
+  // Without approval access there is no inbox to open the link in. Say so
+  // instead of showing another tab, and don't load or ask about anything.
+  const unavailable = q.has("review") && !review && ["approvals", null].includes(q.get("tab"));
+  const tab = unavailable ? undefined : (tabs.find((t) => t.toLowerCase() === q.get("tab")) ?? tabs[0]);
+  const firstTab = useRef<HTMLButtonElement>(null);
   return (
     <div className="space-y-5">
       <h1 className="font-bold text-2xl sm:text-3xl tracking-tight">Approvals & compliance</h1>
@@ -26,6 +30,7 @@ export default function Governance() {
         {tabs.map((t) => (
           <Button
             key={t}
+            ref={t === tabs[0] ? firstTab : undefined}
             aria-pressed={tab === t}
             className={tab === t ? "[.light_&]:bg-teal-700 [.light_&]:hover:bg-teal-800" : undefined}
             variant={tab === t ? "default" : "outline"}
@@ -40,7 +45,19 @@ export default function Governance() {
           </Button>
         )}
       </div>
-      {q.get("tab") === "exceptions" ? (
+      {unavailable ? (
+        <RequestUnavailable>
+          {compliance ? (
+            <Link replace href="/governance?tab=findings" onClick={() => firstTab.current?.focus()}>
+              View findings
+            </Link>
+          ) : (
+            <Link replace href="/">
+              Go to My fleet
+            </Link>
+          )}
+        </RequestUnavailable>
+      ) : q.get("tab") === "exceptions" ? (
         admin && user ? (
           <ExceptionDeadlines key={user.id} viewerId={user.id} />
         ) : (
@@ -94,7 +111,12 @@ function GovernanceBody({ tab, q }: { tab: string | undefined; q: URLSearchParam
   }
   if (tab === "Approvals")
     return (
-      <ApprovalInbox reviews={data.reviews} settings={data.settings} initial={Number(q.get("review"))} />
+      <ApprovalInbox
+        reviews={data.reviews}
+        settings={data.settings}
+        link={q.get("review")}
+        fresh={isFetchedAfterMount}
+      />
     );
   if (tab === "Findings") return <Findings rows={data.findings} device={Number(q.get("device"))} />;
   if (tab === "History") return <History policy={Number(q.get("policy"))} />;

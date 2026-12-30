@@ -74,6 +74,9 @@ const expires = new Date(Date.parse(createdAt) + 86_400_000).toISOString();
 const accounts = {
   requester: { id: 1, username: "requester", role: "operator", createdAt },
   reviewer: { id: 2, username: "reviewer", role: "admin", createdAt },
+  // Limited accounts without approval access. The server lists them no requests.
+  auditor: { id: 3, username: "auditor", role: "operator", createdAt, scoped: true, scopeOps: ["view", "compliance"] },
+  viewer: { id: 4, username: "viewer", role: "operator", createdAt, scoped: true, scopeOps: ["view"] },
 } satisfies Record<string, User>;
 export type Actor = keyof typeof accounts;
 
@@ -242,6 +245,7 @@ export function createTransport(
 
   function resolve(actor: Actor, method: string, path: string, body?: unknown) {
     const mine = actor === "requester";
+    const listed = mine || actor === "reviewer" ? changes : [];
     const change = changes[0];
     const summary = change?.summary;
     if (method === "GET") {
@@ -290,12 +294,14 @@ export function createTransport(
           return topology;
         case "/api/orchestration":
           return { books, changes: changes.map((c) => c.summary), more: false };
+        case "/api/governance/history":
+          return [];
         case "/api/governance":
           return {
             settings: { jobs: false, upgrades: false, hours: 24 },
             findings: [],
             policies: [],
-            reviews: changes.map(
+            reviews: listed.map(
               (c): ChangeReview => ({
                 id: c.summary.reviewId!,
                 state: c.review!,

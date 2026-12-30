@@ -504,6 +504,130 @@ for (const actor of ["reviewer", "requester"] as const) {
   });
 }
 
+// The inbox omits requests this account cannot see, exactly like IDs that never
+// existed. The page must say the same for both and ask the server about neither.
+const unavailable = (page: Page) => page.getByRole("heading", { name: "This request isn’t available to you" });
+function countInspections(page: Page) {
+  const paths: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/api/governance/reviews/")) paths.push(pathname);
+  });
+  return paths;
+}
+
+for (const link of ["999", "not-a-number", ""]) {
+  test(`an approval link to "${link}" explains itself and leads to open approvals`, async ({ page }) => {
+    const api = createTransport("pending");
+    await signIn(page, api, "reviewer");
+    const inspections = countInspections(page);
+    await page.goto("/changes");
+    await expect(page.getByRole("heading", { name: "Runbooks & changes" })).toBeVisible();
+    await page.goto(`/governance?tab=approvals&review=${link}`);
+    const main = page.getByRole("main");
+    await expect(unavailable(page)).toBeVisible();
+    await expect(main.getByText(/It may not exist, or your access may not include it/)).toBeVisible();
+    // Neither unrelated requests nor the requested ID are shown with it.
+    const request = main.getByRole("heading", { name: /^#7 · Script job/ });
+    await expect(request).toHaveCount(0);
+    await expect(main.getByText("No matching requests.")).toHaveCount(0);
+    await expect(main.getByText("999")).toHaveCount(0);
+    await fitsPage(page);
+
+    await main.getByRole("link", { name: "View open approvals" }).press("Enter");
+    await expect(page).toHaveURL("/governance?tab=approvals");
+    await expect(unavailable(page)).toHaveCount(0);
+    await expect(request).toBeVisible();
+    await expect(button(page, "Open")).toBeFocused();
+    expect(inspections).toEqual([]);
+    await page.goBack();
+    await expect(page).toHaveURL("/changes");
+    expect(api.writes).toEqual([]);
+  });
+}
+
+for (const { actor, label, href } of [
+  { actor: "auditor", label: "View findings", href: "/governance?tab=findings" },
+  { actor: "viewer", label: "Go to My fleet", href: "/" },
+] as const) {
+  test(`an approval link tells the ${actor} the same thing for a hidden and a missing request`, async ({
+    page,
+  }) => {
+    const api = createTransport("pending");
+    await signIn(page, api, actor);
+    const inspections = countInspections(page);
+    const main = page.getByRole("main");
+    const seen = new Set<string>();
+    // The audit log links without a tab. Request 7 exists; 999 does not.
+    for (const link of ["tab=approvals&review=7", "review=7", "tab=approvals&review=999", "review=999"]) {
+      await page.goto(`/governance?${link}`);
+      await expect(unavailable(page)).toBeVisible();
+      await expect(main.locator('button[aria-pressed="true"]')).toHaveCount(0);
+      await expect(main.getByRole("link", { name: "View open approvals" })).toHaveCount(0);
+      seen.add(await main.innerText());
+    }
+    expect(seen.size).toBe(1);
+    await fitsPage(page);
+    const next = main.getByRole("link", { name: label });
+    await expect(next).toHaveAttribute("href", href);
+    if (actor === "auditor") {
+      const findings = button(page, "Findings");
+      await next.press("Enter");
+      await expect(page).toHaveURL(href);
+      await expect(unavailable(page)).toHaveCount(0);
+      await expect(findings).toHaveAttribute("aria-pressed", "true");
+      await expect(findings).toBeFocused();
+      // An address that names another tab still opens that tab.
+      await page.goto("/governance?tab=history&review=7");
+      await expect(button(page, "History")).toHaveAttribute("aria-pressed", "true");
+      await expect(unavailable(page)).toHaveCount(0);
+    }
+    expect(inspections).toEqual([]);
+    expect(api.writes).toEqual([]);
+  });
+}
+
+test("an approval link waits for the current inbox before saying it is unavailable", async ({ page }) => {
+  const api = createTransport("pending");
+  await signIn(page, api, "reviewer");
+  const inspections = countInspections(page);
+  await page.goto("/governance?tab=approvals");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: /^#7 · Script job/ })).toBeVisible();
+  const visit = (path: string) => page.evaluate((to) => history.pushState(null, "", to), path);
+  await visit("/changes");
+  await expect(page.getByRole("heading", { name: "Runbooks & changes" })).toBeVisible();
+  const deliver = api.holdInbox();
+  try {
+    await visit("/governance?tab=approvals&review=999");
+    await expect(main.getByText("Checking your inbox for this request…")).toBeVisible();
+    await expect(unavailable(page)).toHaveCount(0);
+  } finally {
+    deliver();
+  }
+  await expect(unavailable(page)).toBeVisible();
+  // Any filter leaves the notice, including the one links start on.
+  await button(page, "All decisions").press("Enter");
+  await expect(unavailable(page)).toHaveCount(0);
+  await expect(main.getByRole("heading", { name: /^#7 · Script job/ })).toBeVisible();
+  expect(inspections).toEqual([]);
+});
+
+test("an approval link to a closed request shows its outcome, not the notice", async ({ page }) => {
+  const api = createTransport("completed");
+  await signIn(page, api, "requester");
+  const inspections = countInspections(page);
+  await page.goto("/governance?tab=approvals&review=7");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: /^#7 · Script job/ })).toBeVisible();
+  await expect(main.getByText(/^released\s*$/i)).toBeVisible();
+  await expect(unavailable(page)).toHaveCount(0);
+  await expect(button(page, "Inspect change")).toHaveCount(0);
+  await expect(button(page, "Withdraw")).toHaveCount(0);
+  expect(inspections).toEqual([]);
+  expect(api.writes).toEqual([]);
+});
+
 test("recovery preserves evidence and creates a linked record needing a new approval", async ({ page }) => {
   const api = createTransport("completed");
   await signIn(page, api, "requester");

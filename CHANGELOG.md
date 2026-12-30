@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.9.3] - 2026-12-30
+
+### Unavailable approval links
+
+- Following a link to an approval request that is not in your inbox now shows a notice with **View open approvals**, instead of unrelated requests or "No matching requests."
+- Accounts without approval access see the same notice with a link to a page they can use. Previously they landed on Findings, or on an empty page.
+- The notice is the same whether the request never existed or your access does not include it. The page never asks the server about a request your inbox does not list.
+- A request you can see still opens as before. A closed one shows its outcome.
+
+---
+
 ## [3.9.2] - 2026-12-30
 
 ### Topology keeps your place
