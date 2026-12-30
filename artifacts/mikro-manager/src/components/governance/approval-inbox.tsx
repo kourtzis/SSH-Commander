@@ -29,7 +29,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConfirm } from "@/components/confirm-dialog";
 import { pastDeadline, useApprovalDeadlines } from "./approval-deadlines";
-import { Outcome, refusal, useUnconfirmed, type Unconfirmed } from "./approval-outcomes";
+import { Outcome, past, refusal, useDecisions, type Decision, type Note } from "./approval-outcomes";
 
 function Requirements({ current }: { current: ReviewRequirements }) {
   const [form, set] = useState(current),
@@ -108,7 +108,7 @@ function Inspection({ r, overdue, onSend, onUnconfirmed }: {
   r: ChangeReview;
   overdue: boolean;
   onSend: () => void;
-  onUnconfirmed: (action: string) => void;
+  onUnconfirmed: () => void;
 }) {
   const queryKey = getInspectChangeQueryKey(r.id);
   const inspection = useInspectChange(r.id, {
@@ -116,25 +116,32 @@ function Inspection({ r, overdue, onSend, onUnconfirmed }: {
   });
   const [reason, setReason] = useState(""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
     [confirming, setConfirming] = useState(false);
   const withdraw = useRef<HTMLButtonElement>(null);
-  const deciding = useRef(false);
+  const open = useRef(true);
   const notice = useRef<HTMLParagraphElement>(null);
   const client = useQueryClient();
-  const unconfirmed = useUnconfirmed();
-  const locked = r.id in unconfirmed.all;
+  // Outlives this inspection, so closing it or leaving the page keeps the lock.
+  const decisions = useDecisions();
+  const sent = decisions.all[r.id]?.status;
+  const busy = sent === "sending" || sent === "saved";
   // A failed, pending or paused refetch can still carry the last successful response.
   const checking = !inspection.isFetchedAfterMount || inspection.fetchStatus !== "idle";
   const data = !checking && inspection.isSuccess ? inspection.data : undefined;
   const failure = checking ? null : inspection.error;
   const mismatch = failure?.status === 409;
   // Allow closing during an ordinary recheck, but not after denial or during outage recovery.
-  const canClose = !overdue && !busy && !locked && (inspection.isSuccess || mismatch);
+  const canClose = !overdue && !sent && (inspection.isSuccess || mismatch);
   const ready = canClose && !!data;
   useEffect(() => {
     if (inspection.isError || overdue) setConfirming(false);
   }, [inspection.isError, overdue]);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   function current() {
     // A refetch can start before React commits the disabled button state.
@@ -152,24 +159,29 @@ function Inspection({ r, overdue, onSend, onUnconfirmed }: {
     // A burst of activations can reach this handler before React commits
     // the disabled fieldset. Claim the decision synchronously.
     // Recheck wall time synchronously in case the browser delayed our timer.
-    if (deciding.current || unconfirmed.has(r.id) || !canClose || pastDeadline(r)) return;
+    if (decisions.has(r.id) || !canClose || pastDeadline(r)) return;
     if ((action === "approve" || action === "release") && !current()) return;
-    deciding.current = true;
-    setBusy(true);
+    decisions.start(r.id, action, r.state);
     setError("");
     onSend();
     try {
       const receipt = await decideChange({ id: r.id, action, reason });
       if (receipt?.id !== r.id) throw new Error("Unconfirmed decision");
-      await client.invalidateQueries();
     } catch (e) {
       const refused = refusal(e);
-      if (refused) setError(refused);
-      else onUnconfirmed(action);
-    } finally {
-      deciding.current = false;
-      setBusy(false);
+      if (!refused) {
+        // Take focus only while the request is still open.
+        if (open.current) onUnconfirmed();
+        decisions.answer(r.id, "unknown");
+      } else if (open.current) {
+        setError(refused);
+        decisions.remove(r.id);
+      } else decisions.answer(r.id, "refused", refused);
+      return;
     }
+    // Stays locked until the inbox shows the result, even if that read fails.
+    decisions.answer(r.id, "saved");
+    await client.invalidateQueries();
   }
   return (
     <section className="space-y-3 mt-4 border-t pt-4">
@@ -234,8 +246,10 @@ function Inspection({ r, overdue, onSend, onUnconfirmed }: {
           ))}
         </>
       )}
-      {busy && <p role="status">Submitting decision…</p>}
-      {locked && <p>Check the status of your last decision before deciding again.</p>}
+      {busy && (
+        <p role="status">{sent === "saved" ? "Decision saved. Updating your inbox…" : "Submitting decision…"}</p>
+      )}
+      {sent === "unknown" && <p>Check the status of your last decision before deciding again.</p>}
       <fieldset disabled={!canClose} aria-busy={busy} className="flex flex-wrap gap-2">
         {r.state === "pending" && r.canReview && (
           <>
@@ -334,32 +348,40 @@ export function ApprovalInbox({
     [filter, setFilter] = useState(initial ? "all" : "open");
   const openFilter = useRef<HTMLButtonElement>(null);
   const client = useQueryClient();
-  const unconfirmed = useUnconfirmed();
-  const [notes, setNotes] = useState<Record<number, string>>({});
+  const decisions = useDecisions();
+  const [notes, setNotes] = useState<Record<number, Note>>({});
   const [checking, setChecking] = useState(0);
   const [failed, setFailed] = useState(0);
   const announce = useRef(0);
 
-  function settle(id: number, entry: Unconfirmed, now: ChangeReview | undefined) {
+  function settle(id: number, entry: Decision, now: ChangeReview | undefined) {
     // The Check status button goes away. Don't drop keyboard focus with it.
     if (document.activeElement?.closest(`#approval-outcome-${id}`)) announce.current = id;
-    unconfirmed.remove(id);
-    const note = !now
+    decisions.remove(id);
+    const text = !now
       ? `Request #${id} is no longer in your inbox.`
       : now.state === entry.from
         ? `Request #${id} is still ${now.state}. Your decision had not been recorded when we checked at ${formatDate(new Date().toISOString())}. You can decide again.`
         : `Request #${id} is now ${now.state}. Your decision was not sent again.`;
-    setNotes((old) => ({ ...old, [id]: note }));
+    setNotes((old) => ({ ...old, [id]: { text } }));
   }
-  // An ordinary refresh settles it too, but only by showing a different state.
-  // The same state may come from a read that started before the decision.
+  // An ordinary refresh settles an unknown outcome too, but only by showing a
+  // different state. The same state may come from a read that started before the
+  // decision. A decision still being sent stays locked whatever the inbox shows.
   useEffect(() => {
-    for (const [key, entry] of Object.entries(unconfirmed.all)) {
-      const now = reviews.find((r) => r.id === Number(key));
-      if (now?.state !== entry.from) settle(Number(key), entry, now);
+    for (const [key, entry] of Object.entries(decisions.all)) {
+      const id = Number(key);
+      const now = reviews.find((r) => r.id === id);
+      if (entry.status === "refused") {
+        decisions.remove(id);
+        setNotes((old) => ({ ...old, [id]: { text: `Request #${id}: ${entry.message}`, refused: true } }));
+      } else if (entry.status === "saved") {
+        const open = now && ["pending", "approved"].includes(now.state);
+        if (!open || now.state === past[entry.action]) decisions.remove(id);
+      } else if (entry.status === "unknown" && now?.state !== entry.from) settle(id, entry, now);
     }
-  }, [reviews, unconfirmed.all]);
-  async function check(id: number, entry: Unconfirmed) {
+  }, [reviews, decisions.all]);
+  async function check(id: number, entry: Decision) {
     setChecking(id);
     setFailed(0);
     try {
@@ -378,7 +400,8 @@ export function ApprovalInbox({
       setChecking(0);
     }
   }
-  const outcomes = [...new Set([...Object.keys(unconfirmed.all), ...Object.keys(notes)].map(Number))];
+  const unknown = Object.keys(decisions.all).filter((id) => decisions.all[Number(id)].status === "unknown");
+  const outcomes = [...new Set([...unknown, ...Object.keys(notes)].map(Number))];
   const asOf = useApprovalDeadlines(reviews);
   const inspected = reviews.find((r) => r.id === selected);
   // Decide from the inbox alone. Never ask the server about an unlisted ID, and
@@ -431,7 +454,7 @@ export function ApprovalInbox({
         ))}
       </div>
       {outcomes.map((id) => {
-        const entry: Unconfirmed | undefined = unconfirmed.all[id];
+        const entry = unknown.includes(String(id)) ? decisions.all[id] : undefined;
         return (
           <Outcome
             key={id}
@@ -523,9 +546,8 @@ export function ApprovalInbox({
               r={r}
               overdue={pastDeadline(r, asOf)}
               onSend={() => setNotes(({ [r.id]: _, ...rest }) => rest)}
-              onUnconfirmed={(action) => {
+              onUnconfirmed={() => {
                 announce.current = r.id;
-                unconfirmed.add(r.id, { action, from: r.state });
               }}
             />
           )}

@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.9.5] - 2026-12-30
+
+### Decisions in progress stay locked
+
+- A decision still being sent keeps its request locked when you close and reopen it, change the filter, switch tabs or visit another page. Previously its buttons could become available again. Other requests stay usable.
+- After the server confirms, the request stays locked until the inbox shows the result.
+- If the server refuses a decision after you closed the request, the inbox now shows that it was not saved. Previously the message was lost.
+- The lock is kept in memory only. Reloading the page or signing out clears it.
+
+---
+
 ## [3.9.4] - 2026-12-30
 
 ### Unconfirmed approval decisions

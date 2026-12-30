@@ -461,6 +461,196 @@ for (const actor of ["reviewer", "requester"] as const) {
   });
 }
 
+const requestCard = (page: Page, id: number) =>
+  page
+    .getByRole("heading", { name: new RegExp(`^#${id} · Script job`) })
+    .locator('xpath=ancestor::*[contains(@class, "glass-panel")][1]');
+// Moves within the app, as its own links do. A page load would start afresh.
+const visit = (page: Page, path: string) => page.evaluate((to) => history.pushState(null, "", to), path);
+
+for (const actor of ["reviewer", "requester"] as const) {
+  const reviewing = actor === "reviewer";
+  const action = reviewing ? "approve" : "release";
+  test(`an unfinished ${action} keeps only that request locked while moving around`, async ({ page }) => {
+    const api = createTransport(reviewing ? "pending" : "approved");
+    api.addRequest();
+    await signIn(page, api, actor);
+    await page.goto("/governance?tab=approvals&review=7");
+    const main = page.getByRole("main");
+    const first = requestCard(page, 7);
+    const second = requestCard(page, 8);
+    const reason = page.getByRole("textbox", { name: "Decision reason" });
+    const primary = button(page, reviewing ? "Approve" : "Release approved change");
+    const alternative = button(page, reviewing ? "Reject" : "Withdraw");
+    if (reviewing) await reason.fill("Checked the proposal");
+    await expect(primary).toBeEnabled();
+    const finish = api.queueDecision(7);
+    const sent = {
+      actor,
+      path: "/api/governance/decision",
+      body: { id: 7, action, reason: reviewing ? "Checked the proposal" : "" },
+    };
+    const inspect = async (card: Locator) => {
+      await card.getByRole("button", { name: "Inspect change" }).press("Enter");
+      await expect(card.getByText("Branch names", { exact: true })).toBeVisible();
+    };
+    const locked = async (label = "Submitting decision…") => {
+      await expect(first.getByText(reviewing ? /^pending · Expires/i : /^approved · Expires/i)).toBeVisible();
+      await expect(first.getByText(label, { exact: true })).toBeVisible();
+      for (const control of [primary, alternative]) {
+        await expect(control).toBeDisabled();
+        await control.evaluate((element: HTMLButtonElement) => element.click());
+      }
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    };
+    let inbox: (() => void) | undefined;
+    try {
+      await primary.press("Enter");
+      if (!reviewing) await button(page, "Start approved change").press("Enter");
+      await expect.poll(() => api.writes).toEqual([sent]);
+      await locked();
+
+      // Close and reopen, change the filter, open another tab, leave the page.
+      await first.getByRole("button", { name: "Close" }).press("Enter");
+      await inspect(first);
+      await locked();
+      await button(page, reviewing ? "Needs my review" : "My requests").press("Enter");
+      await locked();
+      await button(page, "Findings").press("Enter");
+      await expect(first).toHaveCount(0);
+      await button(page, "Approvals").press("Enter");
+      await inspect(first);
+      await locked();
+      await visit(page, "/changes");
+      await expect(page.getByRole("heading", { name: "Runbooks & changes" })).toBeVisible();
+      await visit(page, "/governance?tab=approvals");
+      await inspect(first);
+      await locked();
+      expect(api.writes).toEqual([sent]);
+
+      // The other request can still be decided, which also refreshes the inbox.
+      await inspect(second);
+      await expect(main.getByText("Submitting decision…")).toHaveCount(0);
+      if (reviewing) await reason.fill("Not this week");
+      await alternative.press("Enter");
+      await expect(second).toHaveCount(0);
+      const other = {
+        actor,
+        path: "/api/governance/decision",
+        body: reviewing
+          ? { id: 8, action: "reject", reason: "Not this week" }
+          : { id: 8, action: "withdraw", reason: "" },
+      };
+      expect(api.writes).toEqual([sent, other]);
+      await inspect(first);
+      await locked();
+
+      // Confirmed while on another page. The inbox copy from before the
+      // decision must not unlock it on return.
+      await visit(page, "/changes");
+      await expect(page.getByRole("heading", { name: "Runbooks & changes" })).toBeVisible();
+      inbox = api.holdInbox();
+      const reply = page.waitForResponse("**/api/governance/decision");
+      finish();
+      await (await reply).finished();
+      await visit(page, "/governance?tab=approvals&review=7");
+      await expect(first.getByText("Branch names", { exact: true })).toBeVisible();
+      await locked("Decision saved. Updating your inbox…");
+      inbox();
+      await expect(first.getByText(reviewing ? /^approved · Expires/i : /^released\s*$/i)).toBeVisible();
+      await expect(main.getByText("Decision saved. Updating your inbox…")).toHaveCount(0);
+      await expect(primary).toHaveCount(0);
+      expect(api.writes).toEqual([sent, other]);
+      expect(
+        await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state])),
+      ).not.toMatch(/approval-decisions|Checked the proposal/);
+    } finally {
+      finish();
+      inbox?.();
+    }
+  });
+}
+
+for (const away of ["another request", "another page"]) {
+  test(`a refusal that arrives while on ${away} is still shown and unlocks the request`, async ({ page }) => {
+    const api = createTransport("pending");
+    api.addRequest();
+    await signIn(page, api, "reviewer");
+    await page.goto("/governance?tab=approvals&review=7");
+    const main = page.getByRole("main");
+    const reason = page.getByRole("textbox", { name: "Decision reason" });
+    await reason.fill("Checked the proposal");
+    api.loseDecision(7, "refused");
+    const finish = api.queueDecision(7);
+    try {
+      await button(page, "Approve").press("Enter");
+      await expect(main.getByText("Submitting decision…")).toBeVisible();
+      if (away === "another page") {
+        await visit(page, "/changes");
+        await expect(page.getByRole("heading", { name: "Runbooks & changes" })).toBeVisible();
+      } else {
+        await requestCard(page, 8).getByRole("button", { name: "Inspect change" }).press("Enter");
+        await expect(reason).toBeEnabled();
+        await reason.fill("Still reading");
+      }
+    } finally {
+      finish();
+    }
+    const refusal = main.getByRole("alert").filter({
+      hasText: "Request #7: Your decision was not saved. Request closed or expired.",
+    });
+    if (away === "another page") await visit(page, "/governance?tab=approvals");
+    await expect(refusal).toBeVisible();
+    if (away === "another request") {
+      // News about one request must not interrupt typing in another.
+      await expect(reason).toBeFocused();
+      await expect(reason).toHaveValue("Still reading");
+    }
+    await requestCard(page, 7).getByRole("button", { name: "Inspect change" }).press("Enter");
+    await expect(reason).toBeEnabled();
+    await reason.fill("Checked again");
+    await expect(button(page, "Approve")).toBeEnabled();
+    expect(api.writes).toHaveLength(1);
+    await button(page, "Approve").press("Enter");
+    await expect(requestCard(page, 7).getByText(/^approved · Expires/i)).toBeVisible();
+    await expect(refusal).toHaveCount(0);
+    expect(api.writes).toHaveLength(2);
+    await fitsPage(page);
+  });
+}
+
+test("a confirmation lost while on another page is explained on return", async ({ page }) => {
+  const api = createTransport("pending");
+  await signIn(page, api, "reviewer");
+  await page.goto("/governance?tab=approvals&review=7");
+  const main = page.getByRole("main");
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("Checked the proposal");
+  api.loseDecision(7, "reply");
+  const finish = api.queueDecision(7);
+  let inbox: (() => void) | undefined;
+  try {
+    await button(page, "Approve").press("Enter");
+    await expect(main.getByText("Submitting decision…")).toBeVisible();
+    await visit(page, "/changes");
+    await expect(page.getByRole("heading", { name: "Runbooks & changes" })).toBeVisible();
+    inbox = api.holdInbox();
+    const failed = page.waitForEvent("requestfailed");
+    finish();
+    await failed;
+    await visit(page, "/governance?tab=approvals&review=7");
+    await expect(main.getByRole("heading", { name: "We can’t tell if request #7 was approved" })).toBeVisible();
+    await expect(button(page, "Approve")).toBeDisabled();
+    inbox();
+    await expect(
+      main.getByText("Request #7 is now approved. Your decision was not sent again."),
+    ).toBeVisible();
+    expect(api.writes).toHaveLength(1);
+  } finally {
+    finish();
+    inbox?.();
+  }
+});
+
 for (const [actor, action, loss] of [
   ["reviewer", "approve", "reply"],
   ["reviewer", "reject", "gateway"],

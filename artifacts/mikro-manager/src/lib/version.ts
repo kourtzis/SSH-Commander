@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.9.4";
+export const APP_VERSION = "3.9.5";
 export const APP_VERSION_DATE = "2026-12-30";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.9.5",
+    date: "2026-12-30",
+    sections: [
+      {
+        title: "Decisions in progress stay locked",
+        items: [
+          "A decision still being sent keeps its request locked when you close it, switch tabs or visit another page. Other requests stay usable.",
+          "If the server refuses a decision after you closed the request, the inbox now tells you it was not saved.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.9.4",
     date: "2026-12-30",

@@ -135,7 +135,8 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 
 ## Versioning
 
-- Current version: `3.9.4` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- Current version: `3.9.5` (root `package.json`, all three `artifacts/*/package.json` manifests, `VERSION`, in-app `version.ts` and date). Synchronize both changelogs, README and this version note for every release.
+- v3.9.5: Keep a sent decision in memory per account and request, not in the opened inspection. After a confirmed reply, unlock only when the inbox shows the result. Show a refusal that arrives after the inspection closed, without taking focus. Never write decisions to browser storage.
 - v3.9.4: Only a 4xx reply (except 408) proves an approval decision was refused. Treat every other failure as unknown, lock that request for the account and never resend. Unlock on a changed state or on an inbox read that started after the failure, not on an earlier read showing the same state.
 - v3.9.3: Decide that a linked approval is unavailable only from a freshly loaded inbox. Use the same words for hidden and nonexistent requests, never repeat the requested ID and never inspect an ID the inbox does not list. Accounts without approval access get the same notice without loading an inbox.
 - v3.9.2: Topology filters, view and the opened device live in that visit's own history entry, tagged with the account and its access revision. Merge into the existing history state, never write to another page's entry and keep an active filter listed when nothing matches it.

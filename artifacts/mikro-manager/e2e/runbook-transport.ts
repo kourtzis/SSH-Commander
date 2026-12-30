@@ -237,6 +237,7 @@ export function createTransport(
     else failures.set(id, status);
   }
   const held = new Map<number, Promise<void>>();
+  const queued = new Map<number, Promise<void>>();
   const decisions = new Map<number, Promise<void>>();
   const inbox = new Map<number, Promise<void>>();
   const losses = new Map<number, DecisionLoss>();
@@ -251,9 +252,8 @@ export function createTransport(
   function resolve(actor: Actor, method: string, path: string, body?: unknown) {
     const mine = actor === "requester";
     const listed = mine || actor === "reviewer" ? changes : [];
-    const change = changes[0];
-    const summary = change?.summary;
     if (method === "GET") {
+      const inspected = changes.find((c) => path === `/api/governance/reviews/${c.summary.reviewId}`);
       const device = topology.devices.find((d) =>
         [`/api/routers/${d.id}/overview`, `/api/fleet/devices/${d.id}`].includes(path),
       );
@@ -324,12 +324,13 @@ export function createTransport(
               }),
             ),
           };
-        case `/api/governance/reviews/${summary?.reviewId}`:
+        case `/api/governance/reviews/${inspected?.summary.reviewId}`: {
+          const { summary, plan } = inspected!;
           return {
             name: summary.title,
             risk: `Change #${summary.id} · ${summary.title} v${summary.version} · template #12 revision 3.`,
-            settings: { rollout: change.plan.settings },
-            targets: change.plan.devices.map(({ id, name, address, before, after }) => ({
+            settings: { rollout: plan.settings },
+            targets: plan.devices.map(({ id, name, address, before, after }) => ({
               id,
               name,
               address,
@@ -337,12 +338,12 @@ export function createTransport(
               change: `/system identity set ${after}`,
             })),
           } satisfies ChangeInspection;
+        }
       }
       const found = changes.find((c) => path === `/api/orchestration/changes/${c.summary.id}`);
       if (found) return found;
     }
     if (method === "POST") {
-      writes.push({ actor, path, body });
       if (mine && path === "/api/orchestration/books") {
         const saved = {
           ...original,
@@ -361,7 +362,9 @@ export function createTransport(
         changes.unshift(next);
         return { id: next.summary.id };
       }
+      const change = changes.find((c) => c.summary.reviewId === (body as ChangeDecision).id);
       if (change && path === "/api/governance/decision") {
+        const { summary } = change;
         const { id, action, reason } = body as ChangeDecision;
         // Only a confirmed mismatch permits closing an uninspectable request.
         const failure = failures.get(id);
@@ -392,6 +395,8 @@ export function createTransport(
     throw new Error(`Unexpected simulated request: ${actor} ${method} ${path}`);
   }
   async function respond(actor: Actor, method: string, path: string, body?: unknown) {
+    // Recorded on arrival, whatever happens to the request or its reply.
+    if (method === "POST") writes.push({ actor, path, body });
     if (method === "GET" && path === "/api/governance") {
       await inbox.get(0);
       if (inboxDown) return { status: 503, json: { error: "Service unavailable." } };
@@ -400,14 +405,12 @@ export function createTransport(
       const { id } = body as ChangeDecision;
       const loss = losses.get(id);
       losses.delete(id);
-      if (loss === "request" || loss === "refused") {
-        writes.push({ actor, path, body });
-        return loss === "request" ? "dropped" : { status: 403, json: { error: "Request closed or expired." } };
-      }
-      if (loss) {
-        resolve(actor, method, path, body);
-        return loss === "reply" ? "dropped" : { status: 502, json: { error: "Bad gateway" } };
-      }
+      await queued.get(id);
+      const json = loss === "request" || loss === "refused" ? null : resolve(actor, method, path, body);
+      await decisions.get(id);
+      if (loss === "refused") return { status: 403, json: { error: "Request closed or expired." } };
+      if (loss === "gateway") return { status: 502, json: { error: "Bad gateway" } };
+      return loss ? "dropped" : { status: 200, json };
     }
     const inspection = /^\/api\/governance\/reviews\/(\d+)$/.exec(path);
     if (method === "GET" && inspection) {
@@ -416,19 +419,20 @@ export function createTransport(
       const status = failures.get(id);
       if (status) return { status, json: { error: inspectionErrors[status] } };
     }
-    // Unlike an inspection, a slow decision has already reached the server.
-    // Record and apply every POST immediately; only delay delivering its reply.
-    const json = resolve(actor, method, path, body);
-    if (method === "POST" && path === "/api/governance/decision") {
-      await decisions.get((body as ChangeDecision).id);
-    }
-    return { status: 200, json };
+    return { status: 200, json: resolve(actor, method, path, body) };
   }
   return {
     respond,
     writes,
     holdInspection: (id: number) => hold(held, id),
+    // The server has saved the decision. Only its reply is late.
     holdDecision: (id: number) => hold(decisions, id),
+    // The server has the decision but has not saved it, so the inbox is unchanged.
+    queueDecision: (id: number) => hold(queued, id),
+    // A second open request, #8, listed above #7.
+    addRequest() {
+      changes.unshift(record(original, { bookId: original.id, sourceId: 4, values: { node: "north-old" } }));
+    },
     holdInbox: () => hold(inbox, 0),
     expires,
     expireReview(id: number) {
