@@ -5301,7 +5301,7 @@ export const ListBackupsResponse = zod.object({
 });
 
 /**
- * Reads saved metadata only. Recent failures count failed attempts still saved for today and the six days before it, in the requested time zone. They are not a complete run log. Deleted attempts are missing, and an unchanged success only updates the last success, so the counts cannot show whether failures were consecutive. Devices are listed by name. With status repeated, those with the most failedDays come first, then the most failedAttempts, then by name.
+ * Reads saved metadata only. Recent failures count failed attempts still saved for today and the six days before it, in the requested time zone. They are not a complete run log. Deleted attempts are missing, and an unchanged success only updates the last success, so the counts cannot show whether failures were consecutive. Devices are listed by name. With status overdue, those with the oldest lastSuccessAt come first, then by name. With status repeated, those with the most failedDays come first, then the most failedAttempts, then by name.
  * @summary Read configuration backup coverage for the current inventory
  */
 export const getBackupCoverageQueryGroupRegExp = new RegExp(

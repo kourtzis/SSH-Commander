@@ -21,3 +21,11 @@ Only Chromium is installed here, at the path in `REPLIT_PLAYWRIGHT_CHROMIUM_EXEC
 **Why:** the installed browser version differs from the one the test package expects, so the unmodified config finds no browser.
 
 **How to apply:** make a temporary config under the web app's ignored `.cache/` that imports the project config, sets `launchOptions.executablePath` and keeps only the `phone`, `tablet` and `desktop` projects. Say that Firefox and WebKit were not run.
+
+## Splitting the suite, and slow machines
+
+If the suite is run in parts, keep one split for the whole run and compare the `--list` output of the parts with the full list before saying everything ran.
+
+**Why:** on 2026-12-31, repeating unfinished thirds as ninths left 23 tests unrun, although every part reported success.
+
+**How to apply:** if unit or browser tests time out on unrelated pages, look at the steal value in `top`, because other machines can take the processor time. Then repeat them with two workers. The minute-by-minute scheduler calendar test is the first server test to exceed its 5-second limit.

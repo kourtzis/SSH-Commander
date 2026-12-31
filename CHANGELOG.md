@@ -12,6 +12,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Devices that have gone longest without a backup come first
+
+- **Overdue** in **Backups → Coverage** now [lists the device with the oldest last successful capture first](README.md#configuration-backup-coverage), then by name. Before, a device last backed up three months ago could be listed after devices that were one hour late.
+- The order covers all matching devices in the selected group, not just the current page, and the page says which order is used. Update the API and web app together. Until both are updated, **Overdue** can report itself as unavailable. No database changes.
+
 ### Back up devices straight from Coverage
 
 - Select devices in **Backups → Coverage** and choose [**Back up**](README.md#back-up-devices-from-coverage). A question names the devices and says they will be contacted. Nothing starts until you confirm it.
@@ -21,7 +26,7 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ### Devices with the most backup failures come first
 
-- **Failed on 2+ days** in **Backups → Coverage** now [lists the worst devices first](README.md#configuration-backup-coverage): most affected days, then most failed attempts, then name. Before, a device that failed every day could be on the last page. Every other status is still sorted by name.
+- **Failed on 2+ days** in **Backups → Coverage** now [lists the worst devices first](README.md#configuration-backup-coverage): most affected days, then most failed attempts, then name. Before, a device that failed every day could be on the last page.
 - The order covers all matching devices in the selected group, not just the current page, and the page says which order is used. Update the API and web app together. Until both are updated, **Failed on 2+ days** can report itself as unavailable. No database changes.
 
 ### Table headings readable in the light theme

@@ -96,6 +96,11 @@ export function completeSnapshot(
       (status === "repeated" &&
         above &&
         (d.failedDays - above.failedDays || d.failedAttempts - above.failedAttempts) > 0) ||
+      // The same for the longest wait. How names sort depends on the database, so
+      // the name order of equal times can't be checked here.
+      (status === "overdue" &&
+        above &&
+        Date.parse(d.lastSuccessAt!) < Date.parse(above.lastSuccessAt!)) ||
       (["current", "overdue", "never"].includes(status) && status !== d.freshness)
     )
       return null;

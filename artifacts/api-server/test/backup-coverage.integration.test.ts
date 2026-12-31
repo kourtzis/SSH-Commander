@@ -306,6 +306,62 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       const shrunk = await athens("&status=repeated&page=2");
       expect(shrunk).toMatchObject({ total: 25, page: 1, pages: 1 });
       expect(ids(shrunk)).toEqual(moved.slice(4));
+      // Overdue: the longest time since the last successful capture comes first.
+      await db.delete(backups);
+      const base = hoursAgo(72);
+      const capture = (device: typeof a, days: number, micros = 0) => ({
+        ...evidence(device, 0),
+        createdAt: sql`${base.toISOString()}::timestamptz-${days * 24}*interval '1 hour'+${micros}*interval '1 microsecond'`,
+      });
+      await db.insert(backups).values([
+        capture(fleet[27], 90),
+        // The oldest version of all, but it was confirmed unchanged later.
+        { ...capture(fleet[26], 200), lastSeenAt: capture(fleet[26], 40).createdAt },
+        // A failed attempt since then does not make the last capture newer.
+        capture(c, 30),
+        evidence(c, 1, true),
+        // Only the latest of several captures counts.
+        capture(fleet[25], 300),
+        capture(fleet[25], 10),
+        capture(b, 5),
+        // The page boundary falls between equal times. Save the last one first.
+        // Microseconds are not returned, so they cannot separate two devices.
+        ...tied.map((device, i) => capture(device, 0, (tied.length - i) % 3)).reverse(),
+        // One hour late, and one that is not late at all.
+        evidence(fleet[24], 25),
+        evidence(fleet[23], 1),
+      ]);
+      const waiting = [fleet[27], fleet[26], c, fleet[25], b, ...tied, fleet[24]].map((device) => device.id);
+      const longest = await athens("&status=overdue");
+      expect(longest).toMatchObject({ total: 29, page: 1, pages: 2, overall: { total: 30, current: 1, overdue: 29 } });
+      expect(ids(longest)).toEqual(waiting.slice(0, 25));
+      expect(longest.items[2]).toMatchObject({ latestFailed: true, freshness: "overdue" });
+      expect(new Set(longest.items.slice(5).map((i) => String(i.lastSuccessAt)))).toEqual(new Set([base.toISOString()]));
+      expect(ids(await athens("&status=overdue&page=2"))).toEqual(waiting.slice(25));
+      // Again a group is ranked first and paged second, also when it is nested.
+      expect(ids(await athens(`&status=overdue&group=${parent.id}`))).toEqual([c.id, b.id, a.id]);
+      expect(ids(await athens(`&status=overdue&group=${child.id}`))).toEqual([c.id, a.id]);
+      const alone = waiting.filter((id) => ![a.id, b.id, c.id].includes(id));
+      expect(ids(await athens("&status=overdue&group=ungrouped"))).toEqual(alone.slice(0, 25));
+      expect(ids(await athens("&status=overdue&group=ungrouped&page=2"))).toEqual(alone.slice(25));
+      // The same times do not change the order of a list that is sorted by name.
+      expect(ids(await athens())).toEqual(named.slice(0, 25));
+      // Page 1 was read, and then a device on it is backed up without a change.
+      // It leaves the list, so page 2 starts one device later than before.
+      await db.execute(sql`update config_backups set last_seen_at=now() where router_id=${c.id} and status='success'`);
+      const left = waiting.filter((id) => id !== c.id);
+      const next = await athens("&status=overdue&page=2");
+      expect(next).toMatchObject({ total: 28, page: 2, pages: 2, overall: { current: 2, overdue: 28 } });
+      expect(ids(next)).toEqual(left.slice(25));
+      expect(ids(await athens("&status=overdue"))).toEqual(left.slice(0, 25));
+      expect(ids(await athens(`&status=overdue&group=${parent.id}`))).toEqual([b.id, a.id]);
+      // Current devices stay in name order, although this one is the newest.
+      expect(ids(await athens("&status=current"))).toEqual([c.id, fleet[23].id]);
+      // A new version for the first device leaves one page, which answers for page 2.
+      await db.insert(backups).values(evidence(fleet[27], 0));
+      const onePage = await athens("&status=overdue&group=ungrouped&page=2");
+      expect(onePage).toMatchObject({ total: 25, page: 1, pages: 1 });
+      expect(ids(onePage)).toEqual(alone.slice(1));
       await db.execute(sql`delete from routers where id in (${annex.id},${sameName.id})`);
       who = scoped.id;
       await get("/coverage?status=repeated&zone=Europe/Athens", 403);

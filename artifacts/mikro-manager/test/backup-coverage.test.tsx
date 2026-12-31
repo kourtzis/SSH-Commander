@@ -114,8 +114,40 @@ it("accepts repeated failures only in the order that the page describes", () => 
   expect(check("repeated", counted([7, 7], [3, 4], [3, 3], [2, 9], [2, 2], [2, 2]))).not.toBeNull();
   for (const items of [counted([2, 9], [3, 3]), counted([3, 3], [3, 4]), counted([4, 4], [2, 2], [2, 3])]) {
     expect(check("repeated", items)).toBeNull();
-    // Every other filter is listed by name, so its counts can come in any order.
+    // Latest failures are listed by name, so their counts can come in any order.
     expect(check("failed", items)).not.toBeNull();
+  }
+});
+
+it("accepts overdue devices only with the oldest last success first", () => {
+  const check = (status: "overdue" | "all", times: string[]) => {
+    const n = times.length;
+    const counts = { total: n, current: 0, overdue: n, never: 0, failed: n, repeated: n };
+    return completeSnapshot(
+      {
+        ...result(new URLSearchParams({ status })),
+        overall: counts,
+        groups: [{ key: "ungrouped", name: "Ungrouped", counts }],
+        pages: 1,
+        total: n,
+        items: times.map((lastSuccessAt, i) => ({ ...first, id: i + 1, freshness: "overdue", lastSuccessAt })),
+      },
+      { group: "all", status, page: 1, zone },
+    );
+  };
+  const [oldest, older, late] = ["2026-09-29T04:00:00.000Z", "2026-12-20T04:00:00.000Z", "2026-12-28T09:00:00.000Z"];
+  expect(check("overdue", [oldest, older, older, late])).not.toBeNull();
+  // The same instant in another zone is an equal time, whatever the text says.
+  expect(check("overdue", [older, "2026-12-20T02:00:00-02:00", older])).not.toBeNull();
+  for (const times of [
+    [late, oldest],
+    [oldest, late, older],
+    [older, late, late, oldest],
+    [older, "2026-12-20T03:59:59.999Z"],
+  ]) {
+    expect(check("overdue", times)).toBeNull();
+    // The full list is in name order, so its times can come in any order.
+    expect(check("all", times)).not.toBeNull();
   }
 });
 
@@ -128,6 +160,10 @@ afterEach(() => {
 const wait = (fn: () => void) => vi.waitFor(fn, { interval: 20, timeout: 4000 });
 const text = () => document.querySelector("main")?.textContent ?? "";
 const click = (selector: string) => document.querySelector<HTMLElement>(selector)!.click();
+const names = () =>
+  [...document.querySelectorAll('ul[aria-label="Matching devices"] > li')].map(
+    (row) => row.querySelector("p")!.textContent,
+  );
 const button = (name: string) =>
   [...document.querySelectorAll("main button")].find((b) => b.textContent?.trim() === name)!;
 function choose(index: number, value: string) {
@@ -287,10 +323,6 @@ it("says which order is used and follows the server when a count changes between
       <BackupCoverage viewerId={7} />
     </QueryClientProvider>,
   );
-  const names = () =>
-    [...document.querySelectorAll('ul[aria-label="Matching devices"] > li')].map(
-      (row) => row.querySelector("p")!.textContent,
-    );
   const byName = "Sorted by name";
   const byFailures = "Most affected days first, then most failed attempts, then name";
   await wait(() => expect(text()).toContain("26 matching · Page 1 of 2"));
@@ -317,6 +349,82 @@ it("says which order is used and follows the server when a count changes between
   choose(1, "never");
   await wait(() => expect(text()).toContain("No devices match"));
   expect(text()).not.toContain(byName);
+});
+
+it("lists the longest wait first and follows the server when a device is backed up between pages", async () => {
+  // Names run against the times: Site 27 has waited longest. Sites 01 to 25 are equal.
+  const day = 86_400_000;
+  const device = (id: number, days: number) => {
+    const at = new Date(Date.parse(asOf) - days * day).toISOString();
+    return {
+      ...first,
+      id,
+      name: `Site ${String(id).padStart(2, "0")}`,
+      freshness: days > 1 ? "overdue" : "current",
+      latestFailed: false,
+      lastSuccessAt: at,
+      attemptId: first.lastSuccessId,
+      attemptAt: at,
+      failedAttempts: 0,
+      failedDays: 0,
+    };
+  };
+  let named = Array.from({ length: 27 }, (_, i) => device(i + 1, i === 26 ? 90 : i === 25 ? 30 : 2));
+  // A server from before this change still sorts overdue devices by name.
+  let outdated = false;
+  vi.stubGlobal("fetch", async (path: string) => {
+    const params = new URL(path, location.origin).searchParams;
+    const page = Number(params.get("page"));
+    const overdue = named.filter((d) => d.freshness === "overdue");
+    if (!outdated) overdue.sort((a, b) => Date.parse(a.lastSuccessAt) - Date.parse(b.lastSuccessAt));
+    const matches = params.get("status") === "overdue" ? overdue : named;
+    const pages = Math.ceil(matches.length / 25);
+    const current = named.length - overdue.length;
+    const counts = { total: 27, current, overdue: overdue.length, never: 0, failed: 0, repeated: 0 };
+    return Response.json({
+      ...result(params),
+      overall: counts,
+      groups: [{ key: "ungrouped", name: "Ungrouped", counts }],
+      page: Math.min(page, pages),
+      pages,
+      total: matches.length,
+      items: matches.slice((page - 1) * 25, page * 25),
+    });
+  });
+  history.replaceState(null, "", "/backups?tab=coverage");
+  root = createRoot(document.body.appendChild(document.createElement("main")));
+  root.render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BackupCoverage viewerId={7} />
+    </QueryClientProvider>,
+  );
+  const byAge = "Oldest last successful capture first, then name";
+  const site = (from: number, to: number) => named.slice(from - 1, to).map((d) => d.name);
+  await wait(() => expect(text()).toContain("27 matching · Page 1 of 2"));
+  expect(names()).toEqual(site(1, 25));
+  expect(text()).toContain("Sorted by name");
+  expect(text()).not.toContain(byAge);
+  choose(1, "overdue");
+  await wait(() => expect(text()).toContain(byAge));
+  expect(text()).not.toContain("Sorted by name");
+  expect(names()).toEqual(["Site 27", "Site 26", ...site(1, 23)]);
+  // Site 27 is backed up while page 2 is opening, so Site 24 moves to page 1.
+  named = [...named.slice(0, 26), device(27, 0)];
+  button("Next").click();
+  await wait(() => expect(text()).toContain("26 matching · Page 2 of 2"));
+  expect(names()).toEqual(["Site 25"]);
+  expect(text()).toContain(byAge);
+  button("Previous").click();
+  await wait(() => expect(names()).toEqual(["Site 26", ...site(1, 24)]));
+  // Never show a list in another order under this heading.
+  named = [device(1, 2), device(2, 90), ...named.slice(2)];
+  outdated = true;
+  button("Refresh").click();
+  await wait(() => expect(text()).toContain("Coverage unavailable"));
+  expect(names()).toEqual([]);
+  outdated = false;
+  button("Refresh").click();
+  await wait(() => expect(names().slice(0, 3)).toEqual(["Site 02", "Site 26", "Site 01"]));
 });
 
 // Two pages of 26 devices, with every request to start backups recorded.

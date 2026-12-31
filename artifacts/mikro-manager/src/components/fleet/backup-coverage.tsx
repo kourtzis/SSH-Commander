@@ -30,6 +30,11 @@ const colors = {
   failed: "text-rose-400 [.light_&]:text-rose-800",
   repeated: "text-rose-400 [.light_&]:text-rose-800",
 };
+// The order that the server uses. Every status without one is sorted by name.
+const orders: Partial<Record<CoverageSelection["status"], string>> = {
+  overdue: "Oldest last successful capture first, then name",
+  repeated: "Most affected days first, then most failed attempts, then name",
+};
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 // The API sends dates without a time. Keep them from shifting to another day.
 const dayLabel = (date: string, options: Intl.DateTimeFormatOptions = {}) =>
@@ -331,9 +336,7 @@ export function BackupCoverage({ viewerId }: { viewerId: number }) {
                     </p>
                     {data.items.length > 0 && (
                       <p className="text-sm text-muted-foreground">
-                        {data.status === "repeated"
-                          ? "Most affected days first, then most failed attempts, then name"
-                          : "Sorted by name"}
+                        {orders[data.status] ?? "Sorted by name"}
                       </p>
                     )}
                   </div>

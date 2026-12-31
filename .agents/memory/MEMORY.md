@@ -12,6 +12,6 @@
 - [Browser keyboard checks](browser-keyboard-checks.md) — a hosted Space keypress can have an empty keydown; confirm native checkbox behavior in the browser suite.
 - [Drift comparison usability](drift-comparison.md) — preserve actionable masked setting names separately from the evidence used for inbox continuity.
 - [Text search matching](text-search-matching.md) — half-typed Greek capitals miss the full name unless final sigma is folded; database lowercasing can skip non-Latin letters.
-- [Browser suite under load](browser-suite-load.md) — run the runbook suite in the background with nothing beside it; repeat a whole-test timeout alone; only Chromium runs in Replit.
+- [Browser suite under load](browser-suite-load.md) — run the runbook suite in the background with nothing beside it; repeat a timeout alone; sleep loses the run; check split parts for gaps; only Chromium here.
 - [Access grants outlive devices](access-grants.md) — permissions can stay on an account whose devices were all deleted; check the device list for empty states.
 - [Saved target queries](saved-target-queries.md) — one removed ID makes a schedule skip every device; match records first, then count one page, or large histories time out.
