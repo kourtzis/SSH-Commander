@@ -47,6 +47,12 @@ at runtime; plain stdout JSON is also the correct behaviour for a container
 
 **How to apply:** Start an isolated test-only PostgreSQL instance and stop it in the same bounded shell run, including failure paths (an EXIT trap). Confirm it exited before closing a milestone. Never stop the application's database to clear an Agent status.
 
+Before starting a throwaway app server beside it, confirm its port is free and that a known test account can sign in.
+
+**Why:** Ports outside the configured workflow ports can already forward to the project's development API. A disposable server then fails to bind quietly, and the script talks to the real development data.
+
+**How to apply:** Probe each port first and stop if anything answers. A healthy `/api/healthz` alone does not prove it is the disposable server.
+
 When using a fresh cluster with default `initdb` options, specify the OS user's role explicitly for disposable socket clients (for example `createdb -U "$(id -un)" -h "$testSocket" …`).
 
 **Why:** In this workspace the PostgreSQL client's default role can differ from the cluster owner. Even a correctly isolated connection can fail with a missing role before the schema is created.

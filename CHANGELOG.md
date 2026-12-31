@@ -10,6 +10,13 @@ Versioning follows [Semantic Versioning](https://semver.org/):
 
 When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → `1.1.0`).
 
+## [Unreleased]
+
+### Runbooks affected by a template change
+
+- **Edit** and **Retire** in Job Templates now [list the runbook versions](docs/runbooks.md#check-runbooks-before-changing-a-template) tied to the current template revision, separately from versions that are already outdated. **Retire** opens this list first; the confirmation is a separate step.
+- The list is limited to your own runbooks and is read-only. It leaves runbooks, change requests and approvals unchanged and omits commands and inputs. No database changes.
+
 ---
 
 ## [3.15.1] - 2026-12-31

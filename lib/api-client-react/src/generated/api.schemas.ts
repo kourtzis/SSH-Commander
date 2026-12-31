@@ -313,6 +313,50 @@ export interface PersonalActionPage {
   attention: number;
 }
 
+/**
+ * Uses the current template revision, a different revision, or has no readable revision
+ */
+export type TemplateImpactVersionState =
+  (typeof TemplateImpactVersionState)[keyof typeof TemplateImpactVersionState];
+
+export const TemplateImpactVersionState = {
+  affected: "affected",
+  outdated: "outdated",
+  unknown: "unknown",
+} as const;
+
+export interface TemplateImpactVersion {
+  id: number;
+  /**
+   * Absent when the saved version has no title
+   * @maxLength 120
+   */
+  title?: string;
+  version: number;
+  /** Whether this is the newest version of its runbook */
+  latest: boolean;
+  /** Uses the current template revision, a different revision, or has no readable revision */
+  state: TemplateImpactVersionState;
+  templateRevision?: number;
+}
+
+export interface TemplateImpact {
+  templateId: number;
+  revision: number;
+  /** @minimum 0 */
+  affected: number;
+  /** @minimum 0 */
+  outdated: number;
+  /** @minimum 0 */
+  unknown: number;
+  /** @minimum 1 */
+  page: number;
+  /** @minimum 1 */
+  pages: number;
+  /** @maxItems 10 */
+  items: TemplateImpactVersion[];
+}
+
 export type RunbookSideSource =
   (typeof RunbookSideSource)[keyof typeof RunbookSideSource];
 
@@ -3434,6 +3478,25 @@ export const ListFleetInboxFilter = {
   open: "open",
   snoozed: "snoozed",
 } as const;
+
+export type GetTemplateImpactParams = {
+  /**
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  templateId: number;
+  /**
+   * The template revision being edited or retired
+   * @minimum 1
+   * @maximum 2147483647
+   */
+  revision: number;
+  /**
+   * @minimum 1
+   * @maximum 1000000
+   */
+  page?: number;
+};
 
 export type GetGroupsCounts200 = {
   [key: string]: {

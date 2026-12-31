@@ -199,6 +199,7 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
   - Pre-release: tagged as `-b1`, `-b2`, etc. (e.g., `1.1.0-b1`)
 - Higher increments reset lower numbers to zero (e.g., `1.0.5` → `1.1.0`)
 - All changes documented in `CHANGELOG.md`
+- Unreleased: Template impact is an owner-only, read-only list, including for administrators. Pin it to the revision being edited, keep it separate from the save and retire confirmation, and never rebind runbooks or read commands and inputs. Use `IMPACT_TEST_DB` only with a disposable socket-only `impact_test` database.
 
 ## Code Style
 

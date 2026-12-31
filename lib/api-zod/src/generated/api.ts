@@ -3197,6 +3197,75 @@ export const SaveJobTemplateResponse = zod.object({
 });
 
 /**
+ * Read-only page of the template owner's saved runbook versions. No commands, inputs, targets, validation strings or change requests.
+ * @summary List personal runbook versions that a template edit or retirement would affect
+ */
+export const getTemplateImpactQueryTemplateIdMax = 2147483647;
+
+export const getTemplateImpactQueryRevisionMax = 2147483647;
+
+export const getTemplateImpactQueryPageMax = 1000000;
+
+export const GetTemplateImpactQueryParams = zod.object({
+  templateId: zod.coerce
+    .number()
+    .min(1)
+    .max(getTemplateImpactQueryTemplateIdMax),
+  revision: zod.coerce
+    .number()
+    .min(1)
+    .max(getTemplateImpactQueryRevisionMax)
+    .describe("The template revision being edited or retired"),
+  page: zod.coerce
+    .number()
+    .min(1)
+    .max(getTemplateImpactQueryPageMax)
+    .optional(),
+});
+
+export const getTemplateImpactResponseAffectedMin = 0;
+
+export const getTemplateImpactResponseOutdatedMin = 0;
+
+export const getTemplateImpactResponseUnknownMin = 0;
+
+export const getTemplateImpactResponseItemsItemTitleMax = 120;
+
+export const getTemplateImpactResponseItemsMax = 10;
+
+export const GetTemplateImpactResponse = zod.object({
+  templateId: zod.number(),
+  revision: zod.number(),
+  affected: zod.number().min(getTemplateImpactResponseAffectedMin),
+  outdated: zod.number().min(getTemplateImpactResponseOutdatedMin),
+  unknown: zod.number().min(getTemplateImpactResponseUnknownMin),
+  page: zod.number().min(1),
+  pages: zod.number().min(1),
+  items: zod
+    .array(
+      zod.object({
+        id: zod.number(),
+        title: zod
+          .string()
+          .max(getTemplateImpactResponseItemsItemTitleMax)
+          .optional()
+          .describe("Absent when the saved version has no title"),
+        version: zod.number(),
+        latest: zod
+          .boolean()
+          .describe("Whether this is the newest version of its runbook"),
+        state: zod
+          .enum(["affected", "outdated", "unknown"])
+          .describe(
+            "Uses the current template revision, a different revision, or has no readable revision",
+          ),
+        templateRevision: zod.number().optional(),
+      }),
+    )
+    .max(getTemplateImpactResponseItemsMax),
+});
+
+/**
  * @summary Retire a reusable template
  */
 export const retireJobTemplatePathIdMax = 2147483647;

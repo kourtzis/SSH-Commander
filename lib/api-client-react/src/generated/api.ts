@@ -108,6 +108,7 @@ import type {
   GetScheduleCalendarParams,
   GetScheduleHistoryParams,
   GetShiftHandoverParams,
+  GetTemplateImpactParams,
   GoldenConfig,
   GoldenConfigInput,
   GoldenConfigUpdate,
@@ -179,6 +180,7 @@ import type {
   Snippet,
   SubmitRunbookInput,
   TargetPreview,
+  TemplateImpact,
   TemplateInput,
   TopologyEdit,
   TopologyInventory,
@@ -5187,6 +5189,104 @@ export const useSaveJobTemplate = <
 > => {
   return useMutation(getSaveJobTemplateMutationOptions(options));
 };
+
+/**
+ * Read-only page of the template owner's saved runbook versions. No commands, inputs, targets, validation strings or change requests.
+ * @summary List personal runbook versions that a template edit or retirement would affect
+ */
+export const getGetTemplateImpactUrl = (params: GetTemplateImpactParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/job-templates/impact?${stringifiedParams}`
+    : `/api/job-templates/impact`;
+};
+
+export const getTemplateImpact = async (
+  params: GetTemplateImpactParams,
+  options?: RequestInit,
+): Promise<TemplateImpact> => {
+  return customFetch<TemplateImpact>(getGetTemplateImpactUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetTemplateImpactQueryKey = (
+  params?: GetTemplateImpactParams,
+) => {
+  return [`/api/job-templates/impact`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetTemplateImpactQueryOptions = <
+  TData = Awaited<ReturnType<typeof getTemplateImpact>>,
+  TError = ErrorType<void>,
+>(
+  params: GetTemplateImpactParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTemplateImpact>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetTemplateImpactQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getTemplateImpact>>
+  > = ({ signal }) => getTemplateImpact(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getTemplateImpact>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetTemplateImpactQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getTemplateImpact>>
+>;
+export type GetTemplateImpactQueryError = ErrorType<void>;
+
+/**
+ * @summary List personal runbook versions that a template edit or retirement would affect
+ */
+
+export function useGetTemplateImpact<
+  TData = Awaited<ReturnType<typeof getTemplateImpact>>,
+  TError = ErrorType<void>,
+>(
+  params: GetTemplateImpactParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getTemplateImpact>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetTemplateImpactQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Retire a reusable template

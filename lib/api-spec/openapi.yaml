@@ -938,6 +938,29 @@ paths:
         "404": { description: Record unavailable }
         "409": { description: State or target selection changed }
         "429": { description: Rate limit exceeded }
+  /job-templates/impact:
+    get:
+      operationId: getTemplateImpact
+      tags: [jobs]
+      summary: List personal runbook versions that a template edit or retirement would affect
+      description: Read-only page of the template owner's saved runbook versions. No commands, inputs, targets, validation strings or change requests.
+      parameters:
+        - { name: templateId, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+        - { name: revision, in: query, required: true, description: The template revision being edited or retired, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 1000000 } }
+      responses:
+        "200":
+          description: Counts for all pages and one page of versions, affected versions first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TemplateImpact" }
+        "400": { description: Invalid selection }
+        "401": { description: Sign in required }
+        "403": { description: Full operator session required }
+        "404": { description: Template unavailable or retired }
+        "409": { description: The template has a different current revision }
+        "429": { description: Request limit reached }
+        "503": { description: Runbooks could not be checked }
   /job-templates/{id}:
     delete:
       operationId: retireJobTemplate
@@ -3197,6 +3220,31 @@ components:
         nextExpiry: { type: string, description: Earliest active deadline across all pages }
         checked: { type: integer, minimum: 0 }
         attention: { type: integer, minimum: 0 }
+    TemplateImpactVersion:
+      type: object
+      required: [id, version, latest, state]
+      properties:
+        id: { type: integer }
+        title: { type: string, maxLength: 120, description: Absent when the saved version has no title }
+        version: { type: integer }
+        latest: { type: boolean, description: Whether this is the newest version of its runbook }
+        state:
+          type: string
+          enum: [affected, outdated, unknown]
+          description: Uses the current template revision, a different revision, or has no readable revision
+        templateRevision: { type: integer }
+    TemplateImpact:
+      type: object
+      required: [templateId, revision, affected, outdated, unknown, page, pages, items]
+      properties:
+        templateId: { type: integer }
+        revision: { type: integer }
+        affected: { type: integer, minimum: 0 }
+        outdated: { type: integer, minimum: 0 }
+        unknown: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        pages: { type: integer, minimum: 1 }
+        items: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/TemplateImpactVersion' } }
     RunbookSide:
       type: object
       required: [id, version, source, snapshot]

@@ -20,6 +20,10 @@ The schedule check saves a job with **Save & Schedule**, edits the schedule that
 
 The menu section check changes sections in one browser, opens a second one on the same account, then signs in as someone else on the first. It also follows a link into a closed section and resets the layout. Run it by appending `navigation.spec.ts -g "menu sections"`.
 
+## Template impact
+
+`template-impact.spec.ts` walks the list by keyboard at each size, pages to the already outdated versions, opens and cancels the separate retirement confirmation, and checks that opening a runbook keeps an unsaved template edit. Any write fails the test. Append `template-impact.spec.ts` to `test:navigation` to run only this check.
+
 ## Runbooks and topology
 
 To run just the desktop and phone checks on all three engines:

@@ -8,6 +8,18 @@
 4. Choose health, compliance, before-review backup, post-change capture and notification settings. Review, change and output validation are mandatory. An optional stop records an explicit end. Pre-check failure can stop, notify and stop, or hold until the requester retries checks. No branch can jump back to a write. Validate and save; edit creates a revision, duplicate starts a separate series. Earlier versions keep their original configuration; rebind a new revision if the source template changed or was retired.
 5. Supply non-secret typed values and choose a local start (blank for now). Select **Preview change** and inspect every proposed setting and batch. Preview uses saved inventory only. `[not observed]` means missing, unsupported or unavailable evidence, not a blank value. No job, backup or approval is created until submission. Schedule a single future local time or submit now. A schedule starts checks, not an unattended configuration write.
 
+## Check runbooks before changing a template
+
+A runbook version stays tied to the template revision it was saved with. Every template save creates a new revision, so versions tied to the previous one can no longer be previewed. In **Batch Jobs → Job Templates**, check the effect first:
+
+- **Edit** shows **Runbooks using this template** above **Save template**. **Retire** opens the same list before the separate confirmation. New and duplicated templates have no list because no runbook uses them yet.
+- **Affected by this change** lists versions tied to the current revision. **Already outdated** versions use another revision and cannot be previewed now. **Revision not recorded** means the saved version has no readable revision; it cannot be previewed either. Counts cover all pages, with 10 versions per page and affected versions first. Each row says whether it is the latest version of its runbook.
+- Select a runbook to open it in a new tab without losing your template edits. After saving the template, edit the runbook and choose **Bind current revision**. After retiring it, choose another template. Nothing is rebound automatically.
+- Open change requests made from an affected version fail their next check after the template changes. The list does not count or change these requests, their approvals or any runbook.
+- The check is advice, not a gate. If it cannot load, or another tab saved a newer revision, the panel says so and hides earlier results. Saving still rejects an outdated revision; retiring is still possible.
+
+`GET /api/job-templates/impact?templateId=4&revision=2&page=1` needs a full browser session and covers only your own templates and runbooks, including when signed in as administrator. It returns titles, version numbers and template revisions, not commands, inputs or targets.
+
 ## Compare saved versions
 
 In **Automation → Runbooks & changes → Library**, open **Compare versions** on a runbook with at least two revisions. The comparison starts with the last two saved versions. Choose any two in the same series, including the same version twice. **From** is the reference; **To** is the candidate. Switching them reverses additions and removals. A duplicate starts a different series.

@@ -7,9 +7,14 @@ import {
   PreviewTemplateRunBody,
   StartTemplateRunBody,
   ControlRolloutBody,
+  GetTemplateImpactQueryParams,
+  GetTemplateImpactResponse,
 } from "@workspace/api-zod";
 import { getCurrentUser, requireAuth } from "../lib/auth.js";
 import { logAudit } from "../lib/audit.js";
+import { denied, grantList } from "../lib/governance/access.js";
+import { childLogger } from "../lib/logger.js";
+import { templateImpact } from "../lib/orchestration/template-impact.js";
 import { PolicyError, validateDefinition } from "../lib/rollout-policy.js";
 import { command } from "../lib/rollouts.js";
 import { launch, preview } from "../lib/template-launch.js";
@@ -40,6 +45,31 @@ router.get("/job-templates", async (req, res) => {
       .where(active(actor.id))
       .orderBy(table.id),
   );
+});
+// Runbooks need a full browser session, so this read does too, even though
+// tokens can list templates. It never blocks or performs a save or retirement.
+router.get("/job-templates/impact", async (req, res): Promise<void> => {
+  res.set("Cache-Control", "private, no-store");
+  const actor = await user(req);
+  if ((req as any).apiTokenAuth || (await grantList(actor))) throw denied();
+  const parsed = GetTemplateImpactQueryParams.strict().safeParse(req.query);
+  if (
+    !parsed.success ||
+    !Object.values(req.query).every((v) => typeof v === "string" && /^[1-9]\d{0,9}$/.test(v))
+  )
+    throw new PolicyError("Choose a valid template revision and page.", 400);
+  const { templateId, revision, page } = parsed.data;
+  try {
+    res.json(GetTemplateImpactResponse.parse(await templateImpact(actor.id, templateId, revision, page)));
+  } catch (error) {
+    if (error instanceof PolicyError) throw error;
+    // Database errors can include query parameters. Log only the type.
+    childLogger("template-impact").warn(
+      { type: error instanceof Error ? error.name : "unknown" },
+      "Template impact unavailable",
+    );
+    res.status(503).json({ error: "Could not check which runbooks use this template." });
+  }
 });
 router.post("/job-templates", async (req, res) => {
   const actor = await user(req),

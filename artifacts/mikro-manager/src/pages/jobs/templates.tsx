@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,6 +23,7 @@ import { useTemplateHandoff } from "@/contexts/job-navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Settings, windowLabel, selectClass } from "./rollout-settings";
+import { TemplateImpact } from "./template-impact";
 
 const empty: JobBlueprint = {
   name: "",
@@ -136,6 +137,9 @@ function Editor({
       <div className={card}>
         <Settings draft={d} onChange={set} />
       </div>
+      {initial.id && initial.revision && (
+        <TemplateImpact templateId={initial.id} revision={initial.revision} action="save" />
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Button onClick={save}>Save template</Button>
@@ -185,7 +189,9 @@ function Review({ row, onBack }: { row: JobBlueprintRecord; onBack: () => void }
       });
       for (const queryKey of [getListJobsQueryKey(), getListSchedulesQueryKey()])
         void query.invalidateQueries({ queryKey });
-      navigate('reviewId' in result ? '/governance' : result.scheduleId ? "/scheduler" : `/jobs/${result.id}`);
+      navigate(
+        "reviewId" in result ? "/governance" : result.scheduleId ? "/scheduler" : `/jobs/${result.id}`,
+      );
     } catch (e) {
       setError(message(e));
     } finally {
@@ -299,16 +305,26 @@ function Review({ row, onBack }: { row: JobBlueprintRecord; onBack: () => void }
     </fieldset>
   );
 }
-export default function Templates() {
-  const { data: rows = [], isLoading, isError, refetch } = useListJobTemplates();
-  const handoff = useTemplateHandoff();
-  const [draft, setDraft] = useState<BlueprintDraft | undefined>(() =>
-    handoff ? { definition: { ...empty, ...handoff } } : undefined,
-  );
-  const [review, setReview] = useState<JobBlueprintRecord>(),
+// The impact list is a step of its own. The existing confirmation still
+// decides whether to retire, with or without a completed check.
+function Retire({
+  row,
+  onReload,
+  onRetired,
+  onBack,
+}: {
+  row: JobBlueprintRecord;
+  onReload: () => void;
+  onRetired: () => Promise<void>;
+  onBack: () => void;
+}) {
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const confirm = useConfirm();
-  async function retire(row: JobBlueprintRecord) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
+  async function retire() {
+    setError("");
     if (
       !(await confirm({
         title: "Retire template?",
@@ -319,21 +335,65 @@ export default function Templates() {
       }))
     )
       return;
+    setBusy(true);
     try {
       await retireJobTemplate(row.id);
-      await refetch();
+      await onRetired();
     } catch (e) {
       setError(message(e));
+      setBusy(false);
     }
   }
+  return (
+    <div className="grid gap-5 min-w-0">
+      <h2 className="font-semibold text-xl break-words" tabIndex={-1} ref={title}>
+        Retire {row.definition.name} · Revision {row.revision}
+      </h2>
+      <TemplateImpact
+        templateId={row.id}
+        revision={row.revision}
+        action="retire"
+        onReload={() => {
+          title.current?.focus();
+          onReload();
+        }}
+      />
+      {error && <p role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="destructive" disabled={busy} onClick={retire}>
+          Retire template
+        </Button>
+        <Button variant="outline" disabled={busy} onClick={onBack}>
+          Back to templates
+        </Button>
+      </div>
+    </div>
+  );
+}
+export default function Templates() {
+  const { data: rows = [], isLoading, isError, refetch } = useListJobTemplates();
+  const handoff = useTemplateHandoff();
+  const [draft, setDraft] = useState<BlueprintDraft | undefined>(() =>
+    handoff ? { definition: { ...empty, ...handoff } } : undefined,
+  );
+  const [review, setReview] = useState<JobBlueprintRecord>(),
+    [retireId, setRetireId] = useState<number>();
+  // Follow the live row, so a reload also moves the check to its new revision.
+  const retiring = rows.find((row) => row.id === retireId);
+  const heading = useRef<HTMLHeadingElement>(null),
+    returnTo = useRef<number>(undefined);
   return (
     <div className="max-w-4xl mx-auto space-y-5 pb-16">
       <Link className="text-sm underline" href="/jobs">
         Batch Jobs
       </Link>
       <div className="flex flex-wrap justify-between gap-3 items-center">
-        <h1 className="text-3xl font-bold">Job Templates</h1>
-        {!draft && !review && <Button onClick={() => setDraft({ definition: empty })}>New template</Button>}
+        <h1 className="text-3xl font-bold" tabIndex={-1} ref={heading}>
+          Job Templates
+        </h1>
+        {!draft && !review && !retiring && (
+          <Button onClick={() => setDraft({ definition: empty })}>New template</Button>
+        )}
       </div>
       {draft ? (
         <Editor
@@ -343,10 +403,29 @@ export default function Templates() {
             setDraft(undefined);
             setReview(row);
           }}
-          onBack={() => setDraft(undefined)}
+          onBack={() => {
+            void refetch();
+            setDraft(undefined);
+          }}
         />
       ) : review ? (
         <Review row={review} onBack={() => setReview(undefined)} />
+      ) : retiring ? (
+        <Retire
+          key={retiring.id}
+          row={retiring}
+          onReload={() => void refetch()}
+          onRetired={async () => {
+            await refetch();
+            setRetireId(undefined);
+            heading.current?.focus();
+          }}
+          onBack={() => {
+            void refetch();
+            returnTo.current = retiring.id;
+            setRetireId(undefined);
+          }}
+        />
       ) : (
         <>
           <p className="text-muted-foreground">
@@ -383,13 +462,20 @@ export default function Templates() {
                 >
                   Duplicate
                 </Button>
-                <Button variant="ghost" onClick={() => retire(row)}>
+                <Button
+                  variant="ghost"
+                  ref={(el) => {
+                    if (!el || returnTo.current !== row.id) return;
+                    returnTo.current = undefined;
+                    el.focus();
+                  }}
+                  onClick={() => setRetireId(row.id)}
+                >
                   Retire
                 </Button>
               </div>
             </article>
           ))}
-          {error && <p role="alert">{error}</p>}
         </>
       )}
     </div>
