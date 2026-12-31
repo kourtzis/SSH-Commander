@@ -75,7 +75,8 @@ export function completeSnapshot(
     new Set(data.items.map((d) => d.id)).size !== data.items.length
   )
     return null;
-  for (const d of data.items) {
+  for (const [i, d] of data.items.entries()) {
+    const above = data.items[i - 1];
     if (
       (d.lastSuccessId === null) !== (d.lastSuccessAt === null) ||
       (d.freshness === "never") !== (d.lastSuccessAt === null) ||
@@ -91,6 +92,10 @@ export function completeSnapshot(
       (d.failedAttempts && !d.attemptId) ||
       (status === "failed" && !d.latestFailed) ||
       (status === "repeated" && d.failedDays < 2) ||
+      // The page says the worst devices come first, so check that they do.
+      (status === "repeated" &&
+        above &&
+        (d.failedDays - above.failedDays || d.failedAttempts - above.failedAttempts) > 0) ||
       (["current", "overdue", "never"].includes(status) && status !== d.freshness)
     )
       return null;

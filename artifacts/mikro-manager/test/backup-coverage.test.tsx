@@ -1,6 +1,8 @@
 import { it, expect, vi, afterEach } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { completeSnapshot } from "../src/lib/coverage-snapshot";
+import { BackupCoverage } from "../src/components/fleet/backup-coverage";
 
 const asOf = "2026-12-29T10:00:00Z",
   lastSuccessAt = "2026-12-29T04:00:00Z",
@@ -89,6 +91,31 @@ it("rejects missing, inconsistent and incomplete evidence instead of assuming co
     { items: [{ ...first, failedDays: undefined }, ...snapshot.items.slice(1)] },
   ]) {
     expect(completeSnapshot({ ...snapshot, ...change }, params)).toBeNull();
+  }
+});
+
+it("accepts repeated failures only in the order that the page describes", () => {
+  const counted = (...counts: [days: number, attempts: number][]) =>
+    counts.map(([failedDays, failedAttempts], i) => ({ ...first, id: i + 1, failedDays, failedAttempts }));
+  const check = (status: "repeated" | "failed", items: ReturnType<typeof counted>) => {
+    const n = items.length;
+    const counts = { total: n, current: n, overdue: 0, never: 0, failed: n, repeated: n };
+    return completeSnapshot(
+      {
+        ...result(new URLSearchParams({ status })),
+        overall: counts,
+        groups: [{ key: "ungrouped", name: "Ungrouped", counts }],
+        total: n,
+        items,
+      },
+      { group: "all", status, page: 1, zone },
+    );
+  };
+  expect(check("repeated", counted([7, 7], [3, 4], [3, 3], [2, 9], [2, 2], [2, 2]))).not.toBeNull();
+  for (const items of [counted([2, 9], [3, 3]), counted([3, 3], [3, 4]), counted([4, 4], [2, 2], [2, 3])]) {
+    expect(check("repeated", items)).toBeNull();
+    // Every other filter is listed by name, so its counts can come in any order.
+    expect(check("failed", items)).not.toBeNull();
   }
 });
 
@@ -227,3 +254,67 @@ it("navigates between group filters, pages, retained history and failed attempts
   await wait(() => expect(text()).toContain("25 matching"));
   expect(writes).toEqual([]);
 }, 60000);
+
+it("says which order is used and follows the server when a count changes between pages", async () => {
+  const named = Array.from({ length: 26 }, (_, i) => ({
+    ...first,
+    id: i + 1,
+    name: `Site ${String(i + 1).padStart(2, "0")}`,
+    failedAttempts: 2,
+    failedDays: 2,
+  }));
+  const counts = { total: 26, current: 26, overdue: 0, never: 0, failed: 26, repeated: 26 };
+  // The server ranks the devices. Site 20 is the worst, and the rest are equal.
+  let ranked = [{ ...named[19], failedAttempts: 6, failedDays: 5 }, ...named.filter((d) => d.id !== 20)];
+  vi.stubGlobal("fetch", async (path: string) => {
+    const params = new URL(path, location.origin).searchParams;
+    const status = params.get("status")!;
+    const page = Number(params.get("page"));
+    const matches = status === "repeated" ? ranked : status === "never" ? [] : named;
+    return Response.json({
+      ...result(params),
+      overall: counts,
+      groups: [{ key: "ungrouped", name: "Ungrouped", counts }],
+      pages: Math.max(1, Math.ceil(matches.length / 25)),
+      total: matches.length,
+      items: matches.slice((page - 1) * 25, page * 25),
+    });
+  });
+  history.replaceState(null, "", "/backups?tab=coverage");
+  root = createRoot(document.body.appendChild(document.createElement("main")));
+  root.render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BackupCoverage viewerId={7} />
+    </QueryClientProvider>,
+  );
+  const names = () =>
+    [...document.querySelectorAll('ul[aria-label="Matching devices"] > li')].map(
+      (row) => row.querySelector("p")!.textContent,
+    );
+  const byName = "Sorted by name";
+  const byFailures = "Most affected days first, then most failed attempts, then name";
+  await wait(() => expect(text()).toContain("26 matching · Page 1 of 2"));
+  expect(names()).toEqual(named.slice(0, 25).map((d) => d.name));
+  expect(text()).toContain(byName);
+  expect(text()).not.toContain(byFailures);
+  choose(1, "repeated");
+  await wait(() => expect(text()).toContain(byFailures));
+  expect(text()).not.toContain(byName);
+  expect(names()).toEqual(["Site 20", ...named.slice(0, 25).filter((d) => d.id !== 20).map((d) => d.name)]);
+  // Site 26 fails again while page 2 is opening, so it leaves that page.
+  ranked = [{ ...named[25], failedAttempts: 7, failedDays: 6 }, ...ranked.filter((d) => d.id !== 26)];
+  button("Next").click();
+  await wait(() => expect(text()).toContain("Page 2 of 2"));
+  expect(names()).toEqual(["Site 25"]);
+  expect(text()).toContain(byFailures);
+  button("Previous").click();
+  await wait(() => expect(names().slice(0, 3)).toEqual(["Site 26", "Site 20", "Site 01"]));
+  expect(text()).toContain("7 failed attempts on 6 days");
+  choose(1, "failed");
+  await wait(() => expect(text()).toContain(byName));
+  expect(names()[0]).toBe("Site 01");
+  // An empty list has no order to describe.
+  choose(1, "never");
+  await wait(() => expect(text()).toContain("No devices match"));
+  expect(text()).not.toContain(byName);
+});

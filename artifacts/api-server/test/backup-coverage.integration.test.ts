@@ -236,6 +236,74 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       await db.execute(sql`delete from config_backups where router_id=${c.id} and created_at=${local(1, "12:00")}`);
       expect((await athens("&status=repeated")).items.map((i) => i.id)).toEqual([b.id]);
       expect((await athens()).items.find((i) => i.id === c.id)).toMatchObject({ failedAttempts: 1, failedDays: 1 });
+      // Order. The administrator reads here, with a request limit of their own.
+      who = admin.id;
+      await db.delete(backups);
+      // One name sorts before the whole fleet. The other differs from an older
+      // device only by letter case, so only the ID can separate those two.
+      const extra = await db
+        .insert(devices)
+        .values(
+          ["Annex", "SITE 03"].map((name) => ({ name, ipAddress: "192.0.2.99", sshUsername: "private-fixture" })),
+        )
+        .returning();
+      const [annex, sameName] = extra;
+      const failOn = (device: { id: number; name: string }, days: number, attempts: number) =>
+        fail(device, ...Array.from({ length: attempts }, (_, i) => local(i % days, "00:00", i)));
+      const worst: [number, number, number][] = [
+        [27, 7, 7],
+        [26, 3, 4],
+        [2, 3, 3],
+        // More attempts never outrank more days.
+        [25, 2, 9],
+        [1, 2, 4],
+        [24, 2, 3],
+      ];
+      for (const [i, days, attempts] of worst) await failOn(fleet[i], days, attempts);
+      const tied = [annex, fleet[0], fleet[3], sameName, ...fleet.slice(4, 23)];
+      // The page boundary falls between equal devices. Save the last one first.
+      for (const device of [...tied].reverse()) await failOn(device, 2, 2);
+      // Many attempts on one day are still not a repeated failure.
+      await failOn(fleet[23], 1, 12);
+      const ids = (page: BackupCoveragePage) => page.items.map((i) => i.id);
+      const ranked = [...worst.map(([i]) => fleet[i].id), ...tied.map((device) => device.id)];
+      const top = await athens("&status=repeated");
+      expect(top).toMatchObject({ total: 29, page: 1, pages: 2 });
+      expect(top.items.slice(0, 7).map((i) => [i.id, i.failedDays, i.failedAttempts])).toEqual([
+        ...worst.map(([i, days, attempts]) => [fleet[i].id, days, attempts]),
+        [annex.id, 2, 2],
+      ]);
+      expect(ids(top)).toEqual(ranked.slice(0, 25));
+      expect(ids(await athens("&status=repeated&page=2"))).toEqual(ranked.slice(25));
+      // Rewriting rows moves them in storage. Equal devices keep their places.
+      await db.execute(sql`update routers set description='moved' where id in (${annex.id},${fleet[4].id})`);
+      await db.execute(sql`update config_backups set size_bytes=1 where router_id=${fleet[0].id}`);
+      expect(ids(await athens("&status=repeated"))).toEqual(ranked.slice(0, 25));
+      expect(ids(await athens("&status=repeated&page=2"))).toEqual(ranked.slice(25));
+      // A group is ranked before it is paged, also through nested and Smart Groups.
+      expect(ids(await athens(`&status=repeated&group=${parent.id}`))).toEqual([c.id, b.id, a.id]);
+      const outside = ranked.filter((id) => ![a.id, b.id, c.id].includes(id));
+      expect(ids(await athens("&status=repeated&group=ungrouped"))).toEqual(outside.slice(0, 25));
+      expect(ids(await athens("&status=repeated&group=ungrouped&page=2"))).toEqual(outside.slice(25));
+      // The same devices and counts stay in name order for every other filter.
+      const named = [annex, ...fleet.slice(0, 4), sameName, ...fleet.slice(4)].map((device) => device.id);
+      for (const filter of ["", "&status=failed", "&status=never"]) {
+        expect(ids(await athens(filter)), filter).toEqual(named.slice(0, 25));
+        expect(ids(await athens(filter + "&page=2")), filter).toEqual(named.slice(25));
+      }
+      expect(ids(await athens(`&status=failed&group=${parent.id}`))).toEqual([a.id, b.id, c.id]);
+      // A count that changes after page 1 was read. Page 2 follows the new order
+      // as a whole: the last device moved up, so the others moved down by one.
+      await fail(fleet[22], local(2, "00:00"), local(3, "00:00"));
+      const moved = [ranked[0], fleet[22].id, ...ranked.slice(1).filter((id) => id !== fleet[22].id)];
+      expect(ids(await athens("&status=repeated&page=2"))).toEqual(moved.slice(25));
+      expect(ids(await athens("&status=repeated"))).toEqual(moved.slice(0, 25));
+      // Fewer matches can remove the page being opened. The last one answers.
+      for (const id of moved.slice(0, 4)) await db.execute(sql`delete from config_backups where router_id=${id}`);
+      const shrunk = await athens("&status=repeated&page=2");
+      expect(shrunk).toMatchObject({ total: 25, page: 1, pages: 1 });
+      expect(ids(shrunk)).toEqual(moved.slice(4));
+      await db.execute(sql`delete from routers where id in (${annex.id},${sameName.id})`);
       who = scoped.id;
       await get("/coverage?status=repeated&zone=Europe/Athens", 403);
       who = legacy.id;

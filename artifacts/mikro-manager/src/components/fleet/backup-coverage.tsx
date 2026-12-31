@@ -312,6 +312,13 @@ export function BackupCoverage({ viewerId }: { viewerId: number }) {
                     <p role="status" className="text-sm text-muted-foreground">
                       {data.total} matching · Page {data.page} of {data.pages}
                     </p>
+                    {data.items.length > 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        {data.status === "repeated"
+                          ? "Most affected days first, then most failed attempts, then name"
+                          : "Sorted by name"}
+                      </p>
+                    )}
                   </div>
                   <div className="flex min-w-0 flex-wrap gap-3 max-sm:w-full">
                     <label className="grid min-w-0 gap-1 text-xs font-medium max-sm:w-full sm:max-w-52">

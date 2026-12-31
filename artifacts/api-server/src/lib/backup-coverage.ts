@@ -87,6 +87,10 @@ async function readCoverage(tx: Tx, { group, status, page, zone }: Filters) {
     )
       filtered.push(device);
   }
+  // The query lists devices by name, then ID. This sort is stable, so devices
+  // with equal counts stay in that order on every read and across pages.
+  if (status === "repeated")
+    filtered.sort((a, b) => b.failedDays - a.failedDays || b.failedAttempts - a.failedAttempts);
   const pages = Math.max(1, Math.ceil(filtered.length / 25));
   page = Math.min(page, pages);
   return GetBackupCoverageResponse.parse({

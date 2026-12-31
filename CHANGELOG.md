@@ -12,6 +12,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Devices with the most backup failures come first
+
+- **Failed on 2+ days** in **Backups → Coverage** now [lists the worst devices first](README.md#configuration-backup-coverage): most affected days, then most failed attempts, then name. Before, a device that failed every day could be on the last page. Every other status is still sorted by name.
+- The order covers all matching devices in the selected group, not just the current page, and the page says which order is used. Update the API and web app together. Until both are updated, **Failed on 2+ days** can report itself as unavailable. No database changes.
+
 ### Table headings readable in the light theme
 
 - The column headings on **Backups → History**, **Devices** and **Users**, and in the spreadsheet preview on the job form, now sit on a pale band in the light theme. Before, they were grey text on a dark grey band. The dark theme is unchanged.
