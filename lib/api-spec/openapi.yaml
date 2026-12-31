@@ -2446,6 +2446,14 @@ paths:
           in: query
           description: List only known vendor and model pairs with more than one known version, including their devices without one
           schema: { type: boolean }
+        - name: observed
+          in: query
+          description: List only devices last observed more than the given number of days ago, or only devices without an observation date
+          schema: { $ref: "#/components/schemas/FirmwareInventoryObserved" }
+        - name: days
+          in: query
+          description: Age limit in periods of 24 hours, 30 if omitted. An observation exactly at the limit is not older.
+          schema: { type: integer, minimum: 1, maximum: 3650 }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
         - { name: bucket, in: query, schema: { type: string, pattern: '^[0-9a-f]{64}$' } }
       responses:
@@ -5234,22 +5242,31 @@ components:
       properties:
         key: { type: string }
         name: { type: string }
+    FirmwareInventoryObserved:
+      type: string
+      enum: [any, older, undated]
     FirmwareInventoryPage:
       type: object
-      required: [group, mixed, groups, totalDevices, missingVersion, mixedModels, mixedDevices, mixedMissingVersion, totalBuckets, page, pages, buckets, devices]
+      required: [asOf, group, mixed, observed, days, groups, totalDevices, missingVersion, mixedModels, mixedDevices, mixedMissingVersion, olderDevices, undatedDevices, listedDevices, totalBuckets, page, pages, buckets, devices]
       properties:
         group: { type: string }
         mixed: { type: boolean, description: Whether the combinations are limited to mixed models }
+        observed: { $ref: "#/components/schemas/FirmwareInventoryObserved" }
+        days: { type: integer, minimum: 1, maximum: 3650, description: Age limit used for olderDevices and the older filter }
+        asOf: { type: string, format: date-time, description: Snapshot time that observation ages are measured from }
         groups:
           type: array
           items: { $ref: "#/components/schemas/FirmwareInventoryGroup" }
-        # These five cover the whole group, whether or not the filter is on.
+        # These seven cover the whole group, whichever filters are on.
         totalDevices: { type: integer, minimum: 0 }
         missingVersion: { type: integer, minimum: 0 }
         mixedModels: { type: integer, minimum: 0 }
         mixedDevices: { type: integer, minimum: 0, description: Devices of mixed models with or without a known version }
         mixedMissingVersion: { type: integer, minimum: 0, description: Devices of mixed models without a known version }
-        totalBuckets: { type: integer, minimum: 0, description: Combinations across all pages of the current filter }
+        olderDevices: { type: integer, minimum: 0, description: Devices last observed before the age limit }
+        undatedDevices: { type: integer, minimum: 0, description: Devices without an observation date and never counted as older }
+        listedDevices: { type: integer, minimum: 0, description: Devices across all pages of the current filters }
+        totalBuckets: { type: integer, minimum: 0, description: Combinations across all pages of the current filters }
         page: { type: integer, minimum: 1 }
         pages: { type: integer, minimum: 1 }
         buckets:

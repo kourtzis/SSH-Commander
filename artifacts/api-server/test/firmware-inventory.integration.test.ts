@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import express from "express";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { AddressInfo } from "node:net";
 import type { FirmwareInventoryPage } from "@workspace/api-zod";
 
@@ -317,7 +317,7 @@ it.skipIf(!process.env.FIRMWARE_TEST_DB)(
       const full = await read();
       const first = await read("?mixed=true");
       const second = await read("?mixed=true&page=2");
-      expect(await read("?mixed=false")).toEqual(full);
+      expect(await read("?mixed=false")).toEqual({ ...full, asOf: expect.any(String) });
       expect(full).toMatchObject({ mixed: false, totalDevices: 40, missingVersion: 6, totalBuckets: 37 });
       const totals = {
         mixed: true,
@@ -418,6 +418,253 @@ it.skipIf(!process.env.FIRMWARE_TEST_DB)(
       });
 
       for (const query of ["mixed=1", "mixed=", "mixed=TRUE", "mixed=true&mixed=true"])
+        await read("?" + query, 400);
+      expect(contact).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
+  },
+  30000,
+);
+
+it.skipIf(!process.env.FIRMWARE_TEST_DB)(
+  "finds old and undated observations by exact age after group and permission checks",
+  async () => {
+    const { db, usersTable, accessRules, devices, groups, links, edges, actor, read, close } = await open();
+    const { firmwareInventory } = await import("../src/lib/firmware-inventory.js");
+    try {
+      // Start from an empty inventory, whatever earlier scenarios left behind.
+      await db.delete(groups);
+      await db.delete(devices);
+      const [admin, operator] = await db
+        .insert(usersTable)
+        .values([
+          { username: "age-admin", role: "admin", passwordHash: "unused" },
+          { username: "age-operator", role: "operator", passwordHash: "unused" },
+        ])
+        .returning();
+      type Observed = Date | ReturnType<typeof sql> | null;
+      const add = async (model: string, list: [version: string | null, at: Observed][], vendor = "North") =>
+        (
+          await db
+            .insert(devices)
+            .values(
+              list.map(([osVersion, lastFingerprintAt], i) => ({
+                name: `${model} ${String(i).padStart(2, "0")}`,
+                ipAddress: "192.0.2.10",
+                sshUsername: "credentials-fixture",
+                vendor,
+                model,
+                osVersion,
+                lastFingerprintAt,
+                // Far older than any limit, so using it by mistake would show.
+                createdAt: new Date("2001-01-01T00:00:00Z"),
+              })),
+            )
+            .returning({ id: devices.id })
+        ).map((d) => d.id);
+      const ago = (days: number, micros = 0) =>
+        sql`now() - make_interval(hours => ${days * 24}) - ${micros} * interval '1 microsecond'`;
+      const all = { group: "all", mixed: false, page: 1 };
+
+      // now() is constant in a transaction. Running the real read inside this
+      // one places observations exactly on, before and after each limit. The
+      // zone changes its clocks, but a day of age must stay 24 hours.
+      const [exact, past, inside, ahead, none] = await add(
+        "Edge",
+        Array.from({ length: 5 }, () => ["1.0", null]),
+      );
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`set local time zone 'Europe/Athens'`);
+        const outer = vi.spyOn(db, "transaction").mockImplementation(((fn: any) => fn(tx)) as any);
+        try {
+          for (const days of [1, 30, 120, 240, 3650]) {
+            for (const [id, at] of [
+              [exact, ago(days)],
+              [past, ago(days, 1)],
+              [inside, ago(days, -1)],
+              [ahead, ago(-1)],
+            ] as const)
+              await tx.update(devices).set({ lastFingerprintAt: at }).where(eq(devices.id, id));
+            const older = await firmwareInventory(admin.id, { ...all, observed: "older", days });
+            expect(older).toMatchObject({
+              observed: "older",
+              days,
+              totalDevices: 5,
+              olderDevices: 1,
+              undatedDevices: 1,
+              listedDevices: 1,
+              buckets: [{ count: 1 }],
+            });
+            const [{ stamp }] = (await tx.execute<{ stamp: string }>(sql`select now() stamp`)).rows;
+            expect(older.asOf).toEqual(new Date(stamp));
+            const ids = async (observed: "older" | "undated", bucket: string) =>
+              (await firmwareInventory(admin.id, { ...all, observed, days, bucket })).devices.map((d) => d.id);
+            expect(await ids("older", older.buckets[0].key)).toEqual([past]);
+            const undated = await firmwareInventory(admin.id, { ...all, observed: "undated", days });
+            expect(await ids("undated", undated.buckets[0].key)).toEqual([none]);
+          }
+        } finally {
+          outer.mockRestore();
+        }
+      });
+      await db.delete(devices);
+
+      // 28 combinations hold one old device each, half of them a recent one
+      // too. Bulk has 27 undated devices beside two old and three recent ones.
+      const old = ago(60),
+        fresh = ago(2);
+      const wide = await add(
+        "Wide",
+        Array.from({ length: 42 }, (_, i) => [`2.${String(i % 28).padStart(2, "0")}`, i < 28 ? old : fresh]),
+      );
+      const bulk = await add(
+        "Bulk",
+        Array.from({ length: 32 }, (_, i) => ["1.0", i < 27 ? null : i < 29 ? old : fresh]),
+      );
+      // Only the recent version makes the old one part of a mixed model.
+      const pair = await add("Zone", [
+        ["1.0", old],
+        ["2.0", fresh],
+      ]);
+      const hidden = await add("Private model", [["9.9", old], ["9.8", null]], "Hidden");
+      const [parent, child, smart, quiet, secret] = await db
+        .insert(groups)
+        .values([
+          { name: "Parent" },
+          { name: "Child" },
+          { name: "Smart", smartRules: { match: "all", rules: [{ field: "model", value: "Bulk" }] } },
+          { name: "Quiet" },
+          { name: "Private group" },
+        ])
+        .returning();
+      await db.insert(edges).values([
+        { parentGroupId: parent.id, childGroupId: child.id },
+        { parentGroupId: parent.id, childGroupId: smart.id },
+      ]);
+      const member = (groupId: number, ids: number[]) => ids.map((routerId) => ({ groupId, routerId }));
+      await db.insert(links).values([
+        // Wide and Bulk devices reach Parent by more than one path.
+        ...member(parent.id, [...wide, bulk[0], bulk[27]]),
+        ...member(child.id, [...wide.slice(0, 10), ...bulk.slice(0, 5)]),
+        ...member(quiet.id, [wide[28], bulk[29]]),
+        ...member(secret.id, hidden),
+      ]);
+      const before = await db.select().from(devices).orderBy(devices.id);
+
+      actor.id = admin.id;
+      const full = await read();
+      const fleet = { totalDevices: 78, olderDevices: 32, undatedDevices: 28 };
+      expect(full).toMatchObject({ ...fleet, observed: "any", days: 30, listedDevices: 78 });
+      expect(Math.abs(Date.now() - Date.parse(String(full.asOf)))).toBeLessThan(60_000);
+      expect(await read("?observed=older&days=60")).toMatchObject({ olderDevices: 32, listedDevices: 32 });
+      expect(await read("?observed=older&days=61")).toMatchObject({
+        ...fleet,
+        olderDevices: 0,
+        listedDevices: 0,
+        totalBuckets: 0,
+        buckets: [],
+      });
+
+      // Overlapping, nested and Smart memberships count a device once. The
+      // list spans pages, while the totals stay those of the whole group.
+      const group = `?group=${parent.id}`;
+      const totals = { totalDevices: 74, olderDevices: 30, undatedDevices: 27 };
+      const older = `${group}&observed=older`;
+      const first = await read(older);
+      const second = await read(`${older}&page=2`);
+      for (const [page, data] of [first, second].entries())
+        expect(data).toMatchObject({ ...totals, page: page + 1, pages: 2, totalBuckets: 29, listedDevices: 30 });
+      const listed = [...first.buckets, ...second.buckets];
+      expect(new Set(listed.map((b) => b.key)).size).toBe(29);
+      expect(listed.reduce((n, b) => n + b.count, 0)).toBe(30);
+      expect(listed.map((b) => [b.model, b.count])).toEqual([
+        ["Bulk", 2],
+        ...Array.from({ length: 28 }, () => ["Wide", 1]),
+      ]);
+      expect((await read(`${older}&bucket=${listed[1].key}`)).devices.map((d) => d.id)).toEqual([wide[0]]);
+      expect(await read(`?group=${quiet.id}&observed=older&page=3`)).toMatchObject({
+        totalDevices: 2,
+        olderDevices: 0,
+        undatedDevices: 0,
+        page: 1,
+        buckets: [],
+      });
+
+      // Undated devices have their own list and are never given another date.
+      const undated = `${group}&observed=undated`;
+      const [blank, ...others] = (await read(undated)).buckets;
+      expect(others).toEqual([]);
+      expect(blank).toMatchObject({ model: "Bulk", version: "1.0", count: 27 });
+      const pages = [
+        await read(`${undated}&bucket=${blank.key}`),
+        await read(`${undated}&bucket=${blank.key}&page=2`),
+      ];
+      expect(pages.map((p) => p.devices.length)).toEqual([25, 2]);
+      expect(pages.flatMap((p) => p.devices.map((d) => d.id))).toEqual(bulk.slice(0, 27));
+      expect(pages.flatMap((p) => p.devices).every((d) => d.observedAt === null)).toBe(true);
+      expect(JSON.stringify(pages)).not.toContain("2001-01-01");
+      // The same count does not open under a filter it was not made with.
+      await read(`${older}&bucket=${blank.key}`, 409);
+      await read(`${group}&bucket=${blank.key}`, 409);
+
+      // Which models are mixed is decided before the age filter.
+      const both = await read("?mixed=true&observed=older&page=2");
+      expect(both).toMatchObject({ mixedModels: 3, mixedDevices: 46, listedDevices: 30, totalBuckets: 30 });
+      expect(both.buckets.at(-1)).toMatchObject({ model: "Zone", version: "1.0", mixed: true, count: 1 });
+      expect((await read("?mixed=true&observed=undated")).buckets).toEqual([
+        expect.objectContaining({ vendor: "Hidden", version: "9.8", count: 1 }),
+      ]);
+
+      // A scoped operator's counts leave out devices they cannot view.
+      actor.id = operator.id;
+      const grant = (grants: { type: "group" | "device"; id: number; operations: "view"[] }[]) =>
+        db
+          .insert(accessRules)
+          .values({ userId: operator.id, grants })
+          .onConflictDoUpdate({ target: accessRules.userId, set: { grants } });
+      await grant([
+        { type: "group", id: parent.id, operations: ["view"] },
+        { type: "device", id: pair[0], operations: ["view"] },
+      ]);
+      expect(await read("?observed=older")).toMatchObject({ totalDevices: 75, olderDevices: 31, undatedDevices: 27 });
+      const mine = await read("?observed=undated");
+      expect(mine.listedDevices).toBe(27);
+      expect(JSON.stringify(mine)).not.toMatch(/Private|Hidden|Child|Smart|Quiet/);
+      await read(`?group=${secret.id}&observed=undated`, 404);
+      const open27 = `?observed=undated&bucket=${mine.buckets[0].key}`;
+      expect((await read(open27)).pages).toBe(2);
+      await grant([bulk[0], bulk[1], bulk[27], bulk[29]].map((id) => ({ type: "device", id, operations: ["view"] })));
+      await read(`${open27}&page=2`, 409);
+      expect(await read("?observed=undated")).toMatchObject({
+        groups: [],
+        totalDevices: 4,
+        olderDevices: 1,
+        undatedDevices: 2,
+        listedDevices: 2,
+      });
+      await grant([]);
+      await read("?observed=older", 403);
+
+      // Nothing above wrote to the inventory. A new observation from elsewhere
+      // moves one device out of the open list, so its old count is refused.
+      expect(await db.select().from(devices).orderBy(devices.id)).toEqual(before);
+      actor.id = admin.id;
+      await db.update(devices).set({ lastFingerprintAt: new Date() }).where(eq(devices.id, bulk[0]));
+      await read(`${undated}&bucket=${blank.key}`, 409);
+      expect(await read(undated)).toMatchObject({ totalDevices: 74, olderDevices: 30, undatedDevices: 26 });
+
+      for (const query of [
+        "observed=old",
+        "observed=",
+        "observed=older&observed=older",
+        "days=0",
+        "days=-1",
+        "days=1.5",
+        "days=3651",
+        "days=",
+        "days=30&days=30",
+      ])
         await read("?" + query, 400);
       expect(contact).not.toHaveBeenCalled();
     } finally {

@@ -5833,6 +5833,8 @@ export const GetGoldenConfigResultsResponse = zod.array(
 export const getFirmwareInventoryQueryGroupRegExp = new RegExp(
   "^(all|ungrouped|[1-9][0-9]{0,9})$",
 );
+export const getFirmwareInventoryQueryDaysMax = 3650;
+
 export const getFirmwareInventoryQueryPageMax = 2147483647;
 
 export const getFirmwareInventoryQueryBucketRegExp = new RegExp(
@@ -5850,6 +5852,20 @@ export const GetFirmwareInventoryQueryParams = zod.object({
     .describe(
       "List only known vendor and model pairs with more than one known version, including their devices without one",
     ),
+  observed: zod
+    .enum(["any", "older", "undated"])
+    .optional()
+    .describe(
+      "List only devices last observed more than the given number of days ago, or only devices without an observation date",
+    ),
+  days: zod.coerce
+    .number()
+    .min(1)
+    .max(getFirmwareInventoryQueryDaysMax)
+    .optional()
+    .describe(
+      "Age limit in periods of 24 hours, 30 if omitted. An observation exactly at the limit is not older.",
+    ),
   page: zod.coerce
     .number()
     .min(1)
@@ -5861,6 +5877,8 @@ export const GetFirmwareInventoryQueryParams = zod.object({
     .optional(),
 });
 
+export const getFirmwareInventoryResponseDaysMax = 3650;
+
 export const getFirmwareInventoryResponseTotalDevicesMin = 0;
 
 export const getFirmwareInventoryResponseMissingVersionMin = 0;
@@ -5871,6 +5889,12 @@ export const getFirmwareInventoryResponseMixedDevicesMin = 0;
 
 export const getFirmwareInventoryResponseMixedMissingVersionMin = 0;
 
+export const getFirmwareInventoryResponseOlderDevicesMin = 0;
+
+export const getFirmwareInventoryResponseUndatedDevicesMin = 0;
+
+export const getFirmwareInventoryResponseListedDevicesMin = 0;
+
 export const getFirmwareInventoryResponseTotalBucketsMin = 0;
 
 export const GetFirmwareInventoryResponse = zod.object({
@@ -5878,6 +5902,15 @@ export const GetFirmwareInventoryResponse = zod.object({
   mixed: zod
     .boolean()
     .describe("Whether the combinations are limited to mixed models"),
+  observed: zod.enum(["any", "older", "undated"]),
+  days: zod
+    .number()
+    .min(1)
+    .max(getFirmwareInventoryResponseDaysMax)
+    .describe("Age limit used for olderDevices and the older filter"),
+  asOf: zod
+    .date()
+    .describe("Snapshot time that observation ages are measured from"),
   groups: zod.array(
     zod.object({
       key: zod.string(),
@@ -5897,10 +5930,22 @@ export const GetFirmwareInventoryResponse = zod.object({
     .number()
     .min(getFirmwareInventoryResponseMixedMissingVersionMin)
     .describe("Devices of mixed models without a known version"),
+  olderDevices: zod
+    .number()
+    .min(getFirmwareInventoryResponseOlderDevicesMin)
+    .describe("Devices last observed before the age limit"),
+  undatedDevices: zod
+    .number()
+    .min(getFirmwareInventoryResponseUndatedDevicesMin)
+    .describe("Devices without an observation date and never counted as older"),
+  listedDevices: zod
+    .number()
+    .min(getFirmwareInventoryResponseListedDevicesMin)
+    .describe("Devices across all pages of the current filters"),
   totalBuckets: zod
     .number()
     .min(getFirmwareInventoryResponseTotalBucketsMin)
-    .describe("Combinations across all pages of the current filter"),
+    .describe("Combinations across all pages of the current filters"),
   page: zod.number().min(1),
   pages: zod.number().min(1),
   buckets: zod.array(

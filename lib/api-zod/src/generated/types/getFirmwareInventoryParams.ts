@@ -5,6 +5,7 @@
  * SSH Commander API
  * OpenAPI spec version: 0.1.0
  */
+import type { FirmwareInventoryObserved } from "./firmwareInventoryObserved";
 
 export type GetFirmwareInventoryParams = {
   /**
@@ -15,6 +16,16 @@ export type GetFirmwareInventoryParams = {
    * List only known vendor and model pairs with more than one known version, including their devices without one
    */
   mixed?: boolean;
+  /**
+   * List only devices last observed more than the given number of days ago, or only devices without an observation date
+   */
+  observed?: FirmwareInventoryObserved;
+  /**
+   * Age limit in periods of 24 hours, 30 if omitted. An observation exactly at the limit is not older.
+   * @minimum 1
+   * @maximum 3650
+   */
+  days?: number;
   /**
    * @minimum 1
    * @maximum 2147483647

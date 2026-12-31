@@ -12,6 +12,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Find old or undated firmware observations
+
+- **Fleet → Firmware inventory** has a [**Last observed**](README.md#recorded-firmware-inventory) filter for devices last observed longer ago than an **Age limit** you choose, or with no observation date. An old date means the record needs checking, not that the firmware is out of date.
+- The totals show how many devices in the selected group are over the limit and how many have no date, counted separately, with the time of the snapshot.
+- The filter and limit stay the same when you open a count or a device and go back, and they work together with **Mixed versions only**.
+- The page reads saved dates of devices you can view. It never contacts a device or uses the date a device was added. Update the API and web app together. No database changes.
+
 ### Filter firmware inventory to mixed versions
 
 - **Fleet → Firmware inventory** has a [**Mixed versions only**](README.md#recorded-firmware-inventory) filter. It searches the whole group, not just the current page, for models with more than one known recorded version.

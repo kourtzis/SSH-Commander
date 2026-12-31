@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import { ChevronRight } from "lucide-react";
 import type { FirmwareInventoryBucket, FirmwareInventoryDevice } from "@workspace/api-client-react";
-import { inventoryLink } from "@/lib/firmware-selection";
+import { inventoryLink, type InventoryFilters } from "@/lib/firmware-selection";
 import { formatDate } from "@/lib/utils";
 
 const title = "bg-muted/50 px-4 py-3 text-left text-xs font-medium text-muted-foreground max-sm:sr-only";
@@ -17,13 +17,11 @@ function Recorded({ label, value }: { label: string; value: string | null }) {
 
 export function FirmwareRows({
   rows,
-  group,
-  mixed,
+  filters,
   page,
 }: {
   rows: FirmwareInventoryBucket[];
-  group: string;
-  mixed: boolean;
+  filters: InventoryFilters;
   page: number;
 }) {
   return (
@@ -61,7 +59,7 @@ export function FirmwareRows({
             </td>
             <td className="px-4 py-2 text-right max-sm:col-start-2 max-sm:row-start-1 max-sm:row-span-3 max-sm:self-center max-sm:p-0">
               <Link
-                href={inventoryLink({ group, mixed, bucket: r.key, from: page })}
+                href={inventoryLink({ ...filters, bucket: r.key, from: page })}
                 className="inline-flex min-h-10 min-w-16 items-center justify-end gap-2 rounded-lg border bg-primary/5 px-3 font-semibold tabular-nums hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={`View ${r.count} matching devices: ${r.vendor ?? "unknown vendor"}, ${r.model ?? "unknown model"}, ${r.version ?? "unknown version"}`}
               >

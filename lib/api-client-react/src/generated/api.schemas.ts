@@ -2799,10 +2799,28 @@ export interface FirmwareInventoryGroup {
   name: string;
 }
 
+export type FirmwareInventoryObserved =
+  (typeof FirmwareInventoryObserved)[keyof typeof FirmwareInventoryObserved];
+
+export const FirmwareInventoryObserved = {
+  any: "any",
+  older: "older",
+  undated: "undated",
+} as const;
+
 export interface FirmwareInventoryPage {
   group: string;
   /** Whether the combinations are limited to mixed models */
   mixed: boolean;
+  observed: FirmwareInventoryObserved;
+  /**
+   * Age limit used for olderDevices and the older filter
+   * @minimum 1
+   * @maximum 3650
+   */
+  days: number;
+  /** Snapshot time that observation ages are measured from */
+  asOf: string;
   groups: FirmwareInventoryGroup[];
   /** @minimum 0 */
   totalDevices: number;
@@ -2821,7 +2839,22 @@ export interface FirmwareInventoryPage {
    */
   mixedMissingVersion: number;
   /**
-   * Combinations across all pages of the current filter
+   * Devices last observed before the age limit
+   * @minimum 0
+   */
+  olderDevices: number;
+  /**
+   * Devices without an observation date and never counted as older
+   * @minimum 0
+   */
+  undatedDevices: number;
+  /**
+   * Devices across all pages of the current filters
+   * @minimum 0
+   */
+  listedDevices: number;
+  /**
+   * Combinations across all pages of the current filters
    * @minimum 0
    */
   totalBuckets: number;
@@ -3870,6 +3903,16 @@ export type GetFirmwareInventoryParams = {
    * List only known vendor and model pairs with more than one known version, including their devices without one
    */
   mixed?: boolean;
+  /**
+   * List only devices last observed more than the given number of days ago, or only devices without an observation date
+   */
+  observed?: FirmwareInventoryObserved;
+  /**
+   * Age limit in periods of 24 hours, 30 if omitted. An observation exactly at the limit is not older.
+   * @minimum 1
+   * @maximum 3650
+   */
+  days?: number;
   /**
    * @minimum 1
    * @maximum 2147483647

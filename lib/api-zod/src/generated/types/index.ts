@@ -164,6 +164,7 @@ export * from "./fingerprintResult";
 export * from "./firmwareInventoryBucket";
 export * from "./firmwareInventoryDevice";
 export * from "./firmwareInventoryGroup";
+export * from "./firmwareInventoryObserved";
 export * from "./firmwareInventoryPage";
 export * from "./firstSetup";
 export * from "./fleetDay";

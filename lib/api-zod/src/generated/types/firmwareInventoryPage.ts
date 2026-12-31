@@ -8,11 +8,21 @@
 import type { FirmwareInventoryBucket } from "./firmwareInventoryBucket";
 import type { FirmwareInventoryDevice } from "./firmwareInventoryDevice";
 import type { FirmwareInventoryGroup } from "./firmwareInventoryGroup";
+import type { FirmwareInventoryObserved } from "./firmwareInventoryObserved";
 
 export interface FirmwareInventoryPage {
   group: string;
   /** Whether the combinations are limited to mixed models */
   mixed: boolean;
+  observed: FirmwareInventoryObserved;
+  /**
+   * Age limit used for olderDevices and the older filter
+   * @minimum 1
+   * @maximum 3650
+   */
+  days: number;
+  /** Snapshot time that observation ages are measured from */
+  asOf: Date;
   groups: FirmwareInventoryGroup[];
   /** @minimum 0 */
   totalDevices: number;
@@ -31,7 +41,22 @@ export interface FirmwareInventoryPage {
    */
   mixedMissingVersion: number;
   /**
-   * Combinations across all pages of the current filter
+   * Devices last observed before the age limit
+   * @minimum 0
+   */
+  olderDevices: number;
+  /**
+   * Devices without an observation date and never counted as older
+   * @minimum 0
+   */
+  undatedDevices: number;
+  /**
+   * Devices across all pages of the current filters
+   * @minimum 0
+   */
+  listedDevices: number;
+  /**
+   * Combinations across all pages of the current filters
    * @minimum 0
    */
   totalBuckets: number;

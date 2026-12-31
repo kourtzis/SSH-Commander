@@ -18,6 +18,13 @@ const filters = z.strictObject({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  observed: z.enum(["any", "older", "undated"]).default("any"),
+  days: z
+    .string()
+    .regex(/^[1-9]\d{0,3}$/)
+    .transform(Number)
+    .refine((n) => n <= 3650)
+    .default(30),
   page: z
     .string()
     .regex(/^[1-9]\d{0,9}$/)

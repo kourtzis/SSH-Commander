@@ -10,6 +10,7 @@ const known = {
   count: 26,
   mixed: true,
 };
+const asOf = "2026-12-31T10:00:00.000Z";
 const devices = Array.from({ length: 26 }, (_, i) => ({
   id: i + 1,
   name: `Switch ${i + 1}`,
@@ -35,6 +36,12 @@ function response(params: URLSearchParams) {
   const offset = (page - 1) * 25;
   const match = rows.find((b) => b.key === bucket);
   return {
+    asOf,
+    observed: "any",
+    days: 30,
+    olderDevices: 1,
+    undatedDevices: 51,
+    listedDevices: mixed ? 51 : 52,
     group,
     mixed,
     page,
@@ -65,6 +72,12 @@ it("rejects mismatched pages, invalid links, and incomplete device lists", () =>
     "from=0",
     "mixed=1",
     "mixed=true&mixed=true",
+    "observed=old",
+    "observed=older&observed=older",
+    "days=0",
+    "days=1.5",
+    "days=3651",
+    "days=7&days=7",
   ])
     expect(readSelection(q)).toBeNull();
 });
@@ -83,6 +96,12 @@ function filtered(params: URLSearchParams) {
   const rows = quiet ? (mixed ? [] : [single, blank]) : mixed ? affected : [...affected, single, blank];
   const match = rows.find((b) => b.key === params.get("bucket"));
   return {
+    asOf,
+    observed: "any",
+    days: 30,
+    olderDevices: 1,
+    undatedDevices: 1,
+    listedDevices: quiet ? (mixed ? 0 : 3) : mixed ? 27 : 30,
     group,
     mixed,
     page,
@@ -117,6 +136,84 @@ it("rejects a breakdown that does not answer the requested filter", () => {
   const none = filtered(new URLSearchParams(empty));
   expect(checkedInventory(none, readSelection(empty)!)).not.toBeNull();
   expect(checkedInventory({ ...none, mixedModels: 1, mixedDevices: 2 }, readSelection(empty)!)).toBeNull();
+});
+
+// Main site: 25 single devices and one combination of 26 were last observed
+// 60 days ago. Three have no date and one is recent. Quiet site has no old one.
+const old = "2026-11-01T10:00:00.000Z";
+const undated = { ...known, key: "8".repeat(64), model: "Edge", version: "1.0", count: 3, mixed: false };
+const recent = { ...undated, key: "9".repeat(64), model: "Core", count: 1 };
+function aged(params: URLSearchParams) {
+  const group = params.get("group") ?? "all";
+  const observed = params.get("observed") ?? "any";
+  const days = Number(params.get("days") ?? "30");
+  const page = Number(params.get("page") ?? "1");
+  const quiet = group === "5";
+  const older = quiet || days >= 60 ? [] : [...combinations.slice(0, 25), known];
+  const rows = {
+    any: quiet ? [undated, recent] : [...combinations.slice(0, 25), known, undated, recent],
+    older,
+    undated: [undated],
+  }[observed]!;
+  const match = rows.find((b) => b.key === params.get("bucket"));
+  const size = match ? match.count : rows.length;
+  return {
+    asOf,
+    group,
+    mixed: false,
+    observed,
+    days,
+    page,
+    pages: Math.max(1, Math.ceil(size / 25)),
+    groups: [
+      { key: "4", name: "Main site" },
+      { key: "5", name: "Quiet site" },
+    ],
+    totalDevices: quiet ? 4 : 55,
+    missingVersion: 0,
+    mixedModels: quiet ? 0 : 1,
+    mixedDevices: quiet ? 0 : 51,
+    mixedMissingVersion: 0,
+    olderDevices: older.reduce((n, b) => n + b.count, 0),
+    undatedDevices: 3,
+    listedDevices: rows.reduce((n, b) => n + b.count, 0),
+    totalBuckets: rows.length,
+    buckets: match ? [match] : rows.slice((page - 1) * 25, page * 25),
+    devices: match
+      ? devices
+          .slice(0, match.count)
+          .map((d) => ({ ...d, observedAt: match === undated ? null : old }))
+          .slice((page - 1) * 25, page * 25)
+      : [],
+  };
+}
+it("rejects counts and devices that do not answer the observation filter", () => {
+  const check = (query: string, change: object = {}) =>
+    checkedInventory({ ...aged(new URLSearchParams(query)), ...change }, readSelection(query)!);
+  const list = `group=4&observed=older&bucket=${known.key}&page=2`;
+  const [device] = aged(new URLSearchParams(list)).devices;
+  const at = (observedAt: string | null) => check(list, { devices: [{ ...device, observedAt }] });
+  expect(check(list)).not.toBeNull();
+  // The wire drops microseconds, so an equal time can still be past the limit.
+  expect(at("2026-12-01T10:00:00.000Z")).not.toBeNull();
+  expect(at("2026-12-01T10:00:00.001Z")).toBeNull();
+  expect(at(null)).toBeNull();
+  const none = `group=4&observed=undated&bucket=${undated.key}`;
+  expect(check(none)).not.toBeNull();
+  expect(check(none, { devices: devices.slice(0, 3) })).toBeNull();
+  for (const change of [
+    { observed: "any" },
+    { days: 90 },
+    { asOf: undefined },
+    { olderDevices: 50 },
+    { listedDevices: 55 },
+    { undatedDevices: 5 },
+  ])
+    expect(check("group=4&observed=older", change)).toBeNull();
+  // Both filters list the overlap, which neither total can be smaller than.
+  const both = "group=4&observed=older&mixed=true";
+  expect(check(both, { mixed: true })).not.toBeNull();
+  expect(check(both, { mixed: true, mixedDevices: 50 })).toBeNull();
 });
 let root: Root;
 const wait = (fn: () => void) => vi.waitFor(fn, { interval: 20, timeout: 5000 });
@@ -337,4 +434,101 @@ it("keeps the group, filter and page while opening devices and returning", async
   expect(location.search).toBe("?group=5&page=1");
   expect(text()).not.toMatch(/Not counted as a version|Mixed versions(?! only)/);
   expect(writes).toEqual([]);
+}, 60000);
+
+it("separates old from undated observations and keeps the filter while opening devices and returning", async () => {
+  browser(false);
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (raw: string, options?: RequestInit) => {
+    const url = new URL(raw, location.origin);
+    calls.push(`${options?.method ?? "GET"} ${url.pathname}`);
+    if (url.pathname === "/api/auth/me")
+      return Response.json({ id: 1, role: "admin", username: "fixture", accessRevision: "one" });
+    if (url.pathname === "/api/firmware-inventory") return Response.json(aged(url.searchParams));
+    if (/^\/api\/routers\/\d+\/overview$/.test(url.pathname))
+      return Response.json({ error: "Not found" }, { status: 404 });
+    return Response.json([]);
+  });
+  const field = (id: string) => document.querySelector<HTMLSelectElement>(`main [data-testid="${id}"]`)!;
+  const choose = (el: HTMLSelectElement, value: string) => {
+    el.value = value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const site = () => document.querySelector<HTMLSelectElement>("main select")!;
+  const totals = () =>
+    Object.fromEntries(
+      [...document.querySelectorAll("main dl > div")].map((el) => [
+        el.querySelector("dt")?.textContent,
+        el.querySelector("dd")?.textContent,
+      ]),
+    );
+  await show("/firmware?group=4");
+  await wait(() => expect(text()).toContain("28 combinations"));
+  expect(document.querySelector('[data-testid="text-inventory-snapshot"] time')?.getAttribute("datetime")).toBe(
+    asOf,
+  );
+  expect(text()).not.toContain("before filtering");
+  expect(field("filter-observed").value).toBe("any");
+  expect(totals()).toMatchObject({
+    Devices: "55",
+    "Last observed over 30 days ago": "51",
+    "Observation date unavailable": "3",
+  });
+
+  choose(field("filter-observed"), "older");
+  await wait(() => expect(text()).toContain("26 combinations · Page 1 of 2"));
+  expect(text()).toContain("51 devices last observed over 30 days ago.");
+  expect(text()).toContain("Group totals before filtering");
+  expect(text()).toContain("not that the firmware is out of date");
+  button("Next").click();
+  await wait(() => expect(row()).toBeTruthy());
+  const breakdown = location.search;
+  expect(breakdown).toBe("?group=4&page=2&observed=older");
+  row().click();
+  await wait(() => expect(text()).toContain("26 matching devices last observed over 30 days ago"));
+  button("Next").click();
+  await wait(() => expect(link("Switch 26")).toBeTruthy());
+  const matching = location.search;
+  link("Switch 26").click();
+  await wait(() => expect(text()).toContain("Device unavailable"));
+  history.back();
+  await wait(() => expect(link("Switch 26")).toBeTruthy());
+  expect(location.search).toBe(matching);
+  link("Back to breakdown").click();
+  await wait(() => expect(row()).toBeTruthy());
+  expect(location.search).toBe(breakdown);
+  expect(field("filter-observed").value).toBe("older");
+  expect(site().value).toBe("4");
+
+  // A longer limit empties the list without counting undated devices as old.
+  choose(field("filter-age-limit"), "90");
+  await wait(() =>
+    expect(text()).toContain("No device in this selection was last observed over 90 days ago."),
+  );
+  expect(text()).toContain("3 devices in this selection have no observation date, so the age is unknown.");
+  expect(location.search).toBe("?group=4&page=1&observed=older&days=90");
+  expect(totals()).toMatchObject({
+    "Last observed over 90 days ago": "0",
+    "Observation date unavailable": "3",
+  });
+  choose(site(), "5");
+  await wait(() => expect(site()?.value).toBe("5"));
+  choose(field("filter-observed"), "undated");
+  await wait(() => expect(text()).toContain("3 devices with no observation date."));
+  expect(location.search).toBe("?group=5&page=1&observed=undated&days=90");
+  document.querySelector<HTMLAnchorElement>('main a[aria-label^="View 3 matching"]')!.click();
+  await wait(() => expect(text()).toContain("3 matching devices with no observation date"));
+  expect([...document.querySelectorAll("main li")].map((el) => el.textContent)).toEqual(
+    [1, 2, 3].map((n) => `Switch ${n}192.0.2.${n}Observation date unavailable`),
+  );
+  link("Back to breakdown").click();
+  await wait(() => expect(location.search).toBe("?group=5&page=1&observed=undated&days=90"));
+  await wait(() => expect(field("filter-age-limit")?.value).toBe("90"));
+
+  // A limit from a bookmark stays selected even though it isn't a preset.
+  history.pushState(null, "", "/firmware?group=4&days=45");
+  await wait(() => expect(totals()).toHaveProperty("Last observed over 45 days ago", "51"));
+  expect(field("filter-age-limit").value).toBe("45");
+  expect(calls.filter((c) => !c.startsWith("GET "))).toEqual([]);
+  expect(calls.filter((c) => /upgrades|reachability|fingerprint|\/ping|\/terminal/.test(c))).toEqual([]);
 }, 60000);

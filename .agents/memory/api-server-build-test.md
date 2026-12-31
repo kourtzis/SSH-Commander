@@ -70,3 +70,9 @@ When using a fresh cluster with default `initdb` options, specify the OS user's 
 **Why:** The real per-operator HTTP limit applies across scenarios. A combined scenario can fail with a plain-text response where the fixture expects JSON. On a cold workspace, transforming imports alone can also consume the original test deadline even when PostgreSQL starts promptly.
 
 **How to apply:** Give independent request-heavy scenarios their own disposable operator. Keep real rate limits and short interaction assertions intact. Distinguish cold module loading from a stalled database before diagnosing a timeout.
+
+## Test exact age limits against the database clock
+
+**Why:** `now()` moves between HTTP requests, so a test that writes "exactly 30 days ago" and then calls the API is always slightly past the limit. Millisecond dates in JavaScript also hide a one-microsecond difference, and a PostgreSQL interval in days changes length when the session zone changes clocks.
+
+**How to apply:** `now()` is constant inside one transaction. Open a test transaction, write the dates relative to `now()`, and make the code under test reuse it by mocking `db.transaction` to call back with that transaction. Express day limits in hours, set a zone with clock changes, and try limits long enough to cross one.
