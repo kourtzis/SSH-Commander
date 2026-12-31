@@ -10,7 +10,7 @@ import { access, grantsSchema, denied } from "./governance/access.js";
 import { inventoryMembership } from "./inventory-membership.js";
 import { PolicyError } from "./rollout-policy.js";
 
-type Filters = { group: string; page: number; bucket?: string };
+type Filters = { group: string; mixed: boolean; page: number; bucket?: string };
 type Combination = Pick<FirmwareInventoryBucket, "vendor" | "model" | "version"> & {
   devices: FirmwareInventoryDevice[];
 };
@@ -26,7 +26,7 @@ function identity(group: string, c: Combination) {
     .digest("hex");
 }
 
-export function firmwareInventory(userId: number, { group, page, bucket }: Filters) {
+export function firmwareInventory(userId: number, { group, mixed, page, bucket }: Filters) {
   return db.transaction(
     async (tx) => {
       await tx.execute(sql`set local statement_timeout='6s'`);
@@ -115,16 +115,31 @@ export function firmwareInventory(userId: number, { group, page, bucket }: Filte
           observedAt: row.observedAt,
         });
       }
+      // A pair is mixed only by its known versions among these permitted
+      // devices. Its devices without one belong to it but never make it mixed.
+      const isMixed = (c: Combination) => (versions.get(modelKey(c))?.size ?? 0) > 1;
       const mixedModels = [...versions.values()].filter((set) => set.size > 1).length;
+      let mixedDevices = 0,
+        mixedMissingVersion = 0;
+      // Both paging and selection must use this same list: if a model stops
+      // being mixed, even a previously valid count can become unavailable.
+      const ordered: Combination[] = [];
+      for (const c of combinations.values()) {
+        if (isMixed(c)) {
+          mixedDevices += c.devices.length;
+          if (c.version === null) mixedMissingVersion += c.devices.length;
+        } else if (mixed) continue;
+        ordered.push(c);
+      }
       const summary = (c: Combination): FirmwareInventoryBucket => ({
         key: identity(group, c),
         vendor: c.vendor,
         model: c.model,
         version: c.version,
         count: c.devices.length,
-        mixed: (versions.get(modelKey(c))?.size ?? 0) > 1,
+        mixed: isMixed(c),
       });
-      const ordered = [...combinations.values()].sort(
+      ordered.sort(
         (a, b) =>
           unknownLast(a.vendor, b.vendor) ||
           unknownLast(a.model, b.model) ||
@@ -144,10 +159,13 @@ export function firmwareInventory(userId: number, { group, page, bucket }: Filte
       const buckets = chosen ? [summary(chosen)] : ordered.slice(start, start + 25).map(summary);
       return GetFirmwareInventoryResponse.parse({
         group,
+        mixed,
         groups,
         totalDevices,
         missingVersion,
         mixedModels,
+        mixedDevices,
+        mixedMissingVersion,
         totalBuckets: ordered.length,
         page,
         pages,

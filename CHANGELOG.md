@@ -12,6 +12,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Filter firmware inventory to mixed versions
+
+- **Fleet → Firmware inventory** has a [**Mixed versions only**](README.md#recorded-firmware-inventory) filter. It searches the whole group, not just the current page, for models with more than one known recorded version.
+- Devices of those models without a recorded version stay in the list as *Unknown*, marked **Not counted as a version**. The heading gives the number of affected models and devices, and how many have no version.
+- The group, filter and page stay the same when you open a count or a device and go back. If a model stops being mixed while you view its devices, a message asks you to return for a fresh count.
+- The filter uses saved data and devices you can view. Update the API and web app together. No database changes.
+
 ### Blank templates for device imports
 
 - **Devices → Import** now offers a [blank XLSX or CSV template](README.md#start-from-a-blank-template) with every supported header, and marks which columns are required. The templates contain no devices, passwords or sample rows.

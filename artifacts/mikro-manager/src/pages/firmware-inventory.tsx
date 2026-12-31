@@ -8,13 +8,15 @@ import { useAuth } from "@/contexts/auth-context";
 import { checkedInventory, inventoryLink, readSelection } from "@/lib/firmware-selection";
 import { FirmwareRows, MatchingDevices } from "@/components/fleet/firmware-rows";
 
+const quantity = (count: number, label: string) => `${count} ${label}${count === 1 ? "" : "s"}`;
+
 export default function FirmwareInventory() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const search = useSearch();
   const selection = readSelection(search);
-  const { group, page, bucket, from } = selection ?? { group: "all", page: 1, from: 1 };
-  const params = { group, page, bucket };
+  const { group, mixed, page, bucket, from } = selection ?? { group: "all", mixed: false, page: 1, from: 1 };
+  const params = { group, mixed, page, bucket };
   const permitted = !!user && (!user.scoped || !!user.scopeOps?.includes("view"));
   const report = useGetFirmwareInventory(params, {
     query: {
@@ -35,7 +37,7 @@ export default function FirmwareInventory() {
     heading.current?.focus();
   }, [search]);
   const selected = bucket ? data?.buckets[0] : null;
-  const back = inventoryLink(group, from);
+  const back = inventoryLink({ group, mixed, page: from });
   const status = (report.error as { status?: number } | null)?.status;
   return (
     <div className="min-w-0 space-y-5">
@@ -76,7 +78,7 @@ export default function FirmwareInventory() {
         <Card className="space-y-4 p-5">
           <p role="alert">
             {status === 409
-              ? "The matching devices have changed. Return to the breakdown for a fresh count."
+              ? `The matching devices have changed${mixed ? ", or this model no longer has mixed versions" : ""}. Return to the breakdown for a fresh count.`
               : "Inventory unavailable. Check your selection or access and try again."}
           </p>
           <Button asChild variant="outline">
@@ -86,35 +88,51 @@ export default function FirmwareInventory() {
       ) : (
         <>
           <div className="grid items-end gap-4 lg:grid-cols-[minmax(12rem,1fr)_2fr]">
-            <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-              Device group
-              <select
-                className="h-11 w-full rounded-lg border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
-                value={group}
-                onChange={(event) => navigate(inventoryLink(event.target.value))}
-              >
-                <option value="all">All permitted devices</option>
-                {data.groups.map((g) => (
-                  <option key={g.key} value={g.key}>
-                    {g.name}
-                  </option>
+            <div className="min-w-0 space-y-1.5">
+              <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+                Device group
+                <select
+                  className="h-11 w-full rounded-lg border bg-card px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
+                  value={group}
+                  onChange={(event) => navigate(inventoryLink({ group: event.target.value, mixed }))}
+                >
+                  <option value="all">All permitted devices</option>
+                  {data.groups.map((g) => (
+                    <option key={g.key} value={g.key}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  data-testid="filter-mixed-versions"
+                  className="size-4 accent-primary"
+                  checked={mixed}
+                  aria-describedby="mixed-definition"
+                  onChange={(event) => navigate(inventoryLink({ group, mixed: event.target.checked }))}
+                />
+                Mixed versions only
+              </label>
+            </div>
+            <div className="space-y-1.5">
+              {mixed && <p className="text-sm font-medium">Group totals before filtering</p>}
+              <dl className="grid grid-cols-3 divide-x rounded-xl border bg-card py-3">
+                {(
+                  [
+                    ["Devices", data.totalDevices],
+                    ["Mixed models", data.mixedModels],
+                    ["Unknown version", data.missingVersion],
+                  ] as const
+                ).map(([label, count]) => (
+                  <div key={label} className="flex flex-col-reverse justify-end gap-1 px-3 sm:px-5">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="text-xl font-semibold tabular-nums">{count}</dd>
+                  </div>
                 ))}
-              </select>
-            </label>
-            <dl className="grid grid-cols-3 divide-x rounded-xl border bg-card py-3">
-              {(
-                [
-                  ["Devices", data.totalDevices],
-                  ["Mixed models", data.mixedModels],
-                  ["Unknown version", data.missingVersion],
-                ] as const
-              ).map(([label, count]) => (
-                <div key={label} className="flex flex-col-reverse justify-end gap-1 px-3 sm:px-5">
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="text-xl font-semibold tabular-nums">{count}</dd>
-                </div>
-              ))}
-            </dl>
+              </dl>
+            </div>
           </div>
           <Card className="glass-panel">
             <div className="space-y-1 border-b px-4 py-4">
@@ -123,19 +141,45 @@ export default function FirmwareInventory() {
                   ? `${selected.vendor ?? "Unknown vendor"} · ${selected.model ?? "Unknown model"} · ${selected.version ?? "Unknown version"}`
                   : "Recorded versions"}
               </h2>
-              <p role="status" className="text-sm text-muted-foreground">
+              <p role="status" data-testid="status-inventory-page" className="text-sm text-muted-foreground">
                 {selected
-                  ? `${selected.count} matching ${selected.count === 1 ? "device" : "devices"}`
-                  : `${data.totalBuckets} ${data.totalBuckets === 1 ? "combination" : "combinations"}`}{" "}
+                  ? quantity(selected.count, "matching device")
+                  : quantity(data.totalBuckets, "combination")}
+                {!selected &&
+                  mixed &&
+                  data.mixedModels > 0 &&
+                  ` from ${quantity(data.mixedModels, "mixed model")}`}{" "}
                 · Page {data.page} of {data.pages}
               </p>
+              {mixed && !selected && data.mixedModels > 0 && (
+                <p data-testid="text-mixed-devices" className="text-sm text-muted-foreground">
+                  {quantity(data.mixedDevices, "device")} in total.
+                  {data.mixedMissingVersion > 0 &&
+                    ` This includes ${quantity(data.mixedMissingVersion, "device")} with no recorded version, listed as Unknown.`}
+                </p>
+              )}
+              {selected?.mixed && selected.version === null && (
+                <p className="text-sm text-muted-foreground">
+                  These devices belong to a mixed model. Unknown does not count as a version.
+                </p>
+              )}
             </div>
             {!data.totalDevices ? (
               <p className="p-6 text-sm">No permitted devices in this selection.</p>
             ) : selected ? (
               <MatchingDevices rows={data.devices} />
+            ) : !data.totalBuckets ? (
+              <div className="space-y-1 p-6 text-sm">
+                <p>No model in this selection has more than one known version.</p>
+                {data.missingVersion > 0 && (
+                  <p className="text-muted-foreground">
+                    {quantity(data.missingVersion, "device")} with no recorded version{" "}
+                    {data.missingVersion === 1 ? "is" : "are"} left out. Unknown does not count as a version.
+                  </p>
+                )}
+              </div>
             ) : (
-              <FirmwareRows rows={data.buckets} group={group} page={data.page} />
+              <FirmwareRows rows={data.buckets} group={group} mixed={mixed} page={data.page} />
             )}
             {data.pages > 1 && (
               <nav
@@ -145,7 +189,7 @@ export default function FirmwareInventory() {
                 <Button
                   variant="outline"
                   disabled={data.page === 1}
-                  onClick={() => navigate(inventoryLink(group, data.page - 1, bucket, from))}
+                  onClick={() => navigate(inventoryLink({ group, mixed, page: data.page - 1, bucket, from }))}
                 >
                   Previous
                 </Button>
@@ -155,7 +199,7 @@ export default function FirmwareInventory() {
                 <Button
                   variant="outline"
                   disabled={data.page === data.pages}
-                  onClick={() => navigate(inventoryLink(group, data.page + 1, bucket, from))}
+                  onClick={() => navigate(inventoryLink({ group, mixed, page: data.page + 1, bucket, from }))}
                 >
                   Next
                 </Button>
@@ -165,7 +209,10 @@ export default function FirmwareInventory() {
           <p className="text-xs leading-relaxed text-muted-foreground">
             {selected
               ? "Observation dates are the last saved device identification times, not installation dates."
-              : "Select a count to see devices. Mixed models have more than one known version for the same recorded vendor and model. Missing values appear as Unknown."}
+              : "Select a count to see devices. Missing values appear as Unknown."}{" "}
+            <span id="mixed-definition" className={selected ? "sr-only" : undefined}>
+              Mixed models have more than one known version for the same recorded vendor and model.
+            </span>
           </p>
         </>
       )}

@@ -18,10 +18,12 @@ function Recorded({ label, value }: { label: string; value: string | null }) {
 export function FirmwareRows({
   rows,
   group,
+  mixed,
   page,
 }: {
   rows: FirmwareInventoryBucket[];
   group: string;
+  mixed: boolean;
   page: number;
 }) {
   return (
@@ -53,10 +55,13 @@ export function FirmwareRows({
             </td>
             <td className={`${cell} max-sm:col-start-1`}>
               <Recorded label="Version" value={r.version} />
+              {r.mixed && r.version === null && (
+                <span className="mt-1 block text-xs text-muted-foreground">Not counted as a version</span>
+              )}
             </td>
             <td className="px-4 py-2 text-right max-sm:col-start-2 max-sm:row-start-1 max-sm:row-span-3 max-sm:self-center max-sm:p-0">
               <Link
-                href={inventoryLink(group, 1, r.key, page)}
+                href={inventoryLink({ group, mixed, bucket: r.key, from: page })}
                 className="inline-flex min-h-10 min-w-16 items-center justify-end gap-2 rounded-lg border bg-primary/5 px-3 font-semibold tabular-nums hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={`View ${r.count} matching devices: ${r.vendor ?? "unknown vendor"}, ${r.model ?? "unknown model"}, ${r.version ?? "unknown version"}`}
               >

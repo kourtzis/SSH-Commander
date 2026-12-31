@@ -5844,6 +5844,12 @@ export const GetFirmwareInventoryQueryParams = zod.object({
     .string()
     .regex(getFirmwareInventoryQueryGroupRegExp)
     .optional(),
+  mixed: zod.coerce
+    .boolean()
+    .optional()
+    .describe(
+      "List only known vendor and model pairs with more than one known version, including their devices without one",
+    ),
   page: zod.coerce
     .number()
     .min(1)
@@ -5861,10 +5867,17 @@ export const getFirmwareInventoryResponseMissingVersionMin = 0;
 
 export const getFirmwareInventoryResponseMixedModelsMin = 0;
 
+export const getFirmwareInventoryResponseMixedDevicesMin = 0;
+
+export const getFirmwareInventoryResponseMixedMissingVersionMin = 0;
+
 export const getFirmwareInventoryResponseTotalBucketsMin = 0;
 
 export const GetFirmwareInventoryResponse = zod.object({
   group: zod.string(),
+  mixed: zod
+    .boolean()
+    .describe("Whether the combinations are limited to mixed models"),
   groups: zod.array(
     zod.object({
       key: zod.string(),
@@ -5876,7 +5889,18 @@ export const GetFirmwareInventoryResponse = zod.object({
     .number()
     .min(getFirmwareInventoryResponseMissingVersionMin),
   mixedModels: zod.number().min(getFirmwareInventoryResponseMixedModelsMin),
-  totalBuckets: zod.number().min(getFirmwareInventoryResponseTotalBucketsMin),
+  mixedDevices: zod
+    .number()
+    .min(getFirmwareInventoryResponseMixedDevicesMin)
+    .describe("Devices of mixed models with or without a known version"),
+  mixedMissingVersion: zod
+    .number()
+    .min(getFirmwareInventoryResponseMixedMissingVersionMin)
+    .describe("Devices of mixed models without a known version"),
+  totalBuckets: zod
+    .number()
+    .min(getFirmwareInventoryResponseTotalBucketsMin)
+    .describe("Combinations across all pages of the current filter"),
   page: zod.number().min(1),
   pages: zod.number().min(1),
   buckets: zod.array(

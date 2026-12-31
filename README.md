@@ -130,7 +130,8 @@ Open **Fleet → Firmware inventory** or follow **Firmware inventory** from Upgr
 
 - Counts cover the entire permitted selection, not just the current page. Devices in overlapping, nested or Smart Groups count once. Administrators and unrestricted operators can filter by any group or **Ungrouped**. Scoped operators see only devices with view permission and filters for groups explicitly granted view access. **All permitted devices** also includes direct grants.
 - A **mixed model** has the same known vendor and model but more than one known recorded version. Blank or missing values display as *Unknown*; missing versions do not count as a second known version. Comparisons trim surrounding spaces and otherwise preserve recorded spelling and case.
-- Choose a device count to see its exact device list. The observation date is the last saved device identification time, shown locally, not an installation date. If it is absent the list says **Observation date unavailable**. Open a device by name, or choose **Back to breakdown** to recover the group and page. If the matching device set changes, reopen the count from the refreshed breakdown.
+- Select **Mixed versions only** to list just the mixed models, across all pages of the group. Their devices without a version stay in the list as *Unknown*, marked **Not counted as a version**. The heading counts the affected models and devices; the totals at the top still cover the whole selection. A model is mixed only if the devices you can view in that group have different versions, so it can be mixed for **All permitted devices** but not for one site.
+- Choose a device count to see its exact device list. The observation date is the last saved device identification time, shown locally, not an installation date. If it is absent the list says **Observation date unavailable**. Open a device by name, or choose **Back to breakdown** to recover the group, filter and page. Your browser's Back button returns from a device to the same list. If the matching device set changes, reopen the count from the refreshed breakdown.
 - Both lists show up to 25 rows per page. The read stops instead of returning partial results above 50,000 inventory devices, 1,000 groups, 200,000 direct or nesting links combined, 2 million Smart Group–device pairs or 2 million membership traversal steps. Each query has a six-second limit; each account can make 45 inventory requests per minute.
 
 ### Configuration backup history
@@ -1198,7 +1199,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `POST` | `/api/routers/delete-confirm` | Confirm the exact reviewed selection and revision (admin) |
 | `DELETE` | `/api/routers/:id` | Confirm a single removal with its reviewed revision (admin) |
 | `GET` | `/api/routers/:id/overview` | Read device status and authorized recent history |
-| `GET` | `/api/firmware-inventory` | Recorded combinations for permitted devices. Optional `group` (`all`, group ID or `ungrouped`), one-based `page`, and `bucket` key returned with a count to list its devices. A changed selection returns 409. |
+| `GET` | `/api/firmware-inventory` | Recorded combinations for permitted devices. Optional `group` (`all`, group ID or `ungrouped`), `mixed=true` for only models with more than one known version, one-based `page`, and `bucket` key returned with a count to list its devices. A changed selection returns 409, also when a filtered model is no longer mixed. |
 | `POST` | `/api/routers/import-preview` | Compare mapped device rows without passwords or writes (admin) |
 | `POST` | `/api/routers/import` | Recheck selected rows and insert only new endpoints (admin) |
 | `POST` | `/api/routers/:id/fingerprint` | Probe device for vendor / model / OS |

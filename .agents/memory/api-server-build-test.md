@@ -53,6 +53,12 @@ Before starting a throwaway app server beside it, confirm its port is free and t
 
 **How to apply:** Probe each port first and stop if anything answers. A healthy `/api/healthz` alone does not prove it is the disposable server.
 
+Stop temporary services by their own captured process IDs, never by searching for a command name.
+
+**Why:** A workspace shell can include the entire test script in its own command line. Matching the server entry point can also terminate the calling shell before it reports the result or cleans up the temporary database.
+
+**How to apply:** Keep the server and its cleanup in the same bounded process. Prefer the existing in-process HTTP fixtures, which close just the listener they created.
+
 When using a fresh cluster with default `initdb` options, specify the OS user's role explicitly for disposable socket clients (for example `createdb -U "$(id -un)" -h "$testSocket" …`).
 
 **Why:** In this workspace the PostgreSQL client's default role can differ from the cluster owner. Even a correctly isolated connection can fail with a missing role before the schema is created.

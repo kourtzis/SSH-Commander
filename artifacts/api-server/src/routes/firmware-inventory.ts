@@ -14,6 +14,10 @@ const filters = z.strictObject({
     .regex(/^(all|ungrouped|[1-9]\d{0,9})$/)
     .refine((g) => g === "all" || g === "ungrouped" || Number(g) <= 2147483647)
     .default("all"),
+  mixed: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   page: z
     .string()
     .regex(/^[1-9]\d{0,9}$/)

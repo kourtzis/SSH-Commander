@@ -12,6 +12,10 @@ export type GetFirmwareInventoryParams = {
    */
   group?: string;
   /**
+   * List only known vendor and model pairs with more than one known version, including their devices without one
+   */
+  mixed?: boolean;
+  /**
    * @minimum 1
    * @maximum 2147483647
    */

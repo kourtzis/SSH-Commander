@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 import type { FirmwareInventoryPage } from "@workspace/api-client-react";
 
-type Selection = { group: string; page: number; bucket?: string; from: number };
+type Selection = { group: string; mixed: boolean; page: number; bucket?: string; from: number };
 const key = z.string().regex(/^[0-9a-f]{64}$/);
 const groupId = z
   .string()
@@ -14,20 +14,36 @@ const page = z
   .regex(/^[1-9]\d{0,9}$/)
   .transform(Number)
   .refine((n) => n <= 2147483647);
-const params = z.object({ group: groupId, page, from: page, bucket: key.optional() });
+const params = z.object({
+  group: groupId,
+  mixed: z.enum(["true", "false"]).transform((v) => v === "true"),
+  page,
+  from: page,
+  bucket: key.optional(),
+});
 export function readSelection(search: string): Selection | null {
   const q = new URLSearchParams(search);
-  if (["group", "page", "from", "bucket"].some((name) => q.getAll(name).length > 1)) return null;
+  if (["group", "mixed", "page", "from", "bucket"].some((name) => q.getAll(name).length > 1)) return null;
   const result = params.safeParse({
     group: q.get("group") ?? "all",
+    mixed: q.get("mixed") ?? "false",
     page: q.get("page") ?? "1",
     bucket: q.get("bucket") ?? undefined,
     from: q.get("from") ?? "1",
   });
   return result.success ? result.data : null;
 }
-export function inventoryLink(group: string, page = 1, bucket?: string, from = 1) {
+// Every link names the filter, so opening a count, paging its devices and
+// going back all keep the same breakdown.
+export function inventoryLink({
+  group,
+  mixed,
+  page = 1,
+  bucket,
+  from = 1,
+}: Pick<Selection, "group" | "mixed"> & Partial<Selection>) {
   const q = new URLSearchParams({ group, page: String(page) });
+  if (mixed) q.set("mixed", "true");
   if (bucket) {
     q.set("bucket", bucket);
     q.set("from", String(from));
@@ -40,10 +56,13 @@ export function inventoryLink(group: string, page = 1, bucket?: string, from = 1
 const value = z.string().nullable();
 const snapshot = z.object({
   group: groupId,
+  mixed: z.boolean(),
   groups: z.array(z.object({ key: groupId, name: z.string() })),
   totalDevices: count,
   missingVersion: count,
   mixedModels: count,
+  mixedDevices: count,
+  mixedMissingVersion: count,
   totalBuckets: count,
   page: positive,
   pages: positive,
@@ -63,14 +82,22 @@ export function checkedInventory(raw: unknown, selection: Selection): FirmwareIn
   const parsed = snapshot.safeParse(raw);
   if (!parsed.success) return null;
   const data = parsed.data;
-  const { bucket, group, page } = selection;
+  const { bucket, group, mixed, page } = selection;
+  // The filter narrows the listed combinations; the other totals never change.
+  const listed = mixed ? data.mixedDevices : data.totalDevices;
   if (
     data.group !== group ||
+    data.mixed !== mixed ||
     (group !== "all" && !data.groups.some((g) => g.key === group)) ||
     data.missingVersion > data.totalDevices ||
-    data.totalBuckets > data.totalDevices ||
-    (data.totalBuckets === 0) !== (data.totalDevices === 0) ||
-    data.buckets.reduce((n, b) => n + b.count, 0) > data.totalDevices ||
+    data.mixedDevices > data.totalDevices ||
+    data.mixedMissingVersion > data.missingVersion ||
+    data.mixedModels * 2 > data.mixedDevices - data.mixedMissingVersion ||
+    (data.mixedModels === 0) !== (data.mixedDevices === 0) ||
+    data.totalBuckets > listed ||
+    (data.totalBuckets === 0) !== (listed === 0) ||
+    data.buckets.reduce((n, b) => n + b.count, 0) > listed ||
+    (mixed && data.buckets.some((b) => !b.mixed || !b.vendor?.trim() || !b.model?.trim())) ||
     new Set(data.buckets.map((b) => b.key)).size !== data.buckets.length ||
     new Set(data.devices.map((d) => d.id)).size !== data.devices.length
   )

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import express from "express";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { AddressInfo } from "node:net";
 import type { FirmwareInventoryPage } from "@workspace/api-zod";
 
@@ -12,53 +12,67 @@ const contact = vi.hoisted(() =>
 vi.mock("../src/lib/ssh.js", () => ({ executeSSH: contact, connectSSH: contact }));
 vi.mock("../src/lib/logger.js", () => ({ childLogger: () => ({ warn: vi.fn() }) }));
 
+// Each scenario gets its own app, so neither the rate limit nor the closed
+// connection pool of one carries over to the next.
+async function open() {
+  vi.resetModules();
+  const url = new URL(process.env.FIRMWARE_TEST_DB!);
+  if (
+    url.hostname !== "localhost" ||
+    url.pathname !== "/firmware_test" ||
+    !/^\/tmp\/firmware\.[a-zA-Z0-9]+$/.test(url.searchParams.get("host") ?? "")
+  )
+    throw Error("Requires socket-only firmware_test");
+  vi.stubEnv("DATABASE_URL", url.toString());
+  const {
+    db,
+    pool,
+    usersTable,
+    accessRules,
+    routersTable: devices,
+    routerGroupsTable: groups,
+    groupRoutersTable: links,
+    groupSubgroupsTable: edges,
+  } = await import("@workspace/db");
+  const api = (await import("../src/routes/firmware-inventory.js")).default;
+  const app = express();
+  const actor: { id?: number } = {};
+  app.use((req, _res, next) => {
+    (req as any).session = { userId: actor.id };
+    next();
+  });
+  app.use(api);
+  app.use(((err, _req, res, _next) =>
+    res.status(err.status ?? 500).json({ error: "denied" })) as express.ErrorRequestHandler);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const localFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", contact);
+  const read = async (query = "", status = 200): Promise<FirmwareInventoryPage> => {
+    const res = await localFetch(
+      `http://127.0.0.1:${(server.address() as AddressInfo).port}/firmware-inventory${query}`,
+    );
+    expect(res.status).toBe(status);
+    const data = await res.json();
+    expect(JSON.stringify(data)).not.toMatch(
+      /credentials-fixture|sshPassword|sshUsername|rules|description|fingerprint-fixture/i,
+    );
+    if (status !== 200) expect(data).not.toHaveProperty("groups");
+    return data;
+  };
+  const close = async () => {
+    server.close();
+    await pool.end();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  };
+  return { db, usersTable, accessRules, devices, groups, links, edges, actor, read, close };
+}
+
 it.skipIf(!process.env.FIRMWARE_TEST_DB)(
   "pages exact stored observations after live group and permission filtering",
   async () => {
-    const url = new URL(process.env.FIRMWARE_TEST_DB!);
-    if (
-      url.hostname !== "localhost" ||
-      url.pathname !== "/firmware_test" ||
-      !/^\/tmp\/firmware\.[a-zA-Z0-9]+$/.test(url.searchParams.get("host") ?? "")
-    )
-      throw Error("Requires socket-only firmware_test");
-    vi.stubEnv("DATABASE_URL", url.toString());
-    const {
-      db,
-      pool,
-      usersTable,
-      accessRules,
-      routersTable: devices,
-      routerGroupsTable: groups,
-      groupRoutersTable: links,
-      groupSubgroupsTable: edges,
-    } = await import("@workspace/db");
-    const api = (await import("../src/routes/firmware-inventory.js")).default;
-    const app = express();
-    let who: number | undefined;
-    app.use((req, _res, next) => {
-      (req as any).session = { userId: who };
-      next();
-    });
-    app.use(api);
-    app.use(((err, _req, res, _next) =>
-      res.status(err.status ?? 500).json({ error: "denied" })) as express.ErrorRequestHandler);
-    const server = app.listen(0, "127.0.0.1");
-    await new Promise((resolve) => server.once("listening", resolve));
-    const localFetch = globalThis.fetch;
-    vi.stubGlobal("fetch", contact);
-    const read = async (query = "", status = 200): Promise<FirmwareInventoryPage> => {
-      const res = await localFetch(
-        `http://127.0.0.1:${(server.address() as AddressInfo).port}/firmware-inventory${query}`,
-      );
-      expect(res.status).toBe(status);
-      const data = await res.json();
-      expect(JSON.stringify(data)).not.toMatch(
-        /credentials-fixture|sshPassword|sshUsername|rules|description|fingerprint-fixture/i,
-      );
-      if (status !== 200) expect(data).not.toHaveProperty("groups");
-      return data;
-    };
+    const { db, usersTable, accessRules, devices, groups, links, edges, actor, read, close } = await open();
     try {
       const [admin, operator] = await db
         .insert(usersTable)
@@ -68,7 +82,7 @@ it.skipIf(!process.env.FIRMWARE_TEST_DB)(
         ])
         .returning();
       await read("", 401);
-      who = admin.id;
+      actor.id = admin.id;
       expect((await read()).totalDevices).toBe(0);
       const lastFingerprintAt = new Date("2026-11-01T10:15:00.000Z");
       const row = (i: number) => ({
@@ -152,19 +166,17 @@ it.skipIf(!process.env.FIRMWARE_TEST_DB)(
         count: 1,
       });
       expect((await read("?group=ungrouped")).totalDevices).toBe(30);
-      who = operator.id;
+      actor.id = operator.id;
       expect((await read()).totalDevices).toBe(61);
       const grant = { type: "group", id: parent.id, operations: ["view"] };
-      await db
-        .insert(accessRules)
-        .values({
-          userId: operator.id,
-          grants: [
-            grant,
-            { type: "device", id: fleet[0].id, operations: ["view"] },
-            { type: "group", id: hidden.id, operations: ["health"] },
-          ],
-        });
+      await db.insert(accessRules).values({
+        userId: operator.id,
+        grants: [
+          grant,
+          { type: "device", id: fleet[0].id, operations: ["view"] },
+          { type: "group", id: hidden.id, operations: ["health"] },
+        ],
+      });
       const permitted = await read();
       expect(permitted.totalDevices).toBe(30);
       expect(permitted.groups).toEqual([{ name: "Parent", key: String(parent.id) }]);
@@ -190,10 +202,23 @@ it.skipIf(!process.env.FIRMWARE_TEST_DB)(
       expect(match.devices).toHaveLength(25);
       expect(rest.devices).toHaveLength(3);
       expect([...match.devices, ...rest.devices].map((d) => d.id)).toEqual(
-        fleet.slice(0, 28).reverse().map((d) => d.id),
+        fleet
+          .slice(0, 28)
+          .reverse()
+          .map((d) => d.id),
       );
+      const filteredRest = await read(query + "&mixed=true&page=2");
+      expect(filteredRest).toMatchObject({
+        mixed: true,
+        totalBuckets: 2,
+        mixedDevices: 29,
+        page: 2,
+        pages: 2,
+        devices: rest.devices,
+      });
       await db.update(devices).set({ osVersion: "2.2" }).where(eq(devices.id, fleet[1].id));
       await read(query, 409);
+      await read(query + "&mixed=true&page=2", 409);
       const changed = await read(group);
       expect(changed.buckets.find((b) => b.count === 27)).toBeTruthy();
       await db
@@ -205,17 +230,198 @@ it.skipIf(!process.env.FIRMWARE_TEST_DB)(
       expect((await read()).totalDevices).toBe(1);
       await db.update(accessRules).set({ grants: [] }).where(eq(accessRules.userId, operator.id));
       await read("", 403);
-      who = admin.id;
+      actor.id = admin.id;
       for (const query of ["page=-1", "page=1.1", "group=x", "bucket=unknown", "group=1&group=2", "vendor=X"])
         await read("?" + query, 400);
-      await db.insert(groups).values({ name: "Malformed", smartRules: { rules: [] } });
+      const [malformed] = await db
+        .insert(groups)
+        .values({ name: "Malformed", smartRules: { rules: [] } })
+        .returning();
       await read("", 503);
       expect(contact).not.toHaveBeenCalled();
+      // Remove only this scenario's inventory before the next full-fleet read.
+      await db
+        .delete(groups)
+        .where(inArray(groups.id, [parent.id, child.id, smart.id, hidden.id, malformed.id]));
+      await db.delete(devices).where(
+        inArray(
+          devices.id,
+          fleet.map((d) => d.id),
+        ),
+      );
     } finally {
-      server.close();
-      await pool.end();
-      vi.unstubAllEnvs();
-      vi.unstubAllGlobals();
+      await close();
+    }
+  },
+  30000,
+);
+
+it.skipIf(!process.env.FIRMWARE_TEST_DB)(
+  "limits every page to permitted models with more than one known version",
+  async () => {
+    const { db, usersTable, accessRules, devices, groups, links, actor, read, close } = await open();
+    try {
+      const [admin, operator] = await db
+        .insert(usersTable)
+        .values([
+          { username: "filter-admin", role: "admin", passwordHash: "unused" },
+          { username: "filter-operator", role: "operator", passwordHash: "unused" },
+        ])
+        .returning();
+      const add = async (
+        model: string | null,
+        versions: (string | null)[],
+        vendor: string | null = "North",
+      ) =>
+        (
+          await db
+            .insert(devices)
+            .values(
+              versions.map((osVersion, i) => ({
+                name: `${vendor} ${model} ${i}`,
+                ipAddress: "192.0.2.10",
+                sshUsername: "credentials-fixture",
+                vendor,
+                model,
+                osVersion,
+              })),
+            )
+            .returning({ id: devices.id })
+        ).map((d) => d.id);
+      // 24 known versions and one unknown row fill a page on their own, so at
+      // the site the next mixed model starts on page two.
+      const wide = await add("Wide", [
+        ...Array.from({ length: 24 }, (_, i) => `2.${String(i).padStart(2, "0")}`),
+        null,
+        "  ",
+      ]);
+      const pair = await add("Zone", ["1.0", "2.0", null]);
+      const split = await add("Split", ["1.0", "2.0"]);
+      const single = await add("Single", ["1.0", " 1.0 ", null]);
+      const unknown = await add("Unlabelled", [null, ""]);
+      const partial = [...(await add("Wide", ["1.0", "2.0"], null)), ...(await add(null, ["1.0", "2.0"]))];
+      const [site, quiet] = await db
+        .insert(groups)
+        .values([{ name: "Site" }, { name: "Quiet" }])
+        .returning();
+      const member = (groupId: number, ids: number[]) => ids.map((routerId) => ({ groupId, routerId }));
+      await db.insert(links).values([
+        // Only one of the two Split versions is recorded at this site.
+        ...member(site.id, [...wide, ...pair, split[0], ...single, ...unknown, ...partial]),
+        ...member(quiet.id, [...single, ...unknown]),
+      ]);
+      const models = (page: FirmwareInventoryPage) => [...new Set(page.buckets.map((b) => b.model))];
+
+      // The filter spans pages, keeps every total and matches the row flags.
+      actor.id = admin.id;
+      const full = await read();
+      const first = await read("?mixed=true");
+      const second = await read("?mixed=true&page=2");
+      expect(await read("?mixed=false")).toEqual(full);
+      expect(full).toMatchObject({ mixed: false, totalDevices: 40, missingVersion: 6, totalBuckets: 37 });
+      const totals = {
+        mixed: true,
+        totalDevices: 40,
+        missingVersion: 6,
+        mixedModels: 3,
+        mixedDevices: 31,
+        mixedMissingVersion: 3,
+        totalBuckets: 30,
+        pages: 2,
+      };
+      expect(first).toMatchObject({ ...totals, page: 1 });
+      expect(second).toMatchObject({ ...totals, page: 2 });
+      expect((await read("?mixed=true&page=99")).page).toBe(2);
+      const listed = [...first.buckets, ...second.buckets];
+      expect(listed).toEqual([...full.buckets, ...(await read("?page=2")).buckets].filter((b) => b.mixed));
+      expect(listed.reduce((n, b) => n + b.count, 0)).toBe(31);
+      expect(listed.filter((b) => b.version === null).map((b) => [b.model, b.count, b.mixed])).toEqual([
+        ["Wide", 2, true],
+        ["Zone", 1, true],
+      ]);
+
+      // A group counts only its own versions, so Split is not mixed there.
+      const local = `?group=${site.id}&mixed=true`;
+      expect(models(await read(local))).toEqual(["Wide"]);
+      const last = await read(`${local}&page=2`);
+      expect(last).toMatchObject({ mixedModels: 2, mixedDevices: 29, totalBuckets: 28 });
+      expect(models(last)).toEqual(["Zone"]);
+
+      // One known version plus unknown, or only unknown, is never a mix.
+      expect(await read(`?group=${quiet.id}&mixed=true&page=3`)).toMatchObject({
+        totalDevices: 5,
+        missingVersion: 3,
+        mixedModels: 0,
+        mixedDevices: 0,
+        mixedMissingVersion: 0,
+        totalBuckets: 0,
+        page: 1,
+        pages: 1,
+        buckets: [],
+      });
+
+      // Counts open the same devices with the filter on or off, but a
+      // combination outside the filter is not a valid filtered selection.
+      const noVersion = last.buckets.find((b) => b.version === null)!;
+      const matching = await read(`${local}&bucket=${noVersion.key}`);
+      expect(matching).toMatchObject({ mixed: true, page: 1, pages: 1, buckets: [noVersion] });
+      expect(matching.devices.map((d) => d.id)).toEqual([pair[2]]);
+      expect((await read(`?group=${site.id}&bucket=${noVersion.key}`)).devices).toEqual(matching.devices);
+      const plain = (await read(`?group=${quiet.id}`)).buckets[0];
+      await read(`?group=${quiet.id}&bucket=${plain.key}`);
+      await read(`?group=${quiet.id}&mixed=true&bucket=${plain.key}`, 409);
+
+      // Restricted grants decide what is mixed. A hidden second version must
+      // not flag a model, change a count or reveal that it exists.
+      actor.id = operator.id;
+      const grant = (grants: { type: "group" | "device"; id: number; operations: "view"[] }[]) =>
+        db
+          .insert(accessRules)
+          .values({ userId: operator.id, grants })
+          .onConflictDoUpdate({ target: accessRules.userId, set: { grants } });
+      await grant([{ type: "group", id: site.id, operations: ["view"] }]);
+      expect(await read("?mixed=true&page=2")).toMatchObject({
+        groups: [{ key: String(site.id), name: "Site" }],
+        totalDevices: 39,
+        mixedModels: 2,
+        mixedDevices: 29,
+        totalBuckets: 28,
+      });
+      expect(models(await read("?mixed=true"))).not.toContain("Split");
+      await read(`?group=${quiet.id}&mixed=true`, 404);
+      await read(`?mixed=true&bucket=${listed.find((b) => b.model === "Split")!.key}`, 409);
+      await grant([pair[0], pair[2], split[1]].map((id) => ({ type: "device", id, operations: ["view"] })));
+      expect(await read("?mixed=true")).toMatchObject({
+        groups: [],
+        totalDevices: 3,
+        missingVersion: 1,
+        mixedModels: 0,
+        totalBuckets: 0,
+        buckets: [],
+      });
+      await grant([]);
+      await read("?mixed=true", 403);
+
+      // The device set of the open count is unchanged, but its model is no
+      // longer mixed, so only the filtered selection is out of date.
+      actor.id = admin.id;
+      const known = last.buckets.find((b) => b.version === "1.0")!;
+      await read(`${local}&bucket=${known.key}`);
+      await db.update(devices).set({ osVersion: null }).where(eq(devices.id, pair[1]));
+      await read(`${local}&bucket=${known.key}`, 409);
+      expect((await read(`?group=${site.id}&bucket=${known.key}`)).buckets[0].mixed).toBe(false);
+      expect(await read(`${local}&page=2`)).toMatchObject({
+        mixedModels: 1,
+        totalBuckets: 25,
+        page: 1,
+        pages: 1,
+      });
+
+      for (const query of ["mixed=1", "mixed=", "mixed=TRUE", "mixed=true&mixed=true"])
+        await read("?" + query, 400);
+      expect(contact).not.toHaveBeenCalled();
+    } finally {
+      await close();
     }
   },
   30000,

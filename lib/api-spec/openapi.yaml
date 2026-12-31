@@ -2442,6 +2442,10 @@ paths:
       summary: Group permitted devices by recorded vendor, model and version, or read one matching device page
       parameters:
         - { name: group, in: query, schema: { type: string, pattern: '^(all|ungrouped|[1-9][0-9]{0,9})$' } }
+        - name: mixed
+          in: query
+          description: List only known vendor and model pairs with more than one known version, including their devices without one
+          schema: { type: boolean }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
         - { name: bucket, in: query, schema: { type: string, pattern: '^[0-9a-f]{64}$' } }
       responses:
@@ -5232,16 +5236,20 @@ components:
         name: { type: string }
     FirmwareInventoryPage:
       type: object
-      required: [group, groups, totalDevices, missingVersion, mixedModels, totalBuckets, page, pages, buckets, devices]
+      required: [group, mixed, groups, totalDevices, missingVersion, mixedModels, mixedDevices, mixedMissingVersion, totalBuckets, page, pages, buckets, devices]
       properties:
         group: { type: string }
+        mixed: { type: boolean, description: Whether the combinations are limited to mixed models }
         groups:
           type: array
           items: { $ref: "#/components/schemas/FirmwareInventoryGroup" }
+        # These five cover the whole group, whether or not the filter is on.
         totalDevices: { type: integer, minimum: 0 }
         missingVersion: { type: integer, minimum: 0 }
         mixedModels: { type: integer, minimum: 0 }
-        totalBuckets: { type: integer, minimum: 0 }
+        mixedDevices: { type: integer, minimum: 0, description: Devices of mixed models with or without a known version }
+        mixedMissingVersion: { type: integer, minimum: 0, description: Devices of mixed models without a known version }
+        totalBuckets: { type: integer, minimum: 0, description: Combinations across all pages of the current filter }
         page: { type: integer, minimum: 1 }
         pages: { type: integer, minimum: 1 }
         buckets:

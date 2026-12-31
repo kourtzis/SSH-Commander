@@ -11,6 +11,8 @@ import type { FirmwareInventoryGroup } from "./firmwareInventoryGroup";
 
 export interface FirmwareInventoryPage {
   group: string;
+  /** Whether the combinations are limited to mixed models */
+  mixed: boolean;
   groups: FirmwareInventoryGroup[];
   /** @minimum 0 */
   totalDevices: number;
@@ -18,7 +20,20 @@ export interface FirmwareInventoryPage {
   missingVersion: number;
   /** @minimum 0 */
   mixedModels: number;
-  /** @minimum 0 */
+  /**
+   * Devices of mixed models with or without a known version
+   * @minimum 0
+   */
+  mixedDevices: number;
+  /**
+   * Devices of mixed models without a known version
+   * @minimum 0
+   */
+  mixedMissingVersion: number;
+  /**
+   * Combinations across all pages of the current filter
+   * @minimum 0
+   */
   totalBuckets: number;
   /** @minimum 1 */
   page: number;
