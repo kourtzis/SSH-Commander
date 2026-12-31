@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useVerifyTotp, getGetMeQueryKey } from "@workspace/api-client-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Loader2, ShieldCheck, ArrowLeft } from "lucide-react";
 import { motion } from "framer-motion";
@@ -96,9 +97,11 @@ export default function Login() {
                 <form onSubmit={handleSubmit} className="space-y-6">
                   <div className="space-y-4">
                     <div className="space-y-2">
+                      <Label htmlFor="login-username">Username</Label>
                       <Input 
+                        id="login-username"
                         type="text" 
-                        placeholder="Username" 
+                        autoComplete="username"
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
                         required
@@ -106,9 +109,11 @@ export default function Login() {
                       />
                     </div>
                     <div className="space-y-2">
+                      <Label htmlFor="login-password">Password</Label>
                       <Input 
+                        id="login-password"
                         type="password" 
-                        placeholder="Password" 
+                        autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
@@ -144,17 +149,20 @@ export default function Login() {
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleVerify} className="space-y-6">
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    placeholder="123456 or recovery code"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    required
-                    autoFocus
-                    className="h-12 bg-black/40 border-white/10 text-center text-lg tracking-widest"
-                  />
+                  <div className="space-y-2">
+                    <Label htmlFor="login-code">Verification or recovery code</Label>
+                    <Input
+                      id="login-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      required
+                      autoFocus
+                      className="h-12 bg-black/40 border-white/10 text-center text-lg tracking-widest"
+                    />
+                  </div>
                   <Button type="submit" className="w-full h-12 text-base" disabled={isVerifying || code.trim().length < 6}>
                     {isVerifying ? <Loader2 className="w-5 h-5 animate-spin" /> : "Verify"}
                   </Button>

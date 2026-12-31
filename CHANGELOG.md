@@ -12,6 +12,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Sign-in fields stay labelled
+
+- **Username**, **Password** and **Verification or recovery code** now have labels above the fields that stay visible while you type. Screen readers announce the same names.
+- The username and password fields tell browsers and password managers which saved details to fill in. One-time code suggestions work as before.
+
 ### Runbooks affected by a template change
 
 - **Edit** and **Retire** in Job Templates now [list the runbook versions](docs/runbooks.md#check-runbooks-before-changing-a-template) tied to the current template revision, separately from versions that are already outdated. **Retire** opens this list first; the confirmation is a separate step.

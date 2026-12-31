@@ -1167,8 +1167,8 @@ test("operator guide: the next person on a shared browser sees only their own pa
   };
   const signInAs = async (user: User) => {
     session.next = user;
-    await page.getByPlaceholder("Username").fill(user.username);
-    await page.getByPlaceholder("Password").fill("fixture-only");
+    await page.getByLabel("Username", { exact: true }).fill(user.username);
+    await page.getByLabel("Password", { exact: true }).fill("fixture-only");
     await button(page, "Sign In").press("Enter");
     await expect(page).toHaveURL("/");
   };

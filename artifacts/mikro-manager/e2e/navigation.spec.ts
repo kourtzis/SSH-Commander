@@ -333,8 +333,8 @@ test("menu sections follow the account to another browser, not the next person h
   // Someone else signs in on the first browser.
   await page.getByRole("button", { name: "Sign Out" }).press("Enter");
   await expect(page).toHaveURL("/login");
-  await page.getByPlaceholder("Username").fill("test-operator");
-  await page.getByPlaceholder("Password").fill("sample");
+  await page.getByLabel("Username", { exact: true }).fill("test-operator");
+  await page.getByLabel("Password", { exact: true }).fill("sample");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/");
   await openMenu(page, phone, hasTouch);
@@ -352,6 +352,63 @@ test("menu sections follow the account to another browser, not the next person h
   await expect.poll(() => saved[1]).toEqual({});
   expect(saved[2]).toEqual({ maintenance: false });
   await context.close();
+});
+
+test("sign-in labels stay visible while typing and Tab follows the form", async ({ page }) => {
+  await fixtures(page, "operator", 0);
+  let me: object | null = null;
+  const sent: unknown[] = [];
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill(me ? { json: me } : { status: 401, json: { error: "Not authenticated" } }));
+  await page.route("**/api/auth/login", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { totpRequired: true, message: "Two-factor code required" } });
+  });
+  await page.route("**/api/auth/totp/verify", (route) => {
+    sent.push(route.request().postDataJSON());
+    me = { id: 1, username: "test-operator", role: "operator", createdAt: "2026-01-01T00:00:00.000Z" };
+    return route.fulfill({ json: { user: me, message: "Login successful" } });
+  });
+  // The label is what names the field, and it sits above it at every size.
+  const labelled = async (name: string, autocomplete: string) => {
+    const field = page.getByLabel(name, { exact: true });
+    await expect(field).toHaveAttribute("autocomplete", autocomplete);
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    const label = (await page.getByText(name, { exact: true }).boundingBox())!;
+    const box = (await field.boundingBox())!;
+    expect(label.y + label.height).toBeLessThanOrEqual(box.y);
+    expect(label.x).toBeGreaterThanOrEqual(0);
+    expect(label.x + label.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    return field;
+  };
+
+  await page.goto("/login");
+  const username = await labelled("Username", "username");
+  await username.focus();
+  await page.keyboard.type("test-operator");
+  await page.keyboard.press("Tab");
+  const password = await labelled("Password", "current-password");
+  await expect(password).toBeFocused();
+  await page.keyboard.type("sample");
+  await labelled("Username", "username");
+  await labelled("Password", "current-password");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Sign In" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  const code = await labelled("Verification or recovery code", "one-time-code");
+  await expect(code).toBeFocused();
+  await page.keyboard.type("abcde-12345");
+  await labelled("Verification or recovery code", "one-time-code");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Verify" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Back to sign in" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/");
+  expect(sent).toEqual([{ username: "test-operator", password: "sample" }, { code: "abcde-12345" }]);
 });
 
 test("the search button opens the page switcher and returns focus", async ({page, hasTouch}) => {
