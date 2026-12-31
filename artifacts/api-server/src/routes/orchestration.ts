@@ -9,6 +9,7 @@ import {
   GetChangeCalendarResponse,
   CompareRunbooksQueryParams,
   CompareRunbooksResponse,
+  ListRunbooksQueryParams,
 } from "@workspace/api-zod";
 import type { z } from "zod";
 import { access, denied } from "../lib/governance/access.js";
@@ -97,11 +98,19 @@ routes.get("/calendar", async (req, res): Promise<void> => {
   }
 });
 routes.get("/", async (req, res) => {
+  const { page, focus } = req.query;
+  // A repeated search arrives as an array, which the generated parser would join.
+  const search = ListRunbooksQueryParams.shape.q.safeParse(req.query.q);
+  if (!search.success || Array.isArray(req.query.q))
+    throw new PolicyError("Search by a title or change number of up to 100 characters.", 400);
+  const q = search.data?.trim();
+  if (q && focus !== undefined) throw new PolicyError("Search or open a linked change, not both.", 400);
   res.json(
     await list(
       await user(req),
-      checkId(Number(req.query.page ?? 1)),
-      req.query.focus === undefined ? undefined : checkId(Number(req.query.focus)),
+      checkId(Number(page ?? 1)),
+      focus === undefined ? undefined : checkId(Number(focus)),
+      q,
     ),
   );
 });

@@ -25,6 +25,9 @@ function element<T extends HTMLElement = HTMLButtonElement>(selector: string) {
   return found;
 }
 const click = (label: string) => element(`button[aria-label="${label}"]`).click();
+const action = (name: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent === name)!;
+const searchBox = () => element<HTMLInputElement>("input[aria-label='Filter by title or change number']").value;
 const view = (name: string) => element<HTMLAnchorElement>(`a[href="/changes?view=${name}"]`).click();
 function search(value: string) {
   const input = element<HTMLInputElement>("input[aria-label='Filter by title or change number']");
@@ -67,8 +70,10 @@ const page = (n: number, day?: number) => ({
 it("keeps history on its own page when browsing and searching a busy local day", async () => {
   vi.stubGlobal("innerWidth", 768);
   const requests: URLSearchParams[] = [];
+  let asked = "";
   mount("view=History", ({ pathname, searchParams: params }) => {
     if (pathname === "/api/orchestration") {
+      asked = params.toString();
       const n = Number(params.get("page"));
       return Response.json({ books: [], changes: [{ ...row(100 + n), ids: [1, 2] }], more: n === 1 });
     }
@@ -90,11 +95,11 @@ it("keeps history on its own page when browsing and searching a busy local day",
     return Response.json({ ...page(n, day), month: params.get("month") });
   });
   await wait(() => expect(text()).toContain("#101 ·"));
-  const action = (name: string) =>
-    [...document.querySelectorAll("button")].find((b) => b.textContent === name)!;
+  search("shift");
+  await wait(() => expect(asked).toBe("page=1&q=shift"));
+  await wait(() => expect(text()).toContain("#101 ·"));
   action("Older").click();
   await wait(() => expect(text()).toContain("#102 ·"));
-  search("102");
   view("Calendar");
   await wait(() => expect(text()).toContain("Full month · 31 changes"));
   expect(requests.at(-1)?.get("zone")).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -136,8 +141,136 @@ it("keeps history on its own page when browsing and searching a busy local day",
   expect(requests.at(-1)?.has("day")).toBe(false);
   view("History");
   await wait(() => expect(text()).toContain("#102 ·"));
-  expect(element<HTMLInputElement>("input").value).toBe("102");
+  expect(searchBox()).toBe("shift");
   expect(text()).toContain("Page 2 · up to 30 records");
+  expect(asked).toBe("page=2&q=shift");
+});
+
+// 65 changes, newest first. The one titled Night shift is the oldest.
+function longHistory() {
+  const rows = Array.from({ length: 65 }, (_, i) => ({
+    ...row(165 - i),
+    title: i === 64 ? "Night shift" : "Morning shift",
+    ids: [1, 2],
+  }));
+  const asked: string[] = [];
+  const state = { status: 200, gate: undefined as Promise<void> | undefined };
+  async function transport({ pathname, searchParams: params }: URL) {
+    if (pathname === "/api/job-templates") return Response.json([]);
+    if (pathname === "/api/orchestration/calendar")
+      return Response.json({ ...page(1), month: params.get("month"), pages: 1, total: 0, changes: [], counts: Array(31).fill(0) });
+    if (pathname !== "/api/orchestration") return Response.json({}, { status: 404 });
+    asked.push(params.toString());
+    await state.gate;
+    if (state.status !== 200) return Response.json({ error: "private error" }, { status: state.status });
+    const q = (params.get("q") ?? "").toLowerCase();
+    const found = rows.filter((r) => `#${r.id} ${r.title}`.toLowerCase().includes(q));
+    const start = (Number(params.get("page")) - 1) * 30;
+    return Response.json({ books: [], changes: found.slice(start, start + 30), more: found.length > start + 30 });
+  }
+  return { asked, state, transport };
+}
+const shown = () => [...document.querySelectorAll<HTMLElement>("[data-change]")].map((a) => Number(a.dataset.change));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
+
+it("finds a change beyond the current history page and keeps other views independent", async () => {
+  const { asked, state, transport } = longHistory();
+  mount("view=History", transport);
+  await wait(() => expect(shown()).toHaveLength(30));
+  expect(shown()).not.toContain(101);
+  action("Older").click();
+  await wait(() => expect(shown()[0]).toBe(135));
+
+  // Rows for another search never stay on screen as if they were its results.
+  let answer!: () => void;
+  state.gate = new Promise((resolve) => (answer = resolve));
+  search("NIGHT");
+  await wait(() => expect(text()).toContain("Searching change history…"));
+  expect(shown()).toEqual([]);
+  expect(action("Older")).toBeUndefined();
+  await wait(() => expect(asked.at(-1)).toBe("page=1&q=NIGHT"));
+  expect(shown()).toEqual([]);
+  answer();
+  await wait(() => expect(shown()).toEqual([101]));
+  expect(action("Older")).toBeUndefined();
+
+  // A search with several pages. Stray spaces are the same search.
+  search("morning");
+  await wait(() => expect(shown()).toHaveLength(30));
+  action("Older").click();
+  await wait(() => expect(shown()[0]).toBe(135));
+  action("Older").click();
+  await wait(() => expect(shown()).toEqual([105, 104, 103, 102]));
+  expect(asked.at(-1)).toBe("page=3&q=morning");
+  expect(action("Older").disabled).toBe(true);
+  const reads = asked.length;
+  search("morning ");
+  await settle();
+  expect(text()).toContain("Page 3 · up to 30 records");
+  expect(asked).toHaveLength(reads);
+
+  // Library and Calendar start with their own empty search.
+  view("Library");
+  await wait(() => expect(text()).toContain("Create your first runbook"));
+  expect(searchBox()).toBe("");
+  search("library text");
+  view("Calendar");
+  await wait(() => expect(text()).toContain("No changes start this month."));
+  expect(searchBox()).toBe("");
+  view("History");
+  await wait(() => expect(shown()).toEqual([105, 104, 103, 102]));
+  expect(searchBox()).toBe("morning ");
+
+  // Clearing starts again at the newest changes.
+  search("");
+  await wait(() => expect(shown()[0]).toBe(165));
+  expect(text()).toContain("Page 1 · up to 30 records");
+  expect(asked.some((q) => q.includes("library"))).toBe(false);
+  expect(location.search).toBe("?view=History");
+});
+
+it("tells no matches from a failed history read, and drops a search when access changes", async () => {
+  const { asked, state, transport } = longHistory();
+  mount("view=History", transport);
+  await wait(() => expect(shown()).toHaveLength(30));
+  search("nothing like this");
+  await wait(() => expect(text()).toContain("No matching changes."));
+  expect(document.querySelector("[role=alert]")).toBeNull();
+
+  const failed = () => {
+    expect(element("[role=alert]").textContent).toBe("Could not load change history. Try again.");
+    expect(text()).not.toMatch(/No matching|private error/);
+    expect(shown()).toEqual([]);
+    expect(action("Older")).toBeUndefined();
+  };
+  state.status = 500;
+  search("night");
+  await wait(failed);
+  expect(searchBox()).toBe("night");
+  state.status = 200;
+  action("Retry").click();
+  await wait(() => expect(shown()).toEqual([101]));
+  // A refused refresh hides rows that were already on screen.
+  state.status = 403;
+  await client.invalidateQueries({ queryKey: ["runbooks"] });
+  await wait(failed);
+
+  // Another account or changed access starts without the earlier search or rows.
+  state.status = 200;
+  state.gate = new Promise(() => {});
+  for (const as of [{ accessRevision: "8" }, { id: 2 }]) {
+    Object.assign(account, as);
+    root.render(
+      <QueryClientProvider client={client}>
+        <Changes />
+      </QueryClientProvider>,
+    );
+    await wait(() => expect(searchBox()).toBe(""));
+    expect(shown()).toEqual([]);
+    await wait(() => expect(asked.at(-1)).toBe("page=1"));
+    search("night");
+    await wait(() => expect(asked.at(-1)).toBe("page=1&q=night"));
+  }
 });
 
 it("does not display stale counts or links after a denied refresh, and retries a failed read", async () => {
@@ -183,7 +316,6 @@ it("does not display stale counts or links after a denied refresh, and retries a
 });
 
 const link = (name: string) => [...document.querySelectorAll("a")].find((a) => a.textContent === name);
-const searchBox = () => element<HTMLInputElement>("input[aria-label='Filter by title or change number']").value;
 
 // 62 starts on March 31, 2030 across three pages, with change #4 on the second.
 // `rows` can change between visits, as the real calendar does.

@@ -41,6 +41,17 @@ Open **Runbooks & changes → Calendar**. Each date counts all visible change re
 - Open a record to see its status and evidence. **Back to calendar** or the browser’s Back button returns to the same month, day, search and page, with keyboard focus on the record you opened if it is still listed there. The calendar loads its results again each time. Your place belongs to that visit and account: it is not part of the address, and a change to your access starts the calendar afresh.
 - **View on calendar** from a preview opens the relevant day and page with that request highlighted. If you lose access, the calendar hides the results. A load error is not an empty day: use **Retry** before planning work.
 
+## Find a change in History
+
+Open **Runbooks & changes → History** to see change requests newest first, up to 30 per page. **Filter by title or change number** searches every change you can see, however old, not only the page on screen.
+
+- Matching ignores letter case and treats every character as ordinary text, including `%` and `_`. Type `#42` or `42` for a change number; longer numbers containing 42 also match.
+- A new or cleared search starts at page one. **Older** and **Newer** then stay within the results. Library and Calendar keep their own searches.
+- A full operator searches their own requests; administrators search all of them. Another person’s change never appears as a result or as an extra page.
+- **No matching changes** means the search finished and found nothing. If History could not be loaded, a message says so and offers **Retry**.
+
+`GET /api/orchestration?page=1&q=branch%20names` returns `changes` and `more`, which says whether another page follows. `q` allows up to 100 characters, cannot be combined with `focus` and never filters `books`.
+
 ## Check for scheduling conflicts
 
 The preview compares shared devices across **scheduled runbook requests**, including paused ones. It shows only the requester’s own records unless the requester is an administrator. The check does not include recurring Batch Jobs, completed changes or hidden records. A new preview resolves Smart Groups again; a scheduled request keeps its original target list. No warning is a guarantee of availability.

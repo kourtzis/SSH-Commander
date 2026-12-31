@@ -44,3 +44,9 @@ For new filtered reads, prefer a query-only selection if the resource identifier
 Do not combine the generated Zod objects with `zod/v4` fields via `.extend()`.
 **Why:** Here the generator imports the v3 default and maps date-time to `Date`, while the wire carries strings. Converting to JS dates can silently lose microsecond boundaries.
 **How to apply:** Validate a precision-sensitive timestamp as an offset-bearing string in a single strict v4 schema and bind the validated string directly to PostgreSQL. Use generated response validators for Date-valued outputs.
+
+## A failed generation empties the generated folders
+
+**Why:** Orval cleans its output folders before it validates the spec. One YAML mistake, such as an unquoted comma inside `{ description: … }`, shows up as hundreds of deleted files.
+
+**How to apply:** Read the validation error, fix the spec and generate again. The files come back; don't restore them by hand. Then check that the diff holds only the intended contract change.

@@ -209,6 +209,10 @@ type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+/**
+ * Changes are newest first, up to 30 per page. A search applies to every change the caller may see before paging, not only the current page.
+ * @summary Personal runbook library and one page of visible change history
+ */
 export const getListRunbooksUrl = (params?: ListRunbooksParams) => {
   const normalizedParams = new URLSearchParams();
 
@@ -272,6 +276,10 @@ export type ListRunbooksQueryResult = NonNullable<
   Awaited<ReturnType<typeof listRunbooks>>
 >;
 export type ListRunbooksQueryError = ErrorType<void>;
+
+/**
+ * @summary Personal runbook library and one page of visible change history
+ */
 
 export function useListRunbooks<
   TData = Awaited<ReturnType<typeof listRunbooks>>,

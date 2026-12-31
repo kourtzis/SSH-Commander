@@ -9,7 +9,7 @@ import {
   auditLogTable,
   alertEventsTable,
 } from "@workspace/db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray, sql } from "drizzle-orm";
 import type {
   ChangeRecord,
   ChangeSummary,
@@ -41,17 +41,55 @@ export const summary = (c: Change): ChangeSummary => {
   };
 };
 export const visibleChanges = (u: Actor) => u.role === "admin" ? undefined : eq(changes.owner, u.id);
-export async function list(u: Actor, page: number, focus?: number) {
+const pageSize = 30;
+// Greek capital sigma lowers to a different letter at the end of a word, so
+// part of a word would not match the whole one.
+const fold = (text: string) => text.toLowerCase().replaceAll("ς", "σ");
+// Search every visible change, then cut the page. Compare here, not in SQL: the
+// database's lower() can skip non-Latin letters. One snapshot covers both reads.
+async function search(u: Actor, page: number, q: string) {
+  const text = fold(q);
+  return db.transaction(
+    async (tx) => {
+      await tx.execute(sql`set local statement_timeout = '5s'`);
+      const titles = await tx
+        .select({ id: changes.id, title: sql<string>`${changes.plan}->'definition'->>'title'` })
+        .from(changes)
+        .where(visibleChanges(u))
+        .orderBy(desc(changes.id));
+      const start = (page - 1) * pageSize;
+      const ids = titles
+        .filter((c) => fold(`#${c.id} ${c.title}`).includes(text))
+        .slice(start, start + pageSize + 1)
+        .map((c) => c.id);
+      if (!ids.length) return [];
+      return tx
+        .select()
+        .from(changes)
+        .where(and(visibleChanges(u), inArray(changes.id, ids)))
+        .orderBy(desc(changes.id));
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
+// `more` only says whether another visible page follows. No totals.
+export async function list(u: Actor, page: number, focus?: number, q?: string) {
   if (focus) await load(u, focus);
   const books = await db.select().from(runbooks).where(eq(runbooks.owner, u.id)).orderBy(desc(runbooks.id));
-  const rows = await db
-    .select()
-    .from(changes)
-    .where(visibleChanges(u))
-    .orderBy(...(focus ? [desc(eq(changes.id, focus))] : []), desc(changes.id))
-    .limit(31)
-    .offset((page - 1) * 30);
-  return { books: books.map(version), changes: rows.slice(0, 30).map(summary), more: rows.length > 30 };
+  const rows = q
+    ? await search(u, page, q)
+    : await db
+        .select()
+        .from(changes)
+        .where(visibleChanges(u))
+        .orderBy(...(focus ? [desc(eq(changes.id, focus))] : []), desc(changes.id))
+        .limit(pageSize + 1)
+        .offset((page - 1) * pageSize);
+  return {
+    books: books.map(version),
+    changes: rows.slice(0, pageSize).map(summary),
+    more: rows.length > pageSize,
+  };
 }
 export async function load(u: Actor, id: number) {
   const [c] = await db.select().from(changes).where(eq(changes.id, id));

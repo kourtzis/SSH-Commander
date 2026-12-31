@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -43,7 +43,7 @@ export default function Changes() {
 function Library({ query }: { query: URLSearchParams }) {
   const [, go] = useLocation();
   const source = Number(query.get("recover")) || undefined;
-  const [page, turn] = useState(1),
+  const [{ q, page }, showHistory] = useState({ q: "", page: 1 }),
     [bookFilter, filterBooks] = useState(""),
     [historyFilter, filterHistory] = useState(""),
     [editor, edit] = useState<{ book?: BookVersion; duplicate: boolean }>(),
@@ -53,12 +53,21 @@ function Library({ query }: { query: URLSearchParams }) {
   const tab = !source && (view === "Calendar" || view === "History") ? view : "Library";
   const preview = !source && tab === "Library" ? query.get("preview") : null;
   const filter = tab === "History" ? historyFilter : bookFilter;
-  const historyPage = tab === "History" ? page : 1;
+  // The server searches every visible change. Only a different search starts
+  // again at page one; stray spaces keep the page.
+  const typed = historyFilter.trim();
+  useEffect(() => {
+    const timer = setTimeout(() => showHistory((now) => (now.q === typed ? now : { q: typed, page: 1 })), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const pending = tab === "History" && typed !== q;
+  const params = tab === "History" ? { page, q: q || undefined } : { page: 1 };
   const { data, isError, refetch } = useQuery({
-    queryKey: ["runbooks", user?.id, user?.role, user?.accessRevision, historyPage],
-    queryFn: () => listRunbooks({ page: historyPage }),
-    enabled: tab !== "Calendar",
-    refetchInterval: tab === "History" ? 12000 : false,
+    queryKey: ["runbooks", user?.id, user?.role, user?.accessRevision, params],
+    queryFn: ({ signal }) => listRunbooks(params, { signal }),
+    enabled: tab !== "Calendar" && !pending,
+    // Hide old rows as soon as a check fails; the next one is seconds away.
+    ...(tab === "History" && { refetchInterval: 12000, retry: false }),
   });
   const needsTemplates = tab === "Library" || !!editor || !!selected;
   const {
@@ -68,7 +77,7 @@ function Library({ query }: { query: URLSearchParams }) {
   } = useListJobTemplates({
     query: { queryKey: getListJobTemplatesQueryKey(), enabled: needsTemplates },
   });
-  const match = (s: string) => s.toLowerCase().includes(filter.toLowerCase());
+  const match = (s: string) => s.toLowerCase().includes(bookFilter.toLowerCase());
   const latest = data?.books.filter((b, i, all) => all.findIndex((x) => x.series === b.series) === i) ?? [];
   const actions = (book: BookVersion, old = false) => (
     <div className="flex flex-wrap gap-2">
@@ -163,16 +172,28 @@ function Library({ query }: { query: URLSearchParams }) {
           className="max-w-lg"
           aria-label="Filter by title or change number"
           placeholder="Filter by title or change number…"
+          maxLength={tab === "History" ? 100 : undefined}
           value={filter}
           onChange={(e) => (tab === "History" ? filterHistory(e.target.value) : filterBooks(e.target.value))}
         />
       )}
       {tab === "Calendar" ? (
         <Calendar key={query.get("focus")} focus={query.get("focus")} />
+      ) : pending ? (
+        <p role="status">Searching change history…</p>
+      ) : tab === "History" && isError ? (
+        <div className="space-y-3">
+          <p role="alert">Could not load change history. Try again.</p>
+          <Button variant="outline" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        </div>
       ) : isError || (needsTemplates && templateError) ? (
         <p role="alert">Could not load the runbook library. Refresh to retry.</p>
       ) : !data ? (
-        <p role="status">Loading runbooks…</p>
+        <p role="status">
+          {tab === "Library" ? "Loading runbooks…" : q ? "Searching change history…" : "Loading change history…"}
+        </p>
       ) : tab === "Library" ? (
         <>
           <p className={muted}>
@@ -244,15 +265,21 @@ function Library({ query }: { query: URLSearchParams }) {
       ) : (
         <>
           <section className={panel}>
-            <ChangeList rows={data.changes.filter((c) => match(`#${c.id} ${c.title}`))} />
+            {q && page === 1 && !data.changes.length ? (
+              <p role="status" className={muted}>
+                No matching changes. Try a different title or change number.
+              </p>
+            ) : (
+              <ChangeList rows={data.changes} />
+            )}
           </section>
           {(page > 1 || data.more) && (
             <div className="flex gap-2 flex-wrap items-center">
-              <Button variant="outline" disabled={page === 1} onClick={() => turn(page - 1)}>
+              <Button variant="outline" disabled={page === 1} onClick={() => showHistory({ q, page: page - 1 })}>
                 Newer
               </Button>
               <span>Page {page} · up to 30 records</span>
-              <Button variant="outline" disabled={!data.more} onClick={() => turn(page + 1)}>
+              <Button variant="outline" disabled={!data.more} onClick={() => showHistory({ q, page: page + 1 })}>
                 Older
               </Button>
             </div>

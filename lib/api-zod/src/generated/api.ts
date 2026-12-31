@@ -7,8 +7,21 @@
  */
 import * as zod from "zod";
 
+/**
+ * Changes are newest first, up to 30 per page. A search applies to every change the caller may see before paging, not only the current page.
+ * @summary Personal runbook library and one page of visible change history
+ */
+export const listRunbooksQueryQMax = 100;
+
 export const ListRunbooksQueryParams = zod.object({
   page: zod.coerce.number().optional(),
+  q: zod.coerce
+    .string()
+    .max(listRunbooksQueryQMax)
+    .optional()
+    .describe(
+      'Literal, case-insensitive text to find in \"#<change number> <title>\". Never filters books and cannot be combined with focus.',
+    ),
   focus: zod.coerce.number().min(1).optional(),
 });
 

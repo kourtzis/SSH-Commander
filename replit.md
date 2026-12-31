@@ -200,6 +200,7 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 - Higher increments reset lower numbers to zero (e.g., `1.0.5` → `1.1.0`)
 - All changes documented in `CHANGELOG.md`
 - Unreleased: Template impact is an owner-only, read-only list, including for administrators. Pin it to the revision being edited, keep it separate from the save and retire confirmation, and never rebind runbooks or read commands and inputs. Use `IMPACT_TEST_DB` only with a disposable socket-only `impact_test` database.
+- Unreleased: Change History searches all authorized rows before paging, compared in application code like the Scheduler calendar, and returns only whether another page follows, never a total. Hidden and nonexistent changes must give the same empty result. Only a different search resets its page; keep Library, Calendar and `focus` reads separate. Never show old rows for a pending search or after a failed read. The `CHANGE_TEST_DB` suite covers it.
 
 ## Code Style
 

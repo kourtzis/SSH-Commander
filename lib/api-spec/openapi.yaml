@@ -29,7 +29,27 @@ tags:
     description: Saved views management
 
 paths:
-  /orchestration: {"get": {"operationId": "listRunbooks", "responses": {"200": {"description": "Authorized result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BookIndex"}}}}, "403": {"description": "Not permitted"}, "409": {"description": "Plan or state changed"}}, "parameters": [{"in": "query", "name": "page", "schema": {"type": "integer"}}, {"in": "query", "name": "focus", "schema": {"type": "integer", "minimum": 1}}]}}
+  /orchestration:
+    get:
+      operationId: listRunbooks
+      summary: Personal runbook library and one page of visible change history
+      description: Changes are newest first, up to 30 per page. A search applies to every change the caller may see before paging, not only the current page.
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - in: query
+          name: q
+          description: Literal, case-insensitive text to find in "#<change number> <title>". Never filters books and cannot be combined with focus.
+          schema: { type: string, maxLength: 100 }
+        - { in: query, name: focus, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookIndex' }
+        '400': { description: Invalid page or search }
+        '403': { description: Not permitted }
+        '409': { description: Plan or state changed }
   /orchestration/comparison:
     get:
       operationId: compareRunbooks

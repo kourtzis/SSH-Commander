@@ -3266,6 +3266,11 @@ export interface OutputSearchPage {
 export type ListRunbooksParams = {
   page?: number;
   /**
+   * Literal, case-insensitive text to find in "#<change number> <title>". Never filters books and cannot be combined with focus.
+   * @maxLength 100
+   */
+  q?: string;
+  /**
    * @minimum 1
    */
   focus?: number;

@@ -12,6 +12,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Search all of your change history
+
+- The filter in **Runbooks & changes → History** now [searches every change you can see](docs/runbooks.md#find-a-change-in-history) by title or change number. It used to check only the 30 on screen, so an older change could look missing.
+- Results stay newest first, 30 per page. A new or cleared search starts at page one. Library and Calendar searches are unaffected.
+- If History cannot be loaded, a message says so and offers **Retry** instead of looking like an empty result. Update the API and web app together. No database changes.
+
 ### Sign-in fields stay labelled
 
 - **Username**, **Password** and **Verification or recovery code** now have labels above the fields that stay visible while you type. Screen readers announce the same names.
