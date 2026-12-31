@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "wouter";
 import {
   confirmDeviceRemoval,
   previewDeviceRemoval,
@@ -254,6 +255,11 @@ export function DeviceRemovalDialog({ ids, onClose, onRemoved }: Props) {
           <Button ref={cancel} variant="outline" onClick={onClose} disabled={sending}>
             {done ? "Done" : "Cancel"}
           </Button>
+          {done && (
+            <Button asChild variant="outline">
+              <Link href="/scheduler/targets">Check saved targets</Link>
+            </Button>
+          )}
           {!done &&
             !loading &&
             !overLimit &&

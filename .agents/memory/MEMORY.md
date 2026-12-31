@@ -14,3 +14,4 @@
 - [Text search matching](text-search-matching.md) — half-typed Greek capitals miss the full name unless final sigma is folded; database lowercasing can skip non-Latin letters.
 - [Browser suite under load](browser-suite-load.md) — run the runbook suite in the background with nothing beside it; repeat a whole-test timeout alone before judging it.
 - [Access grants outlive devices](access-grants.md) — permissions can stay on an account whose devices were all deleted; check the device list for empty states.
+- [Saved target queries](saved-target-queries.md) — one removed ID makes a schedule skip every device; match records first, then count one page, or large histories time out.

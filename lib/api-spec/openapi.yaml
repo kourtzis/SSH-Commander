@@ -981,6 +981,29 @@ paths:
         "409": { description: The template has a different current revision }
         "429": { description: Request limit reached }
         "503": { description: Runbooks could not be checked }
+  /saved-targets/unresolved:
+    get:
+      operationId: listUnresolvedTargets
+      tags: [jobs]
+      summary: List saved jobs, schedules and active templates whose targets no longer resolve
+      description: Read-only administrator check of current inventory. No commands, inputs, spreadsheet rows, addresses or credentials. Changes no record and starts no work.
+      parameters:
+        - name: view
+          in: query
+          description: Current records with a missing direct device ID (default), current records whose only problem is an empty or removed group, or started runs and ended schedules kept as history
+          schema: { type: string, enum: [removed, groups, history] }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 1000000 } }
+      responses:
+        "200":
+          description: One page from a single snapshot of the inventory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UnresolvedTargetPage" }
+        "400": { description: Invalid view or page }
+        "401": { description: Sign in required }
+        "403": { description: Administrator browser session required }
+        "429": { description: Request limit reached }
+        "503": { description: Saved targets could not be checked completely }
   /job-templates/{id}:
     delete:
       operationId: retireJobTemplate
@@ -3265,6 +3288,54 @@ components:
         page: { type: integer, minimum: 1 }
         pages: { type: integer, minimum: 1 }
         items: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/TemplateImpactVersion' } }
+    UnresolvedDevices:
+      type: object
+      required: [saved, missing, ids]
+      properties:
+        saved: { type: integer, minimum: 0, description: Distinct device IDs saved on the record }
+        missing: { type: integer, minimum: 0, description: Saved IDs that match no device in inventory }
+        ids: { type: array, maxItems: 10, items: { type: integer }, description: Lowest missing IDs }
+    UnresolvedGroups:
+      type: object
+      required: [saved, empty, emptyNames, removed, removedIds]
+      properties:
+        saved: { type: integer, minimum: 0, description: Distinct group IDs saved on the record }
+        empty: { type: integer, minimum: 0, description: Saved groups that exist but have no devices now }
+        emptyNames: { type: array, maxItems: 5, items: { type: string } }
+        removed: { type: integer, minimum: 0, description: Saved group IDs that match no group }
+        removedIds: { type: array, maxItems: 5, items: { type: integer } }
+    UnresolvedTargetJob:
+      type: object
+      required: [id, name, status, editable]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        status: { type: string, enum: [pending, running, completed, failed, cancelled, scheduled] }
+        editable: { type: boolean, description: False for a started run and for a scheduled rollout with reviewed targets }
+    UnresolvedTarget:
+      type: object
+      required: [kind, id, editable, devices]
+      properties:
+        kind: { type: string, enum: [job, schedule, template] }
+        id: { type: integer }
+        editable: { type: boolean, description: Whether this administrator can open the current record in its editor }
+        name: { type: string, description: Absent for a template that belongs to another account }
+        owner: { type: string, description: Username that can edit another account's template. Absent when that account was deleted }
+        job: { $ref: "#/components/schemas/UnresolvedTargetJob" }
+        enabled: { type: boolean, description: Schedules only }
+        nextRunAt: { type: string, format: date-time, description: Schedules only }
+        devices: { $ref: "#/components/schemas/UnresolvedDevices" }
+        groups: { $ref: "#/components/schemas/UnresolvedGroups" }
+    UnresolvedTargetPage:
+      type: object
+      required: [view, checkedAt, total, page, pages, items]
+      properties:
+        view: { type: string, enum: [removed, groups, history] }
+        checkedAt: { type: string, format: date-time }
+        total: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        pages: { type: integer, minimum: 1 }
+        items: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/UnresolvedTarget" } }
     RunbookSide:
       type: object
       required: [id, version, source, snapshot]

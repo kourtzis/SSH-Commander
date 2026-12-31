@@ -28,6 +28,7 @@ const JobDetail = React.lazy(() => import("@/pages/jobs/detail"));
 const Users = React.lazy(() => import("@/pages/users"));
 const SchedulerList = React.lazy(() => import("@/pages/scheduler/index"));
 const NewSchedule = React.lazy(() => import("@/pages/scheduler/new"));
+const SavedTargets = React.lazy(() => import("@/pages/scheduler/targets"));
 const Credentials = React.lazy(() => import("@/pages/credentials"));
 const DeviceOverview = React.lazy(() => import("@/pages/device-overview"));
 const RouterTerminal = React.lazy(() => import("@/pages/router-terminal"));
@@ -104,6 +105,7 @@ function ProtectedNewSchedule() {
   const search = useSearch();
   return <ProtectedRoute key={`${user?.id}:${user?.accessRevision}:${search}`} component={NewSchedule} />;
 }
+const ProtectedSavedTargets = () => <ProtectedRoute component={SavedTargets} />;
 const ProtectedUsers = () => <ProtectedRoute component={Users} />;
 const ProtectedCredentials = () => <ProtectedRoute component={Credentials} />;
 const ProtectedDeviceOverview = () => <ProtectedRoute component={DeviceOverview} />;
@@ -136,6 +138,7 @@ function Router() {
         <Route path="/jobs/:id" component={ProtectedJobDetail} />
         <Route path="/scheduler" component={ProtectedSchedulerList} />
         <Route path="/scheduler/new" component={ProtectedNewSchedule} />
+        <Route path="/scheduler/targets" component={ProtectedSavedTargets} />
         <Route path="/credentials" component={ProtectedCredentials} />
         <Route path="/routers/:id/terminal" component={ProtectedRouterTerminal} />
         <Route path="/routers/:id" component={ProtectedDeviceOverview} />

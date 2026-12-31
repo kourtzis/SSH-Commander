@@ -12,6 +12,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Find saved targets that point to removed devices
+
+- Administrators can choose **Check saved targets** in Scheduler, or after deleting devices, to [list saved jobs, schedules and active templates](README.md#find-saved-targets-that-no-longer-resolve) with a device ID that is no longer in inventory. Schedules with the nearest start come first, because they skip every run until the ID is removed from their job.
+- Records with only an empty or deleted group, and past runs that need no fix, have their own views. Links open the editors you can use, including a specific job template.
+- The check reads current inventory each time and changes nothing. It leaves out commands, inputs, addresses and the names of other accounts’ templates. Update the API and web app together. No database changes.
+
 ### Search all of your change history
 
 - The filter in **Runbooks & changes → History** now [searches every change you can see](docs/runbooks.md#find-a-change-in-history) by title or change number. It used to check only the 30 on screen, so an older change could look missing.

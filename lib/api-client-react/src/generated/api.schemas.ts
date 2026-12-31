@@ -357,6 +357,115 @@ export interface TemplateImpact {
   items: TemplateImpactVersion[];
 }
 
+export interface UnresolvedDevices {
+  /**
+   * Distinct device IDs saved on the record
+   * @minimum 0
+   */
+  saved: number;
+  /**
+   * Saved IDs that match no device in inventory
+   * @minimum 0
+   */
+  missing: number;
+  /**
+   * Lowest missing IDs
+   * @maxItems 10
+   */
+  ids: number[];
+}
+
+export interface UnresolvedGroups {
+  /**
+   * Distinct group IDs saved on the record
+   * @minimum 0
+   */
+  saved: number;
+  /**
+   * Saved groups that exist but have no devices now
+   * @minimum 0
+   */
+  empty: number;
+  /** @maxItems 5 */
+  emptyNames: string[];
+  /**
+   * Saved group IDs that match no group
+   * @minimum 0
+   */
+  removed: number;
+  /** @maxItems 5 */
+  removedIds: number[];
+}
+
+export type UnresolvedTargetJobStatus =
+  (typeof UnresolvedTargetJobStatus)[keyof typeof UnresolvedTargetJobStatus];
+
+export const UnresolvedTargetJobStatus = {
+  pending: "pending",
+  running: "running",
+  completed: "completed",
+  failed: "failed",
+  cancelled: "cancelled",
+  scheduled: "scheduled",
+} as const;
+
+export interface UnresolvedTargetJob {
+  id: number;
+  name: string;
+  status: UnresolvedTargetJobStatus;
+  /** False for a started run and for a scheduled rollout with reviewed targets */
+  editable: boolean;
+}
+
+export type UnresolvedTargetKind =
+  (typeof UnresolvedTargetKind)[keyof typeof UnresolvedTargetKind];
+
+export const UnresolvedTargetKind = {
+  job: "job",
+  schedule: "schedule",
+  template: "template",
+} as const;
+
+export interface UnresolvedTarget {
+  kind: UnresolvedTargetKind;
+  id: number;
+  /** Whether this administrator can open the current record in its editor */
+  editable: boolean;
+  /** Absent for a template that belongs to another account */
+  name?: string;
+  /** Username that can edit another account's template. Absent when that account was deleted */
+  owner?: string;
+  job?: UnresolvedTargetJob;
+  /** Schedules only */
+  enabled?: boolean;
+  /** Schedules only */
+  nextRunAt?: string;
+  devices: UnresolvedDevices;
+  groups?: UnresolvedGroups;
+}
+
+export type UnresolvedTargetPageView =
+  (typeof UnresolvedTargetPageView)[keyof typeof UnresolvedTargetPageView];
+
+export const UnresolvedTargetPageView = {
+  removed: "removed",
+  groups: "groups",
+  history: "history",
+} as const;
+
+export interface UnresolvedTargetPage {
+  view: UnresolvedTargetPageView;
+  checkedAt: string;
+  /** @minimum 0 */
+  total: number;
+  /** @minimum 1 */
+  page: number;
+  /** @minimum 1 */
+  pages: number;
+  /** @maxItems 20 */
+  items: UnresolvedTarget[];
+}
+
 export type RunbookSideSource =
   (typeof RunbookSideSource)[keyof typeof RunbookSideSource];
 
@@ -3502,6 +3611,27 @@ export type GetTemplateImpactParams = {
    */
   page?: number;
 };
+
+export type ListUnresolvedTargetsParams = {
+  /**
+   * Current records with a missing direct device ID (default), current records whose only problem is an empty or removed group, or started runs and ended schedules kept as history
+   */
+  view?: ListUnresolvedTargetsView;
+  /**
+   * @minimum 1
+   * @maximum 1000000
+   */
+  page?: number;
+};
+
+export type ListUnresolvedTargetsView =
+  (typeof ListUnresolvedTargetsView)[keyof typeof ListUnresolvedTargetsView];
+
+export const ListUnresolvedTargetsView = {
+  removed: "removed",
+  groups: "groups",
+  history: "history",
+} as const;
 
 export type GetGroupsCounts200 = {
   [key: string]: {

@@ -137,6 +137,7 @@ import type {
   ListRunbooksParams,
   ListSavedViewsParams,
   ListSnippetsParams,
+  ListUnresolvedTargetsParams,
   LoginRequest,
   ManageOperations200,
   MessageResponse,
@@ -188,6 +189,7 @@ import type {
   TotpConfirmResult,
   TotpDisableInput,
   TotpSetup,
+  UnresolvedTargetPage,
   UpdateGroupRequest,
   UpdateRouterRequest,
   UpdateScheduleRequest,
@@ -5288,6 +5290,113 @@ export function useGetTemplateImpact<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetTemplateImpactQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Read-only administrator check of current inventory. No commands, inputs, spreadsheet rows, addresses or credentials. Changes no record and starts no work.
+ * @summary List saved jobs, schedules and active templates whose targets no longer resolve
+ */
+export const getListUnresolvedTargetsUrl = (
+  params?: ListUnresolvedTargetsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/saved-targets/unresolved?${stringifiedParams}`
+    : `/api/saved-targets/unresolved`;
+};
+
+export const listUnresolvedTargets = async (
+  params?: ListUnresolvedTargetsParams,
+  options?: RequestInit,
+): Promise<UnresolvedTargetPage> => {
+  return customFetch<UnresolvedTargetPage>(
+    getListUnresolvedTargetsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListUnresolvedTargetsQueryKey = (
+  params?: ListUnresolvedTargetsParams,
+) => {
+  return [
+    `/api/saved-targets/unresolved`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListUnresolvedTargetsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listUnresolvedTargets>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListUnresolvedTargetsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listUnresolvedTargets>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListUnresolvedTargetsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listUnresolvedTargets>>
+  > = ({ signal }) =>
+    listUnresolvedTargets(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listUnresolvedTargets>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListUnresolvedTargetsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listUnresolvedTargets>>
+>;
+export type ListUnresolvedTargetsQueryError = ErrorType<void>;
+
+/**
+ * @summary List saved jobs, schedules and active templates whose targets no longer resolve
+ */
+
+export function useListUnresolvedTargets<
+  TData = Awaited<ReturnType<typeof listUnresolvedTargets>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListUnresolvedTargetsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listUnresolvedTargets>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListUnresolvedTargetsQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useListJobTemplates,
@@ -8,6 +8,7 @@ import {
   retireJobTemplate,
   previewTemplateRun,
   startTemplateRun,
+  getListJobTemplatesQueryKey,
   getListJobsQueryKey,
   getListSchedulesQueryKey,
   type TargetPreview,
@@ -371,7 +372,14 @@ function Retire({
   );
 }
 export default function Templates() {
-  const { data: rows = [], isLoading, isError, refetch } = useListJobTemplates();
+  const {
+    data: rows = [],
+    isLoading,
+    isError,
+    isSuccess,
+    isFetchedAfterMount,
+    refetch,
+  } = useListJobTemplates({ query: { queryKey: getListJobTemplatesQueryKey(), staleTime: 0 } });
   const handoff = useTemplateHandoff();
   const [draft, setDraft] = useState<BlueprintDraft | undefined>(() =>
     handoff ? { definition: { ...empty, ...handoff } } : undefined,
@@ -382,6 +390,18 @@ export default function Templates() {
   const retiring = rows.find((row) => row.id === retireId);
   const heading = useRef<HTMLHeadingElement>(null),
     returnTo = useRef<number>(undefined);
+  // ?edit=<id> opens one template's editor, once and from a fresh read. Drop it
+  // from the address so that closing the editor or reloading shows the list.
+  const linked = new URLSearchParams(useSearch()).get("edit");
+  const [, navigate] = useLocation();
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    if (linked === null || !isSuccess || !isFetchedAfterMount) return;
+    const row = rows.find((template) => String(template.id) === linked);
+    if (row) setDraft(row);
+    setUnavailable(!row);
+    navigate("/jobs/templates", { replace: true });
+  }, [linked, isSuccess, isFetchedAfterMount, rows, navigate]);
   return (
     <div className="max-w-4xl mx-auto space-y-5 pb-16">
       <Link className="text-sm underline" href="/jobs">
@@ -432,6 +452,11 @@ export default function Templates() {
             Reuse scripts, preview current targets and schedule staged changes. Each run keeps its own
             revision.
           </p>
+          {unavailable && (
+            <p role="alert">
+              That template is not available. It may have been retired or belong to another account.
+            </p>
+          )}
           {isLoading ? (
             "Loading templates…"
           ) : isError ? (

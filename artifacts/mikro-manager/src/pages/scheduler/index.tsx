@@ -3,6 +3,7 @@ import { useState, useMemo } from "react";
 import { useListSchedules, useListJobs, getListJobsQueryKey, getListSchedulesQueryKey } from "@workspace/api-client-react";
 import { useSchedulesMutations } from "@/hooks/use-mutations";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useAuth } from "@/contexts/auth-context";
 import { Link, useSearch } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ export default function SchedulerList() {
 }
 
 function ScheduleBrowser() {
+  const { user } = useAuth();
   const [view, setView] = useState<SchedulerView>(readInitialView);
   const { data: schedules = [], isLoading } = useListSchedules({
     query: { queryKey: getListSchedulesQueryKey(), enabled: view === "list" },
@@ -163,6 +165,11 @@ function ScheduleBrowser() {
               ? (<><CalendarDays className="w-4 h-4" /> Calendar</>)
               : (<><List className="w-4 h-4" /> List</>)}
           </Button>
+          {user?.role === "admin" && (
+            <Button asChild variant="outline">
+              <Link href="/scheduler/targets">Check saved targets</Link>
+            </Button>
+          )}
           <Link href="/scheduler/new">
             <Button className="gap-2">
               <Plus className="w-4 h-4" /> New Schedule

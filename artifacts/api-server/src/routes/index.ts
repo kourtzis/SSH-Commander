@@ -15,6 +15,7 @@ import jobAnalyticsRouter from "./job-analytics.js";
 import templatesRouter from "./templates.js";
 import jobsRouter from "./jobs.js";
 import schedulesRouter from "./schedules.js";
+import savedTargetsRouter from "./saved-targets.js";
 import credentialsRouter from "./credentials.js";
 import savedViewsRouter from "./saved_views.js";
 import routerTerminalRouter from "./router-terminal.js";
@@ -51,6 +52,7 @@ router.use(jobAnalyticsRouter); // GET /api/jobs/output-search + /api/jobs/:id/o
 router.use(templatesRouter);
 router.use(jobsRouter);       // CRUD /api/jobs + execution + SSE live stream
 router.use(schedulesRouter);  // CRUD /api/schedules + /schedules/calendar
+router.use(savedTargetsRouter); // GET /api/saved-targets/unresolved (admin)
 router.use(credentialsRouter); // CRUD /api/credentials (admin writes)
 router.use(savedViewsRouter);  // CRUD /api/saved-views (per-user)
 router.use(routerTerminalRouter); // SSE /api/routers/:id/terminal

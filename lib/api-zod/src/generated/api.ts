@@ -3279,6 +3279,134 @@ export const GetTemplateImpactResponse = zod.object({
 });
 
 /**
+ * Read-only administrator check of current inventory. No commands, inputs, spreadsheet rows, addresses or credentials. Changes no record and starts no work.
+ * @summary List saved jobs, schedules and active templates whose targets no longer resolve
+ */
+export const listUnresolvedTargetsQueryPageMax = 1000000;
+
+export const ListUnresolvedTargetsQueryParams = zod.object({
+  view: zod
+    .enum(["removed", "groups", "history"])
+    .optional()
+    .describe(
+      "Current records with a missing direct device ID (default), current records whose only problem is an empty or removed group, or started runs and ended schedules kept as history",
+    ),
+  page: zod.coerce
+    .number()
+    .min(1)
+    .max(listUnresolvedTargetsQueryPageMax)
+    .optional(),
+});
+
+export const listUnresolvedTargetsResponseTotalMin = 0;
+
+export const listUnresolvedTargetsResponseItemsItemDevicesSavedMin = 0;
+
+export const listUnresolvedTargetsResponseItemsItemDevicesMissingMin = 0;
+
+export const listUnresolvedTargetsResponseItemsItemDevicesIdsMax = 10;
+
+export const listUnresolvedTargetsResponseItemsItemGroupsSavedMin = 0;
+
+export const listUnresolvedTargetsResponseItemsItemGroupsEmptyMin = 0;
+
+export const listUnresolvedTargetsResponseItemsItemGroupsEmptyNamesMax = 5;
+
+export const listUnresolvedTargetsResponseItemsItemGroupsRemovedMin = 0;
+
+export const listUnresolvedTargetsResponseItemsItemGroupsRemovedIdsMax = 5;
+
+export const listUnresolvedTargetsResponseItemsMax = 20;
+
+export const ListUnresolvedTargetsResponse = zod.object({
+  view: zod.enum(["removed", "groups", "history"]),
+  checkedAt: zod.date(),
+  total: zod.number().min(listUnresolvedTargetsResponseTotalMin),
+  page: zod.number().min(1),
+  pages: zod.number().min(1),
+  items: zod
+    .array(
+      zod.object({
+        kind: zod.enum(["job", "schedule", "template"]),
+        id: zod.number(),
+        editable: zod
+          .boolean()
+          .describe(
+            "Whether this administrator can open the current record in its editor",
+          ),
+        name: zod
+          .string()
+          .optional()
+          .describe("Absent for a template that belongs to another account"),
+        owner: zod
+          .string()
+          .optional()
+          .describe(
+            "Username that can edit another account's template. Absent when that account was deleted",
+          ),
+        job: zod
+          .object({
+            id: zod.number(),
+            name: zod.string(),
+            status: zod.enum([
+              "pending",
+              "running",
+              "completed",
+              "failed",
+              "cancelled",
+              "scheduled",
+            ]),
+            editable: zod
+              .boolean()
+              .describe(
+                "False for a started run and for a scheduled rollout with reviewed targets",
+              ),
+          })
+          .optional(),
+        enabled: zod.boolean().optional().describe("Schedules only"),
+        nextRunAt: zod.date().optional().describe("Schedules only"),
+        devices: zod.object({
+          saved: zod
+            .number()
+            .min(listUnresolvedTargetsResponseItemsItemDevicesSavedMin)
+            .describe("Distinct device IDs saved on the record"),
+          missing: zod
+            .number()
+            .min(listUnresolvedTargetsResponseItemsItemDevicesMissingMin)
+            .describe("Saved IDs that match no device in inventory"),
+          ids: zod
+            .array(zod.number())
+            .max(listUnresolvedTargetsResponseItemsItemDevicesIdsMax)
+            .describe("Lowest missing IDs"),
+        }),
+        groups: zod
+          .object({
+            saved: zod
+              .number()
+              .min(listUnresolvedTargetsResponseItemsItemGroupsSavedMin)
+              .describe("Distinct group IDs saved on the record"),
+            empty: zod
+              .number()
+              .min(listUnresolvedTargetsResponseItemsItemGroupsEmptyMin)
+              .describe("Saved groups that exist but have no devices now"),
+            emptyNames: zod
+              .array(zod.string())
+              .max(listUnresolvedTargetsResponseItemsItemGroupsEmptyNamesMax),
+            removed: zod
+              .number()
+              .min(listUnresolvedTargetsResponseItemsItemGroupsRemovedMin)
+              .describe("Saved group IDs that match no group"),
+            removedIds: zod
+              .array(zod.number())
+              .max(listUnresolvedTargetsResponseItemsItemGroupsRemovedIdsMax),
+          })
+          .optional(),
+      }),
+    )
+    .max(listUnresolvedTargetsResponseItemsMax),
+});
+
+/**
  * @summary Retire a reusable template
  */
 export const retireJobTemplatePathIdMax = 2147483647;

@@ -252,7 +252,7 @@ In **Fleet → Devices**, administrators can choose the trash icon on one row or
 | --- | --- |
 | **Deleted** | The inventory entry including inline credentials and pinned host key, direct group memberships, reachability days, health monitor settings and samples, outage periods, site assignment and links to other devices. |
 | **Kept** | Groups and shared credential profiles, configuration backups, job tasks, upgrades, drift and compliance results, operation history, approvals and change records. Historical records may still contain names and addresses. Normal retention policies still apply. |
-| **Review targets** | Jobs, schedules, templates, runbooks and other saved references are not rewritten. A direct device ID can stop resolving. Parent and Smart Groups can lose a member, so future group runs may reach fewer devices. Check the affected schedules before continuing. |
+| **Review targets** | Jobs, schedules, templates, runbooks and other saved references are not rewritten. A direct device ID can stop resolving. Parent and Smart Groups can lose a member, so future group runs may reach fewer devices. Check the affected schedules before continuing, or [find them afterwards](#find-saved-targets-that-no-longer-resolve). |
 
 **The selection is all-or-nothing.** Active work, open terminals, queued or interrupted work, pending approvals, open or scheduled fleet changes, or missing devices prevent removal. Finish or resolve work in **Operations**, close terminals, or cancel this dialog and change the selection. **Refresh impact** does not delete anything. Changes to device identity, monitor settings, memberships, related targets or work require a fresh review and confirmation.
 
@@ -261,6 +261,18 @@ Monitoring counts are a snapshot. Routine reachability checks, health samples an
 Choose **Cancel** to leave everything unchanged, or **Delete _N_ devices** to permanently remove the reviewed entries. No commands are sent to devices. The result lists each device. If the connection drops during confirmation, check **Devices** and the **Audit Log** before retrying. Each committed removal records the actor, device ID and counts, not the device name, address, credentials or command output.
 
 **API clients:** First post `{"routerIds":[12,15]}` to `/api/routers/delete-preview`. After review, post the same ordered IDs and the returned `revision` to `/api/routers/delete-confirm`. The single-device `DELETE` route now requires a JSON body containing the revision from a one-device preview. A missing revision is rejected. On `409`, nothing was removed: preview again and obtain fresh confirmation. These administrator endpoints share a 30-request-per-minute limit per account. The preview stops rather than reporting partial results on a database timeout or more than 1,000 Smart Group definitions.
+
+#### Find saved targets that no longer resolve
+
+After a deletion, choose **Check saved targets** in the result, or open **Scheduler → Check saved targets** at any time. Administrators see every account’s saved jobs and schedules, plus active job templates, 20 per page. The check reads current inventory each time the page opens, when you return to its tab and when you choose **Check again**. It never reassigns a device, pauses a schedule, runs a command or changes a record.
+
+- **Removed devices** lists current records with a saved device ID that is no longer in inventory, schedules with the nearest start first. While a job lists a removed device, its schedules skip every run, including for its other devices. **Edit job** opens without the removed devices: choose any replacements and save. Adding a device again gives it a new ID, so select it in the job yourself.
+- **Empty groups** lists the other current records that have a group with no devices or a deleted group. No device ID is missing from these. A record with both problems stays under **Removed devices** and mentions the group there.
+- **History only** lists runs that already started and schedules that cannot start another run. Their IDs record what was selected and need no fix.
+
+Links open only the editors you can use. A scheduled rollout keeps its reviewed targets, so schedule a new run from **Job Templates** instead. Another account’s template shows its number and owner, not its name, because only that owner can edit it. Retired templates, runbooks, access rules and alert rules are not covered. If anything cannot be checked, no list is shown.
+
+`GET /api/saved-targets/unresolved?view=removed&page=1` needs an administrator’s browser session; API tokens are refused. `view` is `removed` (default), `groups` or `history`. It returns names, IDs and counts, not commands, inputs, spreadsheet rows or addresses.
 
 ### Review group deletion
 
@@ -362,6 +374,7 @@ Automate recurring network tasks with flexible scheduling:
 - **Monthly** — run on a specific day of the month, or on the Nth weekday (e.g., 2nd Tuesday) at a specific time
 - **Calendar view** — see [upcoming runs](#browse-upcoming-scheduled-jobs) by local date, including frequent intervals through the final day of the month. The Scheduler remembers your List or Calendar choice.
 - **History** — [check a past scheduled job](#check-a-past-scheduled-job) from the List or Calendar, including paused and finished schedules in the List.
+- **Saved targets** — administrators can [find jobs, schedules and templates](#find-saved-targets-that-no-longer-resolve) that point to removed devices before the next run.
 - The scheduler engine checks for due jobs every 30 seconds
 - Ordinary one-time schedules use the template job directly. Recurring, reviewed and rollout jobs get their own run records.
 - Enable/disable schedules on the fly, track run counts, and view last/next execution times
@@ -1207,6 +1220,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `POST` | `/api/jobs/:id/respond` | Send input to waiting devices |
 | `GET` | `/api/jobs/:id/export?format=csv\|txt\|zip` | Export job results |
 | `GET/POST` | `/api/schedules` | Job schedule management |
+| `GET` | `/api/saved-targets/unresolved` | Saved jobs, schedules and active templates that no longer match inventory (administrator browser session). Optional `view` (`removed`, `groups`, `history`) and one-based `page`; 20 records per page |
 | `GET` | `/api/schedules/:id/history` | Owner or administrator. Optional inclusive `from` and `to` (`YYYY-MM-DD`), IANA `zone` (default UTC), `status` and one-based `page`. Returns up to 10 records, filtered totals and the oldest retained planned time. |
 | `GET` | `/api/schedules/calendar?year=2030&month=3&zone=Europe%2FAthens&day=31&page=1` | `counts` starts at day 1; `total` covers the month. Omit `day` and `page` for counts only. Supply `day` for `dayTotal`, `page`, `pages`, `pageSize` and up to 30 `entries` ordered by UTC instant and schedule ID. Page numbers start at 1 and clamp to the last page. The IANA display `zone` defaults to the scheduler zone. Add `q` (up to 100 characters) to keep only schedules whose own name or job name contains that text, matched literally and ignoring case; every count, page and entry follows it. Supply `time` (local 24-hour `HH:MM`) with `day`, instead of `page`, to get the page with the first start at or after it. `jump.index` is its position in `entries`, omitted if none remains; `jump.clock` is `once`, `twice` or `skipped`; `jump.from` is the UTC instant searched from. |
 | `GET/POST/PUT/DELETE` | `/api/saved-views` | Saved filter / sort / view state per user |
