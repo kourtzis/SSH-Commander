@@ -27,6 +27,11 @@ const box = (id: number) =>
   document.querySelector<HTMLButtonElement>(`[role="checkbox"][aria-label*="(#${id})"]`);
 const rows = () => [...document.querySelectorAll("tbody tr")].length;
 const here = () => location.pathname + location.search;
+const search = () => document.querySelector<HTMLInputElement>('input[aria-label^="Search by device name"]')!;
+function type(value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search(), value);
+  search().dispatchEvent(new Event("input", { bubbles: true }));
+}
 
 let root: Root;
 let client: QueryClient;
@@ -93,13 +98,15 @@ function serve(size = 130) {
     if (url.pathname === "/api/routers") return Response.json([{ id: 1, name: "East" }, { id: 2, name: "West" }]);
     if (url.pathname === "/api/backups") {
       const p = url.searchParams;
-      state.asked.push(`${p.get("routerId") ?? "all"} ${p.get("kind") ?? "any"} ${p.get("offset")}`);
+      const q = p.get("q");
+      state.asked.push(`${p.get("routerId") ?? "all"} ${p.get("kind") ?? "any"} ${p.get("offset")}${q ? ` ${q}` : ""}`);
       await state.gate;
       if (state.status.list !== 200) return Response.json({ error: "private" }, { status: state.status.list });
       const found = state.records.filter(
         (r) =>
           (!p.has("routerId") || r.routerId === Number(p.get("routerId"))) &&
-          (!p.has("kind") || r.kind === p.get("kind")),
+          (!p.has("kind") || r.kind === p.get("kind")) &&
+          (!q || `${r.routerName} ${r.routerIp}`.toLowerCase().includes(q.toLowerCase()) || `#${r.id}` === q),
       );
       const offset = Number(p.get("offset"));
       return Response.json({ total: found.length, items: found.slice(offset, offset + Number(p.get("limit"))) });
@@ -307,4 +314,107 @@ it("tells loading, empty, missing, refused and failed apart", async () => {
   await wait(() => expect(text()).toBe("Backup history unavailable."));
   expect(state.asked).toHaveLength(reads);
   expect(state.writes).toEqual([]);
+});
+
+it("searches the whole history, keeps the search while paging and opening a version, and can clear it", async () => {
+  const state = serve();
+  // Removed from the inventory, on the last page, and easy to decode wrongly.
+  Object.assign(state.records.find((r) => r.id === 3)!, { routerId: 99, routerName: "Depot 50%2B & #1" });
+  history.replaceState(null, "", "/backups?page=2");
+  render();
+  await wait(() => expect(text()).toContain("51–100 of 130 records"));
+  expect(text()).not.toContain("Depot");
+  expect(search().maxLength).toBe(100);
+  const entries = history.length;
+  type("   ");
+  await new Promise((done) => setTimeout(done, 300));
+  expect(here()).toBe("/backups?page=2");
+  expect(history.length).toBe(entries);
+  type("depot 50%2B & #1");
+  await wait(() => expect(text()).toContain("1–1 of 1 record"));
+  expect(state.asked).toEqual(["all any 50", "all any 0 depot 50%2B & #1"]);
+  expect(new URLSearchParams(location.search).get("q")).toBe("depot 50%2B & #1");
+  expect(search().value).toBe("depot 50%2B & #1");
+  expect(text()).toContain("192.0.2.1#3");
+  const found = here();
+  button("Open backup 3 for Depot 50%2B & #1").click();
+  await wait(() => expect(text()).toContain("Saved configuration 3"));
+  expect(here()).toBe(`${found}&backup=3`);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await wait(() => expect(here()).toBe(found));
+  await wait(() => expect(text()).toContain("1–1 of 1 record"));
+  expect(search().value).toBe("depot 50%2B & #1");
+
+  // Refining replaces the search. Back leaves it, for the page it started from.
+  type("east");
+  await wait(() => expect(text()).toContain("1–50 of 64 records"));
+  button("Next").click();
+  await wait(() => expect(text()).toContain("51–64 of 64 records"));
+  expect(here()).toBe("/backups?q=east&page=2");
+  type("east ");
+  await wait(() => expect(here()).toBe("/backups?q=east+&page=2"));
+  expect(search().value).toBe("east ");
+  expect(text()).toContain("51–64 of 64 records");
+  type("#130");
+  await wait(() => expect(text()).toContain("1–1 of 1 record"));
+  history.back();
+  await wait(() => expect(text()).toContain("1–50 of 64 records"));
+  expect(search().value).toBe("east");
+  history.back();
+  await wait(() => expect(text()).toContain("51–100 of 130 records"));
+  expect(search().value).toBe("");
+
+  // It combines with a filter, and clearing it leaves that filter alone.
+  history.pushState(null, "", "/backups?kind=manual&page=2&q=west");
+  await wait(() => expect(text()).toContain("1–13 of 13 records"));
+  expect(state.asked.at(-1)).toBe("all manual 0 west");
+  type("depot");
+  await wait(() => expect(text()).toContain("No backups match “depot” with these filters."));
+  expect(document.querySelector('[role="status"]')?.textContent).toBe("No matching records");
+  [...document.querySelectorAll("button")].find((b) => b.textContent === "Clear search")!.click();
+  await wait(() => expect(text()).toContain("1–26 of 26 records"));
+  expect(here()).toBe("/backups?kind=manual");
+  expect(document.activeElement?.textContent).toBe("Saved versions and attempts");
+
+  // Clearing also drops what was typed a moment earlier.
+  type("west");
+  await wait(() => expect(text()).toContain("1–13 of 13 records"));
+  type("west 9");
+  await wait(() => expect(search().value).toBe("west 9"));
+  button("Clear search").click();
+  await wait(() => expect(text()).toContain("1–26 of 26 records"));
+  await new Promise((done) => setTimeout(done, 300));
+  expect(here()).toBe("/backups?kind=manual");
+  expect(document.activeElement).toBe(search());
+  expect(find("Clear search")).toBeUndefined();
+  expect(state.asked.join()).not.toContain("west 9");
+  expect(state.writes).toEqual([]);
+});
+
+it("never shows a pending, failed or refused search as no matches, or its earlier rows", async () => {
+  const state = serve();
+  history.replaceState(null, "", "/backups");
+  render();
+  await wait(() => expect(rows()).toBe(50));
+  let open = () => {};
+  state.gate = new Promise((done) => (open = done));
+  type("nowhere");
+  await wait(() => expect(text()).toContain("Searching backup history…"));
+  expect(rows()).toBe(0);
+  expect(text()).not.toContain("No backups");
+  open();
+  await wait(() => expect(text()).toContain("No backups match “nowhere”."));
+  state.gate = undefined;
+  state.status.list = 503;
+  type("east");
+  await wait(() => expect(text()).toContain("Could not load backup history. This doesn't mean it is empty."));
+  expect(text()).not.toMatch(/No backups|No matching/);
+  state.status.list = 200;
+  button("Retry").click();
+  await wait(() => expect(text()).toContain("1–50 of 65 records"));
+  state.status.list = 403;
+  type("west");
+  await wait(() => expect(text()).toContain("You no longer have access to backup history."));
+  expect(rows()).toBe(0);
+  expect(text()).not.toMatch(/No backups|No matching|Retry/);
 });

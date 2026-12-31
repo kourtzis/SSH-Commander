@@ -10,6 +10,11 @@ import type { ListBackupsKind } from "./listBackupsKind";
 export type ListBackupsParams = {
   routerId?: number;
   kind?: ListBackupsKind;
+  /**
+   * Literal, case-insensitive text to find in the device name or address saved with each record, or one complete record number such as 42 or #42. Applies to every record matching the other filters, before counting and paging.
+   * @maxLength 100
+   */
+  q?: string;
   limit?: number;
   offset?: number;
 };

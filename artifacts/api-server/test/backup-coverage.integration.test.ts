@@ -281,6 +281,50 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       const listed = await get(`?routerId=${target.id}&limit=50&offset=100`);
       expect(JSON.stringify(listed)).not.toContain('"content"');
       expect((await get("?routerId=99999&limit=50")).items[0].routerName).toBe("removed device");
+      // Search. These devices are gone, and their records are the oldest of all.
+      const [depot, rack, greek] = await db
+        .insert(backups)
+        .values(
+          [
+            ["Depot 50%_a\\b", "198.51.100.7"],
+            ["Rack #1 'x'", "2001:db8::7"],
+            ["Αποθήκη ΣΥΝΤΗΡΗΣΗΣ", "198.51.100.8"],
+          ].map(([routerName, routerIp], i) => ({
+            ...evidence(target, 0),
+            routerId: 99990 + i,
+            routerName,
+            routerIp,
+            createdAt: new Date(Date.UTC(2020, 0, 9 - i)),
+          })),
+        )
+        .returning();
+      const find = async (q: string, filters = "") => {
+        const page = await get(`?limit=50&${new URLSearchParams({ q })}${filters}`);
+        expect(page.total).toBe(page.items.length);
+        return page.items.map((i: { id: number }) => i.id);
+      };
+      const everything = await get("?limit=50");
+      expect(everything.total).toBeGreaterThan(130);
+      expect(everything.items.map((i: { id: number }) => i.id)).not.toContain(depot.id);
+      expect(await find("removed DEVICE")).toEqual(evidenceBefore.filter((r) => r.routerId === 99999).map((r) => r.id));
+      for (const q of ["  depot ", "50%_A\\B", "%", "_", "\\", "198.51.100.7"]) expect(await find(q), q).toEqual([depot.id]);
+      for (const q of ["5_%", "198_51", "198.51.100.%", "dep.t", "\0", "no such device"]) expect(await find(q), q).toEqual([]);
+      expect(await find("198.51.100.")).toEqual([depot.id, greek.id]);
+      for (const q of ["#", "'X'", "DB8::"]) expect(await find(q), q).toEqual([rack.id]);
+      for (const q of ["συντηρησ", "ΣΥΝΤΗΡΗΣ", "αποθήκη"]) expect(await find(q), q).toEqual([greek.id]);
+      // A record number must be complete. A device name can contain it too.
+      for (const q of [`#${depot.id}`, String(depot.id)]) expect(await find(q), q).toEqual([depot.id]);
+      expect(await find(`#${String(depot.id).slice(0, -1)}`)).not.toContain(depot.id);
+      expect(await find(`#${saved.id}`)).toEqual([saved.id, rack.id]);
+      for (const q of ["#0", "2147483648", "9999999999"]) expect(await find(q), q).toEqual([]);
+      // Filters and pages apply to the matches, and the total counts all of them.
+      expect(await read("&q=site%2027")).toEqual({ total: 130, sizes: [50, 50, 30, 0], ids: newestFirst });
+      expect(await read("&q=SITE%2027&kind=manual")).toEqual({ total: 26, sizes: [26, 0], ids: manual });
+      expect(await read("&q=site%2000")).toEqual({ total: 0, sizes: [0], ids: [] });
+      expect(await find(`#${depot.id}`, `&routerId=${target.id}`)).toEqual([]);
+      expect(await get("?limit=50&q=%20%20")).toEqual(everything);
+      expect(await find("a".repeat(100))).toEqual([]);
+      for (const q of ["q=" + "a".repeat(101), "q=site&q=depot"]) expect(await get(`?${q}`, 400)).not.toHaveProperty("items");
       // Only administrators delete. A smaller history has fewer pages, and the
       // old last page answers with the true total, not as an empty history.
       await get(`/${newestFirst[0]}`, 403, "DELETE");
@@ -295,6 +339,10 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       for (const path of [
         `?routerId=${target.id}&limit=50&offset=50`,
         `?routerId=${a.id}&kind=manual`,
+        // The same refusal, whether or not the search would match.
+        "?q=site",
+        `?q=%23${depot.id}`,
+        "?q=no%20such%20device",
         `/${newestFirst[40]}`,
         `/diff?fromId=${newestFirst[41]}&toId=${newestFirst[40]}`,
       ])
@@ -302,12 +350,14 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       await get(`/${newestFirst[40]}`, 403, "DELETE");
       who = undefined;
       await get("?limit=50", 401);
+      await get("?q=site", 401);
       who = legacy.id;
       expect((await get(`?routerId=${target.id}&limit=50`)).total).toBe(100);
       await db.insert(groups).values({ name: "Invalid rule", smartRules: { rules: [] } });
       await get("/coverage", 503);
       await db.execute(sql`alter table config_backups rename to unavailable_history`);
       await get("/coverage", 503);
+      expect(await get("?q=site", 500)).not.toHaveProperty("items");
       expect(run).not.toHaveBeenCalled();
     } finally {
       server.close();

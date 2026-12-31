@@ -141,7 +141,10 @@ Open **Fleet → Firmware inventory** or follow **Firmware inventory** from Upgr
 
 **Maintenance → Backups → History** lists every retained version and failed attempt, newest first, 50 per page, with the exact total. Use **Filters** to choose a device or kind. Browsing only reads saved records; it never contacts a device or starts a backup.
 
-- Opening a version keeps your place. Close it, or use browser Back, to return to the same filters and page. The address holds the filters, page and record number, so you can bookmark it.
+- **Search** looks through the whole history, not just the page on screen, and works together with the filters. Type part of a device name or address, or a complete record number such as `42` or `#42`; the number is shown under each device name. Letter case does not matter, and characters such as `%` and `_` are ordinary text.
+- Each record keeps the name and address the device had when it was saved, so search finds removed devices, and finds a renamed device under its old name. To see every record of one current device, use the **Device** filter.
+- A new or cleared search starts at the first page. **No backups match** means the search finished and found nothing.
+- Opening a version keeps your place. Close it, or use browser Back, to return to the same search, filters and page. The address holds the search, filters, page and record number, so you can bookmark it.
 - To compare, select any two successful versions, even on different pages or from different devices. The comparison always runs from the older version to the newer one. A failed attempt has no configuration to compare.
 - If deletions or the retention limit remove the page you are on, the list moves to the last remaining page. New backups are added at the top, so later pages shift down.
 - A message tells you when a version no longer exists, when you no longer have access, or when the history could not be loaded. None of these mean the history is empty.
@@ -1209,7 +1212,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `POST` | `/api/routers/fingerprint-all` | Bulk vendor/model/OS probe |
 | `DELETE` | `/api/routers/:id/host-key` | Clear pinned SSH host-key fingerprint (re-pin on next connect) |
 | `GET` | `/api/routers/uptime` | Bulk current uptime % + sparkline series for every device |
-| `GET` | `/api/backups?limit=50&offset=0` | Retained backup records without their content, newest first and then by ID. Optional `routerId` and `kind` (`manual`, `scheduled`, `pre_upgrade`). `total` counts every match, so an empty `items` with a larger `total` means the offset is past the end. `limit` is at most 500 and defaults to 50 |
+| `GET` | `/api/backups?limit=50&offset=0` | Retained backup records without their content, newest first and then by ID. Optional `routerId`, `kind` (`manual`, `scheduled`, `pre_upgrade`) and `q`, literal text of up to 100 characters to find in the saved device name or address, or one complete record number (`42` or `#42`). `total` counts every match, so an empty `items` with a larger `total` means the offset is past the end. `limit` is at most 500 and defaults to 50 |
 | `GET` | `/api/backups/coverage` | Whole-fleet configuration backup totals and 25 matching devices per page. Optional `group` (`all`, `ungrouped` or group ID), `status` (`all`, `current`, `overdue`, `never`, `failed`, `repeated`), `page` (starts at 1) and IANA `zone` (defaults to UTC). `failedAttempts` and `failedDays` count saved failures between `days.first` and `days.last` in that zone |
 | `GET` | `/api/routers/:id/uptime?days=N` | Per-device daily uptime history |
 | `GET` | `/api/routers/:id/terminal` | Per-device terminal SSE stream (gated by `canTerminal`) |

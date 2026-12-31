@@ -5264,9 +5264,18 @@ export const ExportJobQueryParams = zod.object({
  * Reads saved metadata only and never contacts a device. Records with the same time are ordered by ID, highest first, so pages don't repeat or skip them. The total covers every record matching the filters. Without a limit, returns 50 records.
  * @summary List config backups (newest first)
  */
+export const listBackupsQueryQMax = 100;
+
 export const ListBackupsQueryParams = zod.object({
   routerId: zod.coerce.number().optional(),
   kind: zod.enum(["manual", "scheduled", "pre_upgrade"]).optional(),
+  q: zod.coerce
+    .string()
+    .max(listBackupsQueryQMax)
+    .optional()
+    .describe(
+      "Literal, case-insensitive text to find in the device name or address saved with each record, or one complete record number such as 42 or #42. Applies to every record matching the other filters, before counting and paging.",
+    ),
   limit: zod.coerce.number().optional(),
   offset: zod.coerce.number().optional(),
 });

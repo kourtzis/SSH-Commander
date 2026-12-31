@@ -2092,6 +2092,11 @@ paths:
           in: query
           required: false
           schema: { type: string, enum: [manual, scheduled, pre_upgrade] }
+        - name: q
+          in: query
+          required: false
+          description: "Literal, case-insensitive text to find in the device name or address saved with each record, or one complete record number such as 42 or #42. Applies to every record matching the other filters, before counting and paging."
+          schema: { type: string, maxLength: 100 }
         - name: limit
           in: query
           required: false
@@ -2107,6 +2112,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BackupPage"
+        "400": { description: Invalid search }
         "401": { description: Authentication required }
         "403": { description: Whole-fleet backup access required }
   /backups/coverage:

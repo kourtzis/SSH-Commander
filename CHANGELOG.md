@@ -12,6 +12,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Search all of your backup history
+
+- The search box in **Backups → History** now [finds backups](README.md#configuration-backup-history) by device name, address or record number, across every page and for removed devices too. Before, it ignored what you typed and kept showing the full list.
+- It works together with the device and kind filters, and stays while you change pages or open a version. A search with no matches says so and offers **Clear search**.
+- Each row now shows its record number. Update the API and web app together. No database changes.
+
 ### Find old or undated firmware observations
 
 - **Fleet → Firmware inventory** has a [**Last observed**](README.md#recorded-firmware-inventory) filter for devices last observed longer ago than an **Age limit** you choose, or with no observation date. An old date means the record needs checking, not that the firmware is out of date.

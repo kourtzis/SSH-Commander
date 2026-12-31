@@ -26,6 +26,9 @@ interface FilterSortBarProps {
   searchValue: string;
   onSearchChange: (value: string) => void;
   searchPlaceholder?: string;
+  /** Names the search box and adds a button that clears it. */
+  searchLabel?: string;
+  searchMaxLength?: number;
   filters?: FilterOption[];
   activeFilters?: Record<string, string | string[]>;
   onFilterChange?: (key: string, value: string | string[]) => void;
@@ -38,6 +41,8 @@ export function FilterSortBar({
   searchValue,
   onSearchChange,
   searchPlaceholder = "Search...",
+  searchLabel,
+  searchMaxLength,
   filters = [],
   activeFilters = {},
   onFilterChange,
@@ -48,6 +53,7 @@ export function FilterSortBar({
   const [showFilters, setShowFilters] = useState(false);
   const [localSearch, setLocalSearch] = useState(searchValue);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const searchBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setLocalSearch(searchValue);
@@ -57,6 +63,14 @@ export function FilterSortBar({
     setLocalSearch(value);
     clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => onSearchChange(value), 200);
+  };
+
+  // Also drop what was typed a moment ago, or it would search again.
+  const clearSearch = () => {
+    clearTimeout(debounceRef.current);
+    setLocalSearch("");
+    onSearchChange("");
+    searchBox.current?.focus();
   };
 
   useEffect(() => {
@@ -94,11 +108,25 @@ export function FilterSortBar({
         <div className="relative flex-1 min-w-[200px] max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
+            ref={searchBox}
+            aria-label={searchLabel}
+            maxLength={searchMaxLength}
             placeholder={searchPlaceholder}
             value={localSearch}
             onChange={(e) => handleSearchChange(e.target.value)}
-            className="pl-9 bg-card border-border/50 shadow-sm"
+            className={`pl-9 bg-card border-border/50 shadow-sm ${searchLabel ? "pr-10" : ""}`}
           />
+          {searchLabel && localSearch && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Clear search"
+              className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 text-muted-foreground"
+              onClick={clearSearch}
+            >
+              <X className="w-4 h-4" />
+            </Button>
+          )}
         </div>
 
         {filters.length > 0 && (

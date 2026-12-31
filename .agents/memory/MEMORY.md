@@ -2,7 +2,7 @@
 - [Release version markers](release-versioning.md) — follow the full project release checklist, including the preview app, not just the main package versions.
 - [Fleet change barriers](fleet-change-barriers.md) — a stop must outlive concurrent backup completions; distinguish a fresh operator attempt from crash recovery.
 - [dual prompt-handling paths](prompt-handling-dual-path.md) — autoConfirm picks executeOnce+stuck-prompts vs interactive-session; keep them at parity (timeout suspension, restart reaper, bulk actions).
-- [mikro-manager URLs](mikro-manager-fetch-baseurl.md) — keep the BASE_URL slash consistent; Wouter intercepts plain clicks even on links with a new-tab target.
+- [mikro-manager URLs](mikro-manager-fetch-baseurl.md) — keep the BASE_URL slash consistent; Wouter intercepts new-tab clicks, and its useSearch decodes typed text twice.
 - [api-zod is orval-generated](api-zod-codegen.md) — schemas come from lib/api-spec OpenAPI; add route validation via inline zod (zod/v4) or extend the spec, never hand-edit generated files.
 - [Docker pitfalls](docker-build.md) — pnpm pin, COPY --chown + shared COREPACK_HOME, Nix PowerShell/OpenSSL conflicts; a successful context lookup can silently fall back to default.
 - [otplib v13 API](otplib-v13.md) — v12 authenticator facade removed; generateSecret/generateURI/verifySync, and epochTolerance is SECONDS not steps.

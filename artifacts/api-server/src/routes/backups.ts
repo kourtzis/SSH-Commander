@@ -6,10 +6,11 @@
 
 import { Router, type IRouter } from "express";
 import { db, configBackupsTable, routersTable } from "@workspace/db";
-import { and, desc, eq, count, inArray } from "drizzle-orm";
-import { RunBackupsBody, UpdateBackupSettingsBody } from "@workspace/api-zod";
+import { and, desc, eq, count, inArray, or, sql, type SQL } from "drizzle-orm";
+import { ListBackupsQueryParams, RunBackupsBody, UpdateBackupSettingsBody } from "@workspace/api-zod";
 import { requireAuth, requireAdminAuth, getCurrentUser } from "../lib/auth.js";
 import { parsePagination } from "../lib/pagination.js";
+import { fold } from "../lib/text-search.js";
 import { resolveRouterIds } from "../lib/resolve-routers.js";
 import {queueBackups} from "../lib/operations/queue.js";
 import { normalizeForCompare, computeConfigDiff } from "../lib/config-normalize.js";
@@ -75,19 +76,41 @@ const metaColumns = {
 router.get("/backups", async (req, res) => {
   requireAuth(req);
   const page = parsePagination(req) ?? { limit: 50, offset: 0 };
-  const conditions = [];
+  const conditions: SQL[] = [];
   const routerId = parseInt(String(req.query.routerId ?? ""), 10);
   if (!Number.isNaN(routerId)) conditions.push(eq(configBackupsTable.routerId, routerId));
   const kind = String(req.query.kind ?? "");
   if (kind === "manual" || kind === "scheduled" || kind === "pre_upgrade") {
     conditions.push(eq(configBackupsTable.kind, kind));
   }
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  // A repeated search arrives as an array, which the generated parser would join.
+  const search = ListBackupsQueryParams.shape.q.safeParse(req.query.q);
+  if (!search.success || Array.isArray(req.query.q)) {
+    res.status(400).json({ error: "Search by a device name, address or record number of up to 100 characters." });
+    return;
+  }
+  const text = fold(search.data?.trim() ?? "");
 
   // Read the page and its total from one snapshot, so a backup finishing or a
   // deletion in between cannot make them disagree. The ID settles equal times:
   // without it, a record could appear on two pages or on none.
   const result = await db.transaction(async tx => {
+    let where = and(...conditions);
+    if (text) {
+      await tx.execute(sql`set local statement_timeout = '5s'`);
+      // Compare the few distinct names and addresses here, not every record.
+      // They are the ones saved with the backup, so removed devices count too.
+      const { routerName, routerIp, id } = configBackupsTable;
+      const devices = await tx.selectDistinct({ name: routerName, ip: routerIp }).from(configBackupsTable).where(where);
+      const matching = (values: string[]) => sql.param([...new Set(values)].filter(value => fold(value).includes(text)));
+      // Only a complete number names a record. Part of one would match many.
+      const record = /^#?([1-9]\d{0,9})$/.exec(text)?.[1];
+      where = and(where, or(
+        sql`${routerName} = any(${matching(devices.map(d => d.name))}::text[])`,
+        sql`${routerIp} = any(${matching(devices.map(d => d.ip))}::text[])`,
+        record && Number(record) <= 2147483647 ? eq(id, Number(record)) : undefined,
+      ));
+    }
     const items = await tx.select(metaColumns).from(configBackupsTable).where(where)
       .orderBy(desc(configBackupsTable.createdAt), desc(configBackupsTable.id))
       .limit(page.limit).offset(page.offset);

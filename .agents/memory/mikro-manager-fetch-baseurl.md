@@ -26,6 +26,12 @@ respond happened to be correct.
 calls in mikro-manager, check which `baseUrl` variant is actually in scope before adding/removing
 the leading slash. Grep `${baseUrl}api/` vs `${baseUrl}/api/` to spot mismatches.
 
+## Free text in the address
+
+**Why:** Wouter's `useSearch` runs `decodeURI` before the page parses the query, so text is decoded twice. A search for `50%2B` comes back as `50+`, although ordinary words pass.
+
+**How to apply:** Read user-typed text from the raw address, with `useSearch` from `wouter/use-browser-location` or `window.location.search`. Numbers and fixed option names are safe either way. Test with a percent sign followed by two hex digits.
+
 ## New tabs
 
 **Why:** The installed Wouter `Link` intercepts unmodified clicks even with `target="_blank"`. A link can have the expected href and target in the DOM yet discard the current page and its in-memory work.

@@ -20,6 +20,7 @@ import type {
 } from "@workspace/api-zod";
 import { denied, type Actor } from "../governance/access.js";
 import type { Tx } from "../operations/queue.js";
+import { fold } from "../text-search.js";
 import { captureKey, version, type Stored, type Change, facts } from "./plan.js";
 export const now = () => new Date().toISOString();
 export const summary = (c: Change): ChangeSummary => {
@@ -42,9 +43,6 @@ export const summary = (c: Change): ChangeSummary => {
 };
 export const visibleChanges = (u: Actor) => u.role === "admin" ? undefined : eq(changes.owner, u.id);
 const pageSize = 30;
-// Greek capital sigma lowers to a different letter at the end of a word, so
-// part of a word would not match the whole one.
-const fold = (text: string) => text.toLowerCase().replaceAll("ς", "σ");
 // Search every visible change, then cut the page. Compare here, not in SQL: the
 // database's lower() can skip non-Latin letters. One snapshot covers both reads.
 async function search(u: Actor, page: number, q: string) {

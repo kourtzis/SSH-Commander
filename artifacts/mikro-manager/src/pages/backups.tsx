@@ -1,6 +1,7 @@
 import { useDeviceTargets } from "@/components/fleet/device-actions";
 import { BackupCoverage } from "@/components/fleet/backup-coverage";
 import { Link, useLocation, useSearch } from "wouter";
+import { useSearch as useRawSearch } from "wouter/use-browser-location";
 import { useEffect, useRef, useState, useMemo } from "react";
 import {
   useListBackups,
@@ -57,11 +58,12 @@ export default function Backups() {
 }
 
 const PAGE_SIZE = 50;
+const SEARCH_LIMIT = 100;
 const kinds: Record<string, string> = { manual: "Manual", scheduled: "Scheduled", pre_upgrade: "Pre Upgrade" };
 const failure = (error: unknown) => (error as { status?: number } | null)?.status;
 const nameOf = (b: ConfigBackupMeta) => `${b.routerName}, ${formatDate(b.createdAt)} (#${b.id})`;
 
-// The filters, page and opened version live in the address, as Coverage does.
+// The search, filters, page and opened version live in the address, as Coverage does.
 // Back therefore returns to the same results, and a reload keeps them.
 function readView(search: string) {
   const query = new URLSearchParams(search);
@@ -73,6 +75,7 @@ function readView(search: string) {
   return {
     device: id("device"),
     kind: Object.hasOwn(kinds, kind) ? kind : "",
+    typed: (query.get("q") ?? "").slice(0, SEARCH_LIMIT),
     page: id("page") ?? 1,
     backup: id("backup"),
   };
@@ -85,7 +88,9 @@ function BackupHistory({ scope }: { scope: string }) {
   const confirm = useConfirm();
 
   const initialIds = useDeviceTargets();
-  const { device, kind, page, backup: viewId } = readView(useSearch());
+  // Wouter's own useSearch decodes twice, which changes a search such as "50%2B".
+  const { device, kind, typed, page, backup: viewId } = readView(useRawSearch());
+  const text = typed.trim();
   const [, navigate] = useLocation();
   const heading = useRef<HTMLHeadingElement>(null);
   const moveToResults = useRef(false);
@@ -99,6 +104,13 @@ function BackupHistory({ scope }: { scope: string }) {
     if (query.get("page") === "1") query.delete("page");
     return query.size ? `/backups?${query}` : "/backups";
   }
+  // Every new search starts at the first page; a stray space is not a new one.
+  // Back leaves the search as a whole, not one pause in typing at a time.
+  function searchFor(next: string) {
+    const [from, to] = [readView(window.location.search).typed.trim(), next.trim()];
+    if (!from && !to) return;
+    navigate(address({ q: to && next, ...(from !== to && { page: null }) }), { replace: !!(from && to) });
+  }
   function turn(next: number) {
     moveToResults.current = true;
     navigate(address({ page: next }));
@@ -109,6 +121,7 @@ function BackupHistory({ scope }: { scope: string }) {
   const params: ListBackupsParams = {
     routerId: device ?? undefined,
     kind: (kind || undefined) as ListBackupsParams["kind"],
+    q: text || undefined,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   };
@@ -271,9 +284,11 @@ function BackupHistory({ scope }: { scope: string }) {
 
       <div className="flex items-center gap-2">
         <FilterSortBar
-          searchValue=""
-          onSearchChange={() => {}}
-          searchPlaceholder="Search backups..."
+          searchValue={typed}
+          onSearchChange={searchFor}
+          searchLabel="Search by device name, address or record number"
+          searchMaxLength={SEARCH_LIMIT}
+          searchPlaceholder="Name, IP or record #"
           filters={[
             {
               key: "routerId",
@@ -326,7 +341,8 @@ function BackupHistory({ scope }: { scope: string }) {
             <h2 ref={heading} tabIndex={-1} className="font-semibold">Saved versions and attempts</h2>
             <p role="status" className="text-sm tabular-nums text-muted-foreground">
               {loading
-                ? "Loading backup history…"
+                ? text ? "Searching backup history…" : "Loading backup history…"
+                : backupPage && total === 0 && text ? "No matching records"
                 : backupPage && total > 0 &&
                   `${(params.offset! + 1).toLocaleString()}–${(params.offset! + backups.length).toLocaleString()} of ${total.toLocaleString()} ${total === 1 ? "record" : "records"}`}
             </p>
@@ -345,7 +361,19 @@ function BackupHistory({ scope }: { scope: string }) {
           ) : backups.length === 0 ? (
             <div className="p-12 text-center">
               <Archive className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
-              <p className="text-muted-foreground">{device || kind ? "No backups match these filters." : "No backups found."}</p>
+              <p className="text-muted-foreground [overflow-wrap:anywhere]">
+                {text
+                  ? `No backups match “${text}”${device || kind ? " with these filters" : ""}.`
+                  : device || kind ? "No backups match these filters." : "No backups found."}
+              </p>
+              {text && (
+                <>
+                  <p className="mt-1 text-sm text-muted-foreground">Search finds part of a device name or address, or a whole record number.</p>
+                  <Button variant="outline" size="sm" className="mt-4" onClick={() => { searchFor(""); heading.current?.focus(); }}>
+                    Clear search
+                  </Button>
+                </>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -388,7 +416,10 @@ function BackupHistory({ scope }: { scope: string }) {
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-foreground">{b.routerName}</div>
-                        <div className="text-[10px] text-muted-foreground font-mono">{b.routerIp}</div>
+                        <div className="flex flex-wrap gap-x-2 text-[10px] text-muted-foreground font-mono">
+                          <span>{b.routerIp}</span>
+                          <span>#{b.id}</span>
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant="outline" className="capitalize text-[10px]">
