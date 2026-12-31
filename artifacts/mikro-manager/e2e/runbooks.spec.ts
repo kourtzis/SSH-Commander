@@ -1329,6 +1329,79 @@ test("backup coverage: repeated failures fit the page and state their dates", as
   expect(api.writes).toEqual([]);
 });
 
+test("backup coverage: selected devices start only after the question is accepted", async ({ page }) => {
+  const api = createTransport();
+  await signIn(page, api, "requester");
+  const long = "Harbour-office-core-switch-with-a-very-long-inventory-name-on-the-second-floor";
+  const items = Array.from({ length: 12 }, (_, i) => ({
+    id: i + 1, name: i ? `Site ${i + 1}` : long, freshness: "current", latestFailed: false,
+    lastSuccessId: i + 1, lastSuccessAt: "2029-12-30T04:00:00Z", attemptId: i + 1, attemptAt: "2029-12-30T04:00:00Z",
+    failedAttempts: 0, failedDays: 0,
+  }));
+  const counts = { total: 12, current: 12, overdue: 0, never: 0, failed: 0, repeated: 0 };
+  await page.route("**/api/backups/coverage?**", (route) =>
+    route.fulfill({
+      json: {
+        complete: true, asOf: "2029-12-31T10:00:00Z", overall: counts, group: "all", status: "all", page: 1, pages: 1,
+        days: { zone: new URL(route.request().url()).searchParams.get("zone"), first: "2029-12-25", last: "2029-12-31" },
+        total: 12, items, groups: [{ key: "ungrouped", name: "Ungrouped", counts }],
+      },
+    }),
+  );
+  const runs: unknown[] = [];
+  let lost = false;
+  await page.route("**/api/backups/run", (route) => {
+    runs.push(route.request().postDataJSON());
+    return lost ? route.abort() : route.fulfill({ status: 202, json: { message: "Accepted", targeted: 12 } });
+  });
+  await page.goto("/backups?tab=coverage");
+  const main = page.getByRole("main");
+  const question = page.getByRole("alertdialog");
+  const all = main.getByRole("checkbox", { name: "Select all 12 on this page" });
+  const start = main.getByRole("button", { name: /^Back up/ });
+  await expect(start).toBeDisabled();
+  await all.focus();
+  await page.keyboard.press("Space");
+  await expect(all).toBeChecked();
+  await expect(main.getByRole("checkbox", { name: `Select ${long}` })).toBeChecked();
+  await fitsPage(page);
+  await expect(start).toHaveText("Back up 12 devices");
+  await start.press("Enter");
+  await expect(question.getByRole("heading", { name: "Back up 12 devices now?" })).toBeVisible();
+  await expect(question.getByRole("listitem")).toHaveCount(12);
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // Both answers stay on screen under a long list, and long names wrap.
+  for (const name of ["Cancel", "Start backups"])
+    await expect(question.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+  expect(await question.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(start).toBeFocused();
+  expect(runs).toEqual([]);
+
+  await start.press("Enter");
+  await question.getByRole("button", { name: "Start backups" }).press("Enter");
+  const started = main.getByRole("status").filter({ hasText: "Backups started for 12 devices" });
+  await expect(started).toBeFocused();
+  await expect(started).toBeInViewport();
+  await expect(started).toContainText("This does not mean that they worked.");
+  await expect(all).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await fitsPage(page);
+
+  lost = true;
+  await main.getByRole("checkbox", { name: "Select Site 2", exact: true }).click();
+  await start.click();
+  await question.getByRole("button", { name: "Start backup" }).click();
+  await expect(main.getByRole("alert")).toContainText("We can’t tell if these backups started");
+  await main.getByRole("button", { name: "Refresh" }).click();
+  await expect(main.getByRole("listitem").first()).toBeVisible();
+  await expect(main.getByRole("alert")).toBeVisible();
+  await fitsPage(page);
+  expect(runs).toEqual([{ routerIds: items.map((d) => d.id) }, { routerIds: [2] }]);
+  expect(api.writes).toEqual([]);
+});
+
 test("backup history: pages, versions and a comparison keep their place", async ({ page }) => {
   const api = createTransport();
   await signIn(page, api, "requester");

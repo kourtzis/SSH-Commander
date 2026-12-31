@@ -43,13 +43,16 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       (req as any).session = { userId: who };
       next();
     });
-    app.use(scopedGuard, routes);
+    app.use(express.json(), scopedGuard, routes);
     app.use(((err, _req, res, _next) =>
       res.status(err.status ?? 500).json({ error: "denied" })) as express.ErrorRequestHandler);
     const server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
-    const get = async (path: string, status = 200, method = "GET") => {
-      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/backups${path}`, { method });
+    const get = async (path: string, status = 200, method = "GET", body?: object) => {
+      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/backups${path}`, {
+        method,
+        ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      });
       expect(res.status).toBe(status);
       const data = await res.json();
       if (path.startsWith("/coverage")) {
@@ -416,6 +419,15 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       ])
         expect(await get(path, 403)).toEqual({ error: "denied" });
       await get(`/${newestFirst[40]}`, 403, "DELETE");
+      // Coverage starts backups through this route. One deleted device refuses them all.
+      const start = (status: number, ...routerIds: number[]) => get("/run", status, "POST", { routerIds });
+      await start(403, a.id);
+      who = undefined;
+      await start(401, a.id);
+      who = legacy.id;
+      const [gone] = await db.insert(devices).values({ ...a, id: undefined, name: "Deleted later" }).returning();
+      await db.delete(devices).where(sql`id = ${gone.id}`);
+      expect((await start(409, a.id, gone.id)).error).toContain("no longer available");
       who = undefined;
       await get("?limit=50", 401);
       await get("?q=site", 401);

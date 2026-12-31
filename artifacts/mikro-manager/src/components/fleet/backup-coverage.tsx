@@ -11,6 +11,7 @@ import { cn, formatDate } from "@/lib/utils";
 import { completeSnapshot, selection, type CoverageSelection } from "@/lib/coverage-snapshot";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { BackupRequest, SelectDevice, SelectionToolbar, useCoverageBackup } from "./coverage-backup";
 
 const labels = {
   all: "All devices",
@@ -132,20 +133,29 @@ function GroupBreakdown({
   );
 }
 
-function DeviceRow({ row }: { row: BackupCoverageDevice }) {
+function DeviceRow({
+  row,
+  backup: request,
+}: {
+  row: BackupCoverageDevice;
+  backup: ReturnType<typeof useCoverageBackup>;
+}) {
   const history = `/backups?device=${row.id}`;
   const backup = (id: number) => `${history}&backup=${id}`;
   return (
     <li className="grid items-start gap-3 px-4 py-4 text-sm sm:grid-cols-[1fr_1fr_1fr]">
-      <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
-        <p className="font-semibold">{row.name}</p>
-        <Link
-          href={history}
-          aria-label={`View backup history for ${row.name}`}
-          className={cn(link, "inline-block py-1 text-xs")}
-        >
-          View history
-        </Link>
+      <div className="flex min-w-0 gap-3">
+        <SelectDevice backup={request} device={row} />
+        <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+          <p className="font-semibold">{row.name}</p>
+          <Link
+            href={history}
+            aria-label={`View backup history for ${row.name}`}
+            className={cn(link, "inline-block py-1 text-xs")}
+          >
+            View history
+          </Link>
+        </div>
       </div>
       <div className="space-y-1">
         <p className="text-xs text-muted-foreground sm:hidden">Last successful capture</p>
@@ -220,6 +230,12 @@ export function BackupCoverage({ viewerId }: { viewerId: number }) {
     report.isSuccess && !report.isPlaceholderData && parsed.success
       ? completeSnapshot(report.data, params)
       : null;
+  const backup = useCoverageBackup(
+    viewerId,
+    [viewerId, params.group, params.status, params.page].join(),
+    data?.items,
+    report.dataUpdatedAt,
+  );
   const listHeading = useRef<HTMLHeadingElement>(null);
   const moveToResults = useRef(false);
   useEffect(() => {
@@ -258,6 +274,7 @@ export function BackupCoverage({ viewerId }: { viewerId: number }) {
           </Button>
         )}
       </div>
+      <BackupRequest backup={backup} onDismiss={() => listHeading.current?.focus()} />
       {report.isFetching ? (
         <p role="status">Reading backup coverage…</p>
       ) : !data ? (
@@ -354,14 +371,15 @@ export function BackupCoverage({ viewerId }: { viewerId: number }) {
                 </div>
                 {data.items.length ? (
                   <>
+                    <SelectionToolbar backup={backup} />
                     <div className="hidden grid-cols-3 gap-3 bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground sm:grid">
-                      <span>Device</span>
+                      <span className="pl-7">Device</span>
                       <span>Last successful capture</span>
                       <span>Latest attempt</span>
                     </div>
                     <ul aria-label="Matching devices" className="divide-y">
                       {data.items.map((row) => (
-                        <DeviceRow key={row.id} row={row} />
+                        <DeviceRow key={row.id} row={row} backup={backup} />
                       ))}
                     </ul>
                   </>

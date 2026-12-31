@@ -47,6 +47,8 @@ The map-limit check starts with 151 simulated devices and verifies the fallback 
 
 The topology Back checks open a device and return, then confirm the filters, view and focused device are restored and that a new visit starts clean. The refresh checks filter by health, change one connected device in the next simulated inventory and advance the browser clock by 30 seconds. The device and its connections must disappear while the filter, the other connections and keyboard focus stay. Filter with `runbooks.spec.ts -g "topology"`.
 
+The Coverage backup check selects devices by keyboard, cancels the question once, then accepts it. Exactly one simulated request may be sent. A second request loses its reply, and **Refresh** must not send it again. Filter with `runbooks.spec.ts -g "backup coverage"`.
+
 The operator guide checks sign in as limited and full operators. They reduce, remove and return access while the guide is open, then sign out and let two other people use the same browser. Each must see only their own pages. Filter with `runbooks.spec.ts -g "operator guide"`.
 
 The setup check opens Devices from the menu and from the setup checklist. Only the second visit offers a way back, which must focus the updated checklist or its button when hidden. It also starts a job from there and confirms that unsaved edits still ask before leaving. Filter with `runbooks.spec.ts -g "setup:"`.

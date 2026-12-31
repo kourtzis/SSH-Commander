@@ -161,6 +161,17 @@ Open **Maintenance → Backups → Coverage** as an administrator or an unrestri
 - **Whole fleet** counts each current inventory device once, regardless of the selected group, status or page. Group counts include nested groups and live Smart Group membership. Overlapping groups are not additive. **Ungrouped** means no membership. History for deleted devices does not count.
 - Choose a group name or use **Group** and **Status** to filter the device list (25 per page). **View history** opens every retained version and attempt for that device in [History](#configuration-backup-history). Click the capture or failed attempt timestamp to open that specific retained record. Use browser Back to return to the filtered list. Times are displayed locally.
 
+#### Back up devices from Coverage
+
+1. Select devices in the list, or **Select all** on the current page, and choose **Back up**.
+2. Check the names in the question. **Start backups** contacts these devices and saves their configuration. **Cancel** starts nothing.
+3. The page says when the backups were started. This does not mean that they worked: they run in the background and can wait in the queue. Choose **Refresh** to see new results.
+
+- Changing the page, **Group**, **Status** or the account clears the selection. **Refresh** keeps it, except for devices that are no longer on the page.
+- **No backup was started** means the server refused the request, for example because a selected device was deleted. One deleted device refuses the whole request. Choose **Refresh**, check the selection and start again.
+- **We can’t tell if these backups started** means no confirmation came back. The page never sends the request again by itself. Choose **Refresh** and look for a later attempt before you start them again, because a second request backs up the same devices twice.
+- The same permission as **Run Backup** in History applies, and each accepted request is in the audit log. Reading, filtering and paging Coverage never start a backup.
+
 Incomplete reads hide the totals. Reset the filters if a group was deleted, or refresh for a new snapshot. A read stops rather than truncating at 50,000 devices, 1,000 groups, 200,000 direct and nesting links, 2 million device–Smart Group pairs or 2 million membership traversal steps. Each query has a six-second limit. The coverage endpoint allows 45 requests per account per minute.
 
 ### Smart Groups and staged rollouts

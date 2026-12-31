@@ -318,3 +318,244 @@ it("says which order is used and follows the server when a count changes between
   await wait(() => expect(text()).toContain("No devices match"));
   expect(text()).not.toContain(byName);
 });
+
+// Two pages of 26 devices, with every request to start backups recorded.
+type Answer = Response | "lost" | Promise<Response>;
+function coverage() {
+  const server = {
+    answer: null as Answer | null,
+    gone: new Set<number>(),
+    reads: 0,
+    runs: [] as unknown[],
+    others: [] as string[],
+  };
+  vi.stubGlobal("fetch", async (path: string, opts?: RequestInit) => {
+    const url = new URL(path, location.origin);
+    if (opts?.method === "POST" && url.pathname === "/api/backups/run") {
+      const body = JSON.parse(String(opts.body));
+      server.runs.push(body);
+      if (server.answer === "lost") throw new TypeError("Failed to fetch");
+      return server.answer ?? Response.json({ message: "private-fixture", targeted: body.routerIds.length }, { status: 202 });
+    }
+    if (opts?.method && opts.method !== "GET") server.others.push(url.pathname);
+    server.reads++;
+    const page = result(url.searchParams);
+    if (!server.gone.size) return Response.json(page);
+    // The same report, without the devices deleted since the last read.
+    const left = rows.filter((d) => !server.gone.has(d.id));
+    const never = left.filter((d) => d.freshness === "never").length;
+    const counts = { total: left.length, current: left.length - never, never, overdue: 0, failed: 1, repeated: 1 };
+    return Response.json({
+      ...page,
+      overall: counts,
+      groups: [{ key: "ungrouped", name: "Ungrouped", counts }],
+      total: left.length,
+      pages: Math.ceil(left.length / 25),
+      items: left.slice((page.page - 1) * 25, page.page * 25),
+    });
+  });
+  history.replaceState(null, "", "/backups?tab=coverage");
+  root = createRoot(document.body.appendChild(document.createElement("main")));
+  const client = new QueryClient();
+  const show = (viewerId: number | null) =>
+    root.render(
+      <QueryClientProvider client={client}>{viewerId && <BackupCoverage viewerId={viewerId} />}</QueryClientProvider>,
+    );
+  show(7);
+  return { server, client, show };
+}
+// A reload can finish between two checks, so count the reads instead of looking for the message.
+async function reads(server: { reads: number }, action: () => void) {
+  const before = server.reads;
+  action();
+  await wait(() => expect(server.reads).toBeGreaterThan(before));
+  await wait(() => expect(text()).toMatch(/\d matching/));
+}
+const dialog = () => document.querySelector('[role="alertdialog"]');
+const box = (name: string) => document.querySelector<HTMLButtonElement>(`main button[aria-label="Select ${name}"]`)!;
+const ticked = () =>
+  [...document.querySelectorAll('ul[aria-label="Matching devices"] [role="checkbox"][aria-checked="true"]')].map((b) =>
+    b.getAttribute("aria-label")!.replace("Select ", ""),
+  );
+const answer = (name: string) =>
+  [...dialog()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === name)!;
+async function tick(...names: string[]) {
+  for (const name of names) {
+    await wait(() => expect(box(name)).toBeTruthy());
+    box(name).click();
+    await wait(() => expect(ticked()).toContain(name));
+  }
+}
+async function ask(label: string) {
+  button(label).click();
+  await wait(() => expect(dialog()).toBeTruthy());
+}
+async function confirmStart(label: string, start = "Start backups") {
+  await ask(label);
+  answer(start).click();
+  await wait(() => expect(dialog()).toBeNull());
+}
+
+it("names the devices first, starts nothing on Cancel and never claims that a backup worked", async () => {
+  const { server } = coverage();
+  await wait(() => expect(text()).toContain("26 matching"));
+  expect((button("Back up selected") as HTMLButtonElement).disabled).toBe(true);
+  await tick("East gateway", "West 3");
+  await ask("Back up 2 devices");
+  expect(dialog()!.textContent).toContain("Back up 2 devices now?");
+  expect(dialog()!.textContent).toContain("will contact each of these devices");
+  expect([...dialog()!.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["East gateway", "West 3"]);
+  expect(document.activeElement).toBe(answer("Cancel"));
+  answer("Cancel").click();
+  await wait(() => expect(dialog()).toBeNull());
+  await wait(() => expect(document.activeElement).toBe(button("Back up 2 devices")));
+  expect(server.runs).toEqual([]);
+  expect(ticked()).toEqual(["East gateway", "West 3"]);
+
+  let reply!: (response: Response) => void;
+  server.answer = new Promise((resolve) => (reply = resolve));
+  await ask("Back up 2 devices");
+  const start = answer("Start backups");
+  start.click();
+  start.click();
+  await wait(() => expect(text()).toContain("Starting backups for 2 devices…"));
+  await wait(() => expect(document.activeElement?.textContent).toContain("Starting backups"));
+  expect(box("West 1").disabled).toBe(true);
+  expect((button("Back up 2 devices") as HTMLButtonElement).disabled).toBe(true);
+  reply(Response.json({ message: "private-fixture", targeted: 2 }, { status: 202 }));
+  await wait(() => expect(text()).toContain("Backups started for 2 devices"));
+  expect(text()).toContain("This does not mean that they worked.");
+  expect(text()).toContain("East gateway, West 3");
+  expect(text()).not.toContain("private-fixture");
+  expect(server.runs).toEqual([{ routerIds: [1, 4] }]);
+  expect(ticked()).toEqual([]);
+  // The outcome stays while Refresh reads coverage again, and reading sends nothing.
+  await reads(server, () => button("Refresh").click());
+  expect(text()).toContain("Backups started for 2 devices");
+  button("Dismiss").click();
+  await wait(() => expect(text()).not.toContain("Backups started"));
+  expect(document.activeElement?.textContent).toBe("Devices");
+  expect(server.runs).toHaveLength(1);
+  expect(server.others).toEqual([]);
+});
+
+it("drops the selection when the page, filter or account changes, but not on a plain reload", async () => {
+  const { server, show } = coverage();
+  await tick("East gateway", "West 2");
+  await reads(server, () => window.dispatchEvent(new Event("visibilitychange")));
+  await wait(() => expect(ticked()).toEqual(["East gateway", "West 2"]));
+  button("Next").click();
+  await wait(() => expect(text()).toContain("Page 2 of 2"));
+  expect(ticked()).toEqual([]);
+  button("Previous").click();
+  await wait(() => expect(text()).toContain("Page 1 of 2"));
+  expect(ticked()).toEqual([]);
+  await tick("East gateway");
+  choose(1, "failed");
+  await wait(() => expect(text()).toContain("1 matching"));
+  expect(ticked()).toEqual([]);
+  choose(1, "all");
+  await wait(() => expect(text()).toContain("26 matching"));
+  expect(ticked()).toEqual([]);
+
+  // Select all covers this page only.
+  const all = [...document.querySelectorAll("main label")].find((l) => l.textContent === "Select all 25 on this page")!;
+  all.querySelector("button")!.click();
+  await wait(() => expect(ticked()).toHaveLength(25));
+  expect(button("Back up 25 devices")).toBeTruthy();
+  await reads(server, () => show(8));
+  expect(ticked()).toEqual([]);
+  await reads(server, () => show(7));
+  expect(ticked()).toEqual([]);
+
+  // Back can change the page under an open question. It must not be answerable.
+  await tick("West 5");
+  await ask("Back up 1 device");
+  const start = answer("Start backup");
+  history.pushState(null, "", "/backups?tab=coverage&page=2");
+  await wait(() => expect(dialog()).toBeNull());
+  start.click();
+  await wait(() => expect(text()).toContain("Page 2 of 2"));
+  expect(server.runs).toEqual([]);
+}, 20000);
+
+it("starts nothing for a device deleted after it was selected, and keeps the others selected", async () => {
+  const { server } = coverage();
+  await tick("West 1", "West 2");
+  server.gone.add(2);
+  server.answer = Response.json({ error: "private-fixture" }, { status: 409 });
+  await confirmStart("Back up 2 devices");
+  await wait(() => expect(text()).toContain("No backup was started"));
+  expect(text()).toContain("no longer in inventory");
+  expect(document.querySelector('main [role="alert"]')?.textContent).toContain("West 1, West 2");
+  expect(ticked()).toEqual(["West 1", "West 2"]);
+  button("Refresh").click();
+  await wait(() => expect(text()).toContain("25 matching"));
+  expect(ticked()).toEqual(["West 2"]);
+  server.answer = null;
+  await confirmStart("Back up 1 device", "Start backup");
+  await wait(() => expect(text()).toContain("Backups started for 1 device"));
+  expect(server.runs).toEqual([{ routerIds: [2, 3] }, { routerIds: [3] }]);
+
+  for (const [status, reason] of [
+    [403, "Your access has changed"],
+    [400, "did not accept the request"],
+  ] as const) {
+    await tick("West 4");
+    server.answer = Response.json({ error: "private-fixture" }, { status });
+    await confirmStart("Back up 1 device", "Start backup");
+    await wait(() => expect(text()).toContain(reason));
+    expect(text()).toContain("No backup was started");
+    expect(text()).not.toContain("private-fixture");
+    box("West 4").click();
+    await wait(() => expect(ticked()).toEqual([]));
+  }
+}, 20000);
+
+it("says when no confirmation came back, and never sends the request again by itself", async () => {
+  const { server, client, show } = coverage();
+  const unclear: Answer[] = [
+    "lost",
+    Response.json({ error: "private-fixture" }, { status: 503 }),
+    Response.json({ error: "private-fixture" }, { status: 408 }),
+    new Response("<p>Sign in to this network</p>", { headers: { "Content-Type": "text/html" } }),
+    Response.json({ message: "private-fixture", targeted: 9 }, { status: 202 }),
+  ];
+  for (const [i, reply] of unclear.entries()) {
+    await tick("West 1");
+    server.answer = reply;
+    await confirmStart("Back up 1 device", "Start backup");
+    await wait(() => expect(text()).toContain("We can’t tell if these backups started"));
+    expect(text()).not.toMatch(/private-fixture|No backup was started|Backups started for/);
+    expect(ticked()).toEqual([]);
+    expect(server.runs).toHaveLength(i + 1);
+    button("Dismiss").click();
+    await wait(() => expect(text()).not.toContain("We can’t tell"));
+  }
+  // Leaving and coming back, Refresh and paging show the outcome but send nothing.
+  await tick("West 1");
+  server.answer = "lost";
+  await confirmStart("Back up 1 device", "Start backup");
+  await wait(() => expect(text()).toContain("We can’t tell if these backups started"));
+  show(null);
+  await wait(() => expect(text()).toBe(""));
+  await reads(server, () => show(7));
+  expect(text()).toContain("We can’t tell if these backups started");
+  await reads(server, () => button("Refresh").click());
+  button("Next").click();
+  await wait(() => expect(text()).toContain("Page 2 of 2"));
+  // Another account never sees it, and an answer after sign-out is ignored.
+  await reads(server, () => show(8));
+  expect(text()).not.toContain("We can’t tell");
+  let late!: (response: Response) => void;
+  server.answer = new Promise((resolve) => (late = resolve));
+  await tick("West 25");
+  await confirmStart("Back up 1 device", "Start backup");
+  await wait(() => expect(server.runs).toHaveLength(unclear.length + 2));
+  client.clear();
+  late(Response.json({ message: "", targeted: 1 }, { status: 202 }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(client.getQueryData(["coverage-backup", 8])).toBeUndefined();
+  expect(server.runs).toHaveLength(unclear.length + 2);
+  expect(server.others).toEqual([]);
+}, 30000);

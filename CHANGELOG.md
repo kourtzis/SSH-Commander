@@ -12,6 +12,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Back up devices straight from Coverage
+
+- Select devices in **Backups → Coverage** and choose [**Back up**](README.md#back-up-devices-from-coverage). A question names the devices and says they will be contacted. Nothing starts until you confirm it.
+- The page then says that the backups were started, not that they worked. Choose **Refresh** to see new results. If one of the devices was deleted in the meantime, none are started.
+- If no confirmation comes back, the page says so and never sends the request again by itself. Changing the page, a filter or the account clears the selection.
+- Reading, filtering and paging Coverage still never start a backup. Reload open tabs to see the change. No API or database changes.
+
 ### Devices with the most backup failures come first
 
 - **Failed on 2+ days** in **Backups → Coverage** now [lists the worst devices first](README.md#configuration-backup-coverage): most affected days, then most failed attempts, then name. Before, a device that failed every day could be on the last page. Every other status is still sorted by name.
