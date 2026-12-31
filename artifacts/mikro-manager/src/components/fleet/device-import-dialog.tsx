@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { checkRequest, FileProblem, publicRows, readDeviceFile, type Sheet } from "@/lib/device-import-file";
 import { ImportRows } from "./import-rows";
+import { ImportTemplate } from "./import-template";
 
 type Review = { sheet: Sheet; report: ImportRoutersResponse; finished: boolean };
 
@@ -144,13 +145,10 @@ export function DeviceImportDialog({ onClose }: { onClose: () => void }) {
               </p>
               <p className="text-xs text-muted-foreground">Up to 10,000 data rows and 64 columns</p>
             </div>
+            <ImportTemplate disabled={!!busy} />
             <div className="space-y-2 text-sm">
-              <p>
-                Put <code>name</code> and <code>ipAddress</code> in row 1 as column headers.
-              </p>
               <p className="text-muted-foreground">
-                Optional: sshPort (22), sshUsername (admin), sshPassword and description. Use plain values,
-                not formulas.
+                Your own file works too. Put the column headers in row 1 and use plain values, not formulas.
               </p>
               <details className="text-muted-foreground">
                 <summary className="cursor-pointer py-1 text-foreground">Other accepted headers</summary>

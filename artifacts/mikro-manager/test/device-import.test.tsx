@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { DeviceImportDialog } from "../src/components/fleet/device-import-dialog";
 import { readDeviceFile, publicRows, checkRequest } from "../src/lib/device-import-file";
+import { csvTemplate, templateColumns, workbookTemplate } from "../src/lib/device-import-template";
 import Excel from "exceljs";
 
 const file = (name: string, contents: string | ArrayBuffer) => {
@@ -70,6 +71,71 @@ it("rejects bad formats, ambiguous headers, oversized inputs, and invalid quotin
   ).toThrow(/1 MiB/);
 });
 
+const contents = (f: Blob) =>
+  new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(f);
+  });
+const load = async (f: Blob) => {
+  const book = new Excel.Workbook();
+  await book.xlsx.load(await contents(f));
+  return book;
+};
+// Values a spreadsheet would change if the cells were not text.
+const literal = ["007", "2001:db8::1", "0022", "+1e5", " =1+2 ", "1/2"];
+const mapping = ["name", "ipAddress", "sshPort", "sshUsername", "sshPassword", "description"].map(
+  (field, i) => `${i + 1} → ${field}`,
+);
+const roundTrip = {
+  mapping,
+  rows: [
+    {
+      sourceRow: 2,
+      name: "007",
+      ipAddress: "2001:db8::1",
+      sshPort: "0022",
+      sshUsername: "+1e5",
+      sshPassword: " =1+2 ",
+      description: "1/2",
+    },
+  ],
+};
+
+it("CSV template is only a header, and a filled row survives the real parser", async () => {
+  const blank = csvTemplate();
+  expect(blank.name).toBe("ssh-commander-devices.csv");
+  const bytes = await contents(blank);
+  expect([...new Uint8Array(bytes).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  const text = new TextDecoder().decode(bytes);
+  expect(text).toBe("name,ipAddress,sshPort,sshUsername,sshPassword,description\r\n");
+  await expect(readDeviceFile(file(blank.name, bytes))).rejects.toThrow("No data rows found");
+  expect(await readDeviceFile(file(blank.name, `\ufeff${text}${literal.join(",")}\r\n`))).toEqual(roundTrip);
+});
+
+it("XLSX template has empty text cells, and a filled row survives the real parser", async () => {
+  const blank = await workbookTemplate();
+  expect(blank.name).toBe("ssh-commander-devices.xlsx");
+  await expect(readDeviceFile(file(blank.name, await contents(blank)))).rejects.toThrow("No data rows found");
+
+  const book = await load(blank);
+  const [sheet, guide] = book.worksheets;
+  expect([sheet.name, guide.name]).toEqual(["Devices", "Guide"]);
+  expect(sheet.rowCount).toBe(1);
+  // From the first input row to the last one the importer accepts.
+  for (const row of [2, 5000, 10001])
+    for (let column = 1; column <= literal.length; column++)
+      expect(sheet.getCell(row, column).numFmt).toBe("@");
+  const help = guide.getSheetValues().flat().join(" ");
+  for (const limit of ["2 MiB", "10,000 data rows", "64 columns"]) expect(help).toContain(limit);
+  expect(help).not.toMatch(/\d+\.\d+\.\d+|example/i);
+
+  const filled = await load(blank);
+  filled.worksheets[0].getRow(2).values = literal;
+  expect(await readDeviceFile(file(blank.name, await filled.xlsx.writeBuffer()))).toEqual(roundTrip);
+});
+
 let root: Root | undefined;
 afterEach(() => {
   root?.unmount();
@@ -81,7 +147,7 @@ const wait = (test: () => void) => vi.waitFor(test, { interval: 20, timeout: 300
 const button = (text: string) =>
   Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === text)!;
 const row = (n: number) => document.querySelector<HTMLInputElement>(`[aria-label="Select row ${n}"]`)!;
-const upload = async () => {
+const open = async () => {
   root = createRoot(document.body.appendChild(document.createElement("div")));
   root.render(
     <QueryClientProvider client={new QueryClient()}>
@@ -89,6 +155,9 @@ const upload = async () => {
     </QueryClientProvider>,
   );
   await wait(() => expect(button("Choose spreadsheet")).toBeTruthy());
+};
+const upload = async () => {
+  await open();
   const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
   Object.defineProperty(input, "files", { value: [csv(fixture.replace("two\r\nlines", "single line"))] });
   input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -161,4 +230,59 @@ it("requires a new comparison after ambiguous failure and never renders transpor
   );
   expect(document.body.textContent).not.toMatch(/SQL|fixture|Import 2 devices/);
   expect(button("Choose spreadsheet")).toBeTruthy();
+});
+
+it("marks required columns, shows limits and downloads templates without any request", async () => {
+  const request = vi.fn(async () => Response.json({}));
+  vi.stubGlobal("fetch", request);
+  const xhr = vi.spyOn(XMLHttpRequest.prototype, "open");
+  const beacon = vi.fn();
+  Object.defineProperty(navigator, "sendBeacon", { value: beacon, configurable: true });
+  const create = vi.fn((_file: Blob) => "blob:template");
+  Object.defineProperty(URL, "createObjectURL", { value: create, configurable: true });
+  Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  await open();
+
+  const marked = [...document.querySelectorAll('[aria-label="Template columns"] li')].map((item) => [
+    item.querySelector("code")!.textContent,
+    /Required/.test(item.textContent!),
+  ]);
+  expect(marked).toEqual(templateColumns.map(({ field }) => [field, field === "name" || field === "ipAddress"]));
+  expect(document.body.textContent).toContain("2 MiB max");
+  expect(document.body.textContent).toContain("Up to 10,000 data rows and 64 columns");
+  expect(create).not.toHaveBeenCalled();
+
+  for (const [i, type] of ["XLSX", "CSV"].entries()) {
+    button(`${type} template`).focus();
+    button(`${type} template`).click();
+    await wait(() => expect(document.querySelector('[role="status"]')?.textContent).toContain(`${type} template ready`));
+    const name = `ssh-commander-devices.${type.toLowerCase()}`;
+    expect(click.mock.instances[i].download).toBe(name);
+    expect(document.activeElement).toBe(button(`${type} template`));
+    // What was handed to the browser is the blank file: nothing in it to import.
+    await expect(readDeviceFile(file(name, await contents(create.mock.calls[i][0])))).rejects.toThrow(
+      "No data rows found",
+    );
+  }
+  expect(create).toHaveBeenCalledTimes(2);
+  expect(request).not.toHaveBeenCalled();
+  expect(xhr).not.toHaveBeenCalled();
+  expect(beacon).not.toHaveBeenCalled();
+  expect(button("Choose spreadsheet").disabled).toBe(false);
+  click.mockRestore();
+  xhr.mockRestore();
+});
+
+it("does not start a download after the dialog has closed", async () => {
+  const create = vi.fn((_file: Blob) => "blob:template");
+  Object.defineProperty(URL, "createObjectURL", { value: create, configurable: true });
+  await open();
+  button("XLSX template").click();
+  root!.unmount();
+  root = undefined;
+  // Another complete build gives the abandoned one time to finish.
+  await workbookTemplate();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(create).not.toHaveBeenCalled();
 });

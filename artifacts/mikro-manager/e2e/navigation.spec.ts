@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import Excel from "exceljs";
 
 // The real router and sidebar run against isolated data. No account, server
 // session, background job, or connection to a network device is required.
@@ -409,6 +411,65 @@ test("sign-in labels stay visible while typing and Tab follows the form", async 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/");
   expect(sent).toEqual([{ username: "test-operator", password: "sample" }, { code: "abcde-12345" }]);
+});
+
+test("device templates download blank, keep typed values and send nothing", async ({ page, hasTouch }) => {
+  await fixtures(page, "admin", 0);
+  const compared: unknown[] = [];
+  await page.route("**/api/routers/import-preview", (route) => {
+    const { routers } = route.request().postDataJSON();
+    compared.push(routers);
+    const results = routers.map(({ sourceRow }: { sourceRow: number }, index: number) => ({ index, sourceRow, status: "new" }));
+    return route.fulfill({ json: { total: routers.length, created: 0, skipped: 0, failed: 0, results } });
+  });
+  await page.goto("/routers");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const columns = dialog.getByRole("list", { name: "Template columns" }).getByRole("listitem");
+  await expect(columns).toHaveCount(6);
+  await expect(columns.filter({ hasText: "Required" })).toHaveText([/^name/, /^ipAddress/]);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  const literal = ["007", "2001:db8::1", "0022", "+1e5", " =1+2 ", "1/2"];
+  for (const type of ["XLSX", "CSV"]) {
+    const writes: string[] = [];
+    const watch = (request: { method(): string; url(): string }) => {
+      if (request.method() !== "GET") writes.push(request.url());
+    };
+    page.on("request", watch);
+    const started = page.waitForEvent("download");
+    const control = dialog.getByRole("button", { name: `${type} template` });
+    if (hasTouch) await control.tap();
+    else await control.press("Enter");
+    const download = await started;
+    const name = `ssh-commander-devices.${type.toLowerCase()}`;
+    expect(download.suggestedFilename()).toBe(name);
+    await expect(dialog.getByRole("status")).toContainText("No devices were added");
+    page.off("request", watch);
+    expect(writes).toEqual([]);
+
+    const blank = await readFile(await download.path());
+    let filled = Buffer.concat([blank, Buffer.from(`${literal.join(",")}\r\n`)]);
+    if (type === "XLSX") {
+      const book = new Excel.Workbook();
+      await book.xlsx.readFile(await download.path());
+      const sheet = book.worksheets[0];
+      expect(sheet.rowCount).toBe(1);
+      expect(sheet.getCell("F10001").numFmt).toBe("@");
+      sheet.getRow(2).values = literal;
+      filled = Buffer.from(await book.xlsx.writeBuffer());
+    }
+    const input = dialog.getByLabel("Device spreadsheet");
+    await input.setInputFiles({ name, mimeType: "", buffer: blank });
+    await expect(dialog.getByRole("alert")).toContainText("No data rows found");
+    await input.setInputFiles({ name, mimeType: "", buffer: filled });
+    await expect(dialog.getByText("1 of 1 selected")).toBeVisible();
+    // The comparison never includes the password column.
+    const [device, ipAddress, sshPort, sshUsername, , description] = literal;
+    expect(compared.pop()).toEqual([{ sourceRow: 2, name: device, ipAddress, sshPort, sshUsername, description }]);
+    expect(compared).toEqual([]);
+    await dialog.getByRole("button", { name: "Back", exact: true }).click();
+  }
 });
 
 test("the search button opens the page switcher and returns focus", async ({page, hasTouch}) => {

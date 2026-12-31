@@ -1,6 +1,6 @@
 import type { ImportRoutersRequest } from "@workspace/api-client-react";
 
-type Field = "name" | "ipAddress" | "sshPort" | "sshUsername" | "sshPassword" | "description";
+export type Field = "name" | "ipAddress" | "sshPort" | "sshUsername" | "sshPassword" | "description";
 type Row = ImportRoutersRequest["routers"][number] & { sourceRow: number };
 type RecordLine = { sourceRow: number; values: unknown[] };
 export type Sheet = { rows: Row[]; mapping: string[] };
@@ -19,7 +19,7 @@ const aliases: Record<Field, string[]> = {
 const columns = new Map(
   (Object.keys(aliases) as Field[]).flatMap((key) => aliases[key].map((alias) => [alias, key] as const)),
 );
-const limitMessage = "Use up to 10,000 data rows and 64 columns per file.";
+export const limitMessage = "Use up to 10,000 data rows and 64 columns per file.";
 
 // Parse comma-separated UTF-8 locally. Track the physical starting line of
 // each record even across a quoted newline, empty records and CRLF pairs.

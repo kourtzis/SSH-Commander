@@ -22,6 +22,8 @@ The menu section check changes sections in one browser, opens a second one on th
 
 The sign-in check types through both steps using only the keyboard. The label must stay visible above each field, and nothing may scroll sideways. Run it by appending `navigation.spec.ts -g "sign-in labels"`.
 
+The device template check downloads both blank templates, fills one row in each and compares it through the real file reader. Nothing may be sent while downloading, and a blank template must be refused. Run it by appending `navigation.spec.ts -g "device templates"`.
+
 ## Template impact
 
 `template-impact.spec.ts` walks the list by keyboard at each size, pages to the already outdated versions, opens and cancels the separate retirement confirmation, and checks that opening a runbook keeps an unsaved template edit. Any write fails the test. Append `template-impact.spec.ts` to `test:navigation` to run only this check.

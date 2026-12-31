@@ -12,6 +12,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Blank templates for device imports
+
+- **Devices → Import** now offers a [blank XLSX or CSV template](README.md#start-from-a-blank-template) with every supported header, and marks which columns are required. The templates contain no devices, passwords or sample rows.
+- The XLSX input columns use the text format, so leading zeros and symbols stay as typed. Its second sheet lists the columns and the file and row limits.
+- The browser makes the files. Downloading one sends nothing and adds no devices. Reload open tabs to see it. No API or database changes.
+
 ### Find saved targets that point to removed devices
 
 - Administrators can choose **Check saved targets** in Scheduler, or after deleting devices, to [list saved jobs, schedules and active templates](README.md#find-saved-targets-that-no-longer-resolve) with a device ID that is no longer in inventory. Schedules with the nearest start come first, because they skip every run until the ID is removed from their job.

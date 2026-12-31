@@ -218,7 +218,7 @@ Sessions are managed securely with encrypted passwords and cookie-based authenti
 ### Router Management
 Maintain a centralized inventory of all your network devices:
 - Add routers individually with name, IP address, SSH credentials, and optional description
-- [Review device imports](#review-device-imports) from `.xlsx` or UTF-8 `.csv` files. Compare addresses and SSH ports, filter conflicts and select new rows.
+- [Review device imports](#review-device-imports) from `.xlsx` or UTF-8 `.csv` files. Start from a [blank template](#start-from-a-blank-template), compare addresses and SSH ports, filter conflicts and select new rows.
 - **Filter & sort bar** — search by name or IP, sort by name, IP address, or date added with ascending/descending toggle
 - Review [device deletion impact](#review-device-deletion) for one device or a selection.
 
@@ -243,6 +243,13 @@ Maintain a centralized inventory of all your network devices:
 Files are limited to **2 MiB**, **10,000 data rows** and **64 columns**. Workbooks allow up to 512 archive entries and 16 MiB of declared expanded data. Each JSON request is limited to **1 MiB**; split large files or select fewer rows for confirmation.
 
 **API clients:** Post `{"routers":[{"sourceRow":2,"name":"Branch","ipAddress":"branch.example","sshPort":22}]}` to `/api/routers/import-preview`, then submit selected rows to `/api/routers/import` with optional `sshPassword`. Both admin endpoints share a 20-request-per-minute limit per account. Source numbers must be unique integers from 2 to 1,048,576; omitted values default to the zero-based request index plus two. Match results by `sourceRow` or `index`, not name. `skipped` counts conflicts, `failed` counts invalid rows and errors, and `created` counts new records saved. A preview does not reserve an endpoint.
+
+#### Start from a blank template
+
+Choose **XLSX template** or **CSV template** in the Import dialog. Both have every supported header in row 1 and no devices, passwords or sample rows, so an unfilled template cannot be imported. The browser makes the file. Downloading it sends nothing to the server and adds no devices. The dialog marks the required columns.
+
+- **XLSX** suits spreadsheet apps. Every cell in the six columns of the **Devices** sheet uses the text format, which keeps values such as `007` as typed. Pasting can replace that format, so paste values only. Keep **Devices** as the first sheet. The **Guide** sheet lists the columns and limits and is never imported.
+- **CSV** suits text editors and scripts. It cannot store cell formats, so a spreadsheet app may change values such as `007`, or save with semicolons in some regions. Use XLSX there.
 
 ### Review device deletion
 
