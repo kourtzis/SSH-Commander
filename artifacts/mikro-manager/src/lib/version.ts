@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.15.1";
+export const APP_VERSION = "3.16.0";
 export const APP_VERSION_DATE = "2026-12-31";
 
 
@@ -14,6 +14,53 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.16.0",
+    date: "2026-12-31",
+    sections: [
+      {
+        title: "Back up devices straight from Coverage",
+        items: [
+          "Select devices in Backups Coverage and choose Back up. The page names them and asks first. Nothing starts until you confirm.",
+          "The page says when backups were started, not that they worked. If no confirmation comes back, it says so and never sends the request again by itself.",
+        ],
+      },
+      {
+        title: "The worst backup problems come first",
+        items: [
+          "Overdue now lists the device with the oldest successful backup first. Failed on 2+ days lists the devices with the most affected days first.",
+        ],
+      },
+      {
+        title: "Searches that cover everything",
+        items: [
+          "The search box in Backups History now finds backups by device name, address or record number on every page, including for removed devices.",
+          "Search in Runbooks & changes History now covers every change you can see, not just the 30 on screen.",
+        ],
+      },
+      {
+        title: "Check firmware records",
+        items: [
+          "Firmware inventory can show only models with more than one recorded version.",
+          "It can also show devices last observed longer ago than a limit you choose, or never. An old date means the record needs checking, not that the firmware is out of date.",
+        ],
+      },
+      {
+        title: "Find saved work that needs attention",
+        items: [
+          "Administrators can check for saved jobs, schedules and templates that point to removed devices. The check changes nothing.",
+          "Before you edit or retire a job template, you can see which of your runbooks are tied to it.",
+        ],
+      },
+      {
+        title: "Easier forms and tables",
+        items: [
+          "Device import offers blank XLSX and CSV templates with every supported column.",
+          "The sign-in fields keep their labels while you type, and table headings are readable in the light theme.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.15.1",
     date: "2026-12-31",

@@ -10,7 +10,9 @@ Versioning follows [Semantic Versioning](https://semver.org/):
 
 When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → `1.1.0`).
 
-## [Unreleased]
+---
+
+## [3.16.0] - 2026-12-31
 
 ### Devices that have gone longest without a backup come first
 
