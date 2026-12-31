@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useJobExit } from "@/contexts/job-navigation";
 import { useLocation, useSearch } from "wouter";
 import { useListJobs, useGetSchedule, getGetScheduleQueryKey } from "@workspace/api-client-react";
 import { useSchedulesMutations } from "@/hooks/use-mutations";
@@ -26,6 +27,29 @@ type ScheduleCategory = "once" | "recurring";
 type RecurringMode = "interval" | "daily" | "weekly" | "monthly";
 type MonthlyMode = "dayOfMonth" | "nthWeekday";
 
+interface ScheduleFields {
+  name: string;
+  jobId: number | "";
+  category: ScheduleCategory;
+  recurringMode: RecurringMode;
+  scheduledAt: string;
+  intervalMinutes: number;
+  timeOfDay: string;
+  selectedDays: number[];
+  monthlyMode: MonthlyMode;
+  dayOfMonth: number;
+  nthWeek: number;
+  nthWeekday: number;
+}
+
+// Count every field, including choices hidden by the current schedule type:
+// they return when the operator switches back. Day order means nothing.
+function isModified(initial: ScheduleFields, current: ScheduleFields) {
+  const values = ({ selectedDays, ...rest }: ScheduleFields) =>
+    JSON.stringify([rest, [...selectedDays].sort()]);
+  return values(initial) !== values(current);
+}
+
 export default function NewSchedule() {
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -37,8 +61,9 @@ export default function NewSchedule() {
   const isEdit = editId !== null && !Number.isNaN(editId);
 
   const { data: jobs = [] } = useListJobs();
-  const { data: existingSchedule } = useGetSchedule(editId ?? 0, {
-    query: { queryKey: getGetScheduleQueryKey(editId ?? 0), enabled: isEdit },
+  const { data: existingSchedule, isSuccess, isError, isFetchedAfterMount } = useGetSchedule(editId ?? 0, {
+    // Start from the saved schedule, never a copy cached before the last save.
+    query: { queryKey: getGetScheduleQueryKey(editId ?? 0), enabled: isEdit, staleTime: 0 },
   });
   const { createSchedule, updateSchedule } = useSchedulesMutations();
   const { toast } = useToast();
@@ -57,56 +82,79 @@ export default function NewSchedule() {
   const [nthWeekday, setNthWeekday] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const fields: ScheduleFields = {
+    name, jobId, category, recurringMode, scheduledAt, intervalMinutes, timeOfDay, selectedDays,
+    monthlyMode, dayOfMonth, nthWeek, nthWeekday,
+  };
+  // What the form held before anyone edited it: defaults, a preset or a loaded schedule.
+  const [initial, setInitial] = useState(fields);
+  const finish = useJobExit(isModified(initial, fields), isSubmitting, "schedule");
+  const submitting = useRef(false);
 
   const scheduledJobs = jobs.filter(j => j.status === "scheduled" && (!j.rollout || j.id === Number(jobId)));
 
   // Hydrate form from the loaded schedule (edit mode only, runs once)
   useEffect(() => {
-    if (!isEdit || !existingSchedule || hydrated) return;
+    if (!isSuccess || !isFetchedAfterMount || hydrated) return;
     const s = existingSchedule;
-    setName(s.name);
-    setJobId(s.jobId);
+    const loaded: ScheduleFields = { ...initial, name: s.name, jobId: s.jobId };
     if (s.type === "once") {
-      setCategory("once");
+      loaded.category = "once";
       if (s.scheduledAt) {
         // datetime-local input expects "YYYY-MM-DDTHH:mm" without seconds/TZ
         const d = new Date(s.scheduledAt);
         const pad = (n: number) => String(n).padStart(2, "0");
-        const local = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-        setScheduledAt(local);
+        loaded.scheduledAt = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
       }
     } else {
-      setCategory("recurring");
-      setRecurringMode(s.type as RecurringMode);
-      if (s.intervalMinutes) setIntervalMinutes(s.intervalMinutes);
-      if (s.timeOfDay) setTimeOfDay(s.timeOfDay);
-      if (s.daysOfWeek && Array.isArray(s.daysOfWeek)) setSelectedDays(s.daysOfWeek);
+      loaded.category = "recurring";
+      loaded.recurringMode = s.type;
+      if (s.intervalMinutes) loaded.intervalMinutes = s.intervalMinutes;
+      if (s.timeOfDay) loaded.timeOfDay = s.timeOfDay;
+      if (Array.isArray(s.daysOfWeek)) loaded.selectedDays = s.daysOfWeek;
       if (s.monthlyMode === "dayOfMonth" || s.monthlyMode === "nthWeekday") {
-        setMonthlyMode(s.monthlyMode);
+        loaded.monthlyMode = s.monthlyMode;
       }
-      if (s.dayOfMonth) setDayOfMonth(s.dayOfMonth);
-      if (s.nthWeek) setNthWeek(s.nthWeek);
-      if (s.nthWeekday !== null && s.nthWeekday !== undefined) setNthWeekday(s.nthWeekday);
+      if (s.dayOfMonth) loaded.dayOfMonth = s.dayOfMonth;
+      if (s.nthWeek) loaded.nthWeek = s.nthWeek;
+      if (s.nthWeekday !== null && s.nthWeekday !== undefined) loaded.nthWeekday = s.nthWeekday;
     }
+    setInitial(loaded);
+    setName(loaded.name);
+    setJobId(loaded.jobId);
+    setCategory(loaded.category);
+    setRecurringMode(loaded.recurringMode);
+    setScheduledAt(loaded.scheduledAt);
+    setIntervalMinutes(loaded.intervalMinutes);
+    setTimeOfDay(loaded.timeOfDay);
+    setSelectedDays(loaded.selectedDays);
+    setMonthlyMode(loaded.monthlyMode);
+    setDayOfMonth(loaded.dayOfMonth);
+    setNthWeek(loaded.nthWeek);
+    setNthWeekday(loaded.nthWeekday);
     setHydrated(true);
-  }, [isEdit, existingSchedule, hydrated]);
+  }, [isSuccess, isFetchedAfterMount, existingSchedule, hydrated, initial]);
 
+  // Suggest a name for a preset job once. Never replace a typed or cleared one.
   useEffect(() => {
-    if (isEdit) return; // don't auto-fill name in edit mode
-    if (presetJobId && jobs.length > 0) {
-      const job = jobs.find(j => j.id === parseInt(presetJobId));
-      if (job && !name) {
-        setName(`Schedule: ${job.name}`);
-      }
-    }
-  }, [presetJobId, jobs, name, isEdit]);
+    if (isEdit || hydrated || !presetJobId) return;
+    const job = jobs.find(j => j.id === parseInt(presetJobId));
+    if (!job) return;
+    setHydrated(true);
+    if (name) return;
+    const suggested = `Schedule: ${job.name}`;
+    setName(suggested);
+    setInitial(previous => ({ ...previous, name: suggested }));
+  }, [presetJobId, jobs, name, isEdit, hydrated]);
 
   const handleSubmit = async () => {
+    if (submitting.current) return;
     if (!name || !jobId) {
       toast({ title: "Missing fields", description: "Please provide a name and select a job template.", variant: "destructive" });
       return;
     }
 
+    submitting.current = true;
     setIsSubmitting(true);
     try {
       const type = category === "once" ? "once" : recurringMode;
@@ -124,13 +172,16 @@ export default function NewSchedule() {
 
       if (isEdit && editId) {
         await updateSchedule.mutateAsync({ id: editId, data: payload });
+        if (!finish()) return;
         toast({ title: "Schedule updated!" });
       } else {
         await createSchedule.mutateAsync({ data: payload });
+        if (!finish()) return;
         toast({ title: "Schedule created!" });
       }
       setLocation("/scheduler");
     } catch (e: any) {
+      submitting.current = false;
       toast({ title: isEdit ? "Failed to update schedule" : "Failed to create schedule", description: e.message, variant: "destructive" });
       setIsSubmitting(false);
     }
@@ -154,8 +205,18 @@ export default function NewSchedule() {
     { value: "monthly", label: "Monthly", desc: "Specific day each month" },
   ];
 
+  // Do not let the loaded schedule replace anything typed while it loads.
+  if (isEdit && !hydrated) {
+    return isError ? (
+      <div role="alert" className="space-y-3">
+        <p>Could not load this schedule.</p>
+        <Button variant="outline" onClick={() => setLocation("/scheduler")}>Return to Scheduler</Button>
+      </div>
+    ) : <p role="status">Loading schedule…</p>;
+  }
+
   return (
-    <div className="max-w-2xl mx-auto space-y-6 pb-20">
+    <div className="max-w-2xl mx-auto space-y-6 pb-20" inert={isSubmitting}>
       <div>
         <h1 className="text-3xl font-bold tracking-tight">{isEdit ? "Edit Schedule" : "New Schedule"}</h1>
         <p className="text-muted-foreground mt-1">

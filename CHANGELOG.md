@@ -12,6 +12,21 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.15.1] - 2026-12-31
+
+### A warning before unsaved schedule changes are lost
+
+- **New Schedule** and **Edit Schedule** ask before you leave with unsaved changes, as New Job already does. This covers menu links, page search, Back, reload and **Sign Out**, and the form that opens after **Save & Schedule**.
+- **Stay** keeps the job, dates, recurrence and keyboard focus. **Discard** creates, updates and runs nothing. A failed save keeps the warning, and a successful one leaves without asking.
+- A suggested name and a loaded schedule do not count as changes. Undoing a change removes the warning.
+
+### Fixed
+
+- Editing a schedule again soon after saving it could show the earlier settings, and saving then put them back. The form now waits for the saved schedule before it opens.
+- Clearing the suggested name of a new schedule no longer fills it in again.
+
+---
+
 ## [3.15.0] - 2026-12-31
 
 ### Menu sections that follow your account

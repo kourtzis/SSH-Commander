@@ -98,7 +98,12 @@ function ProtectedNewJob() {
 const ProtectedTemplates = () => <ProtectedRoute component={Templates} />;
 const ProtectedJobDetail = () => <ProtectedRoute component={JobDetail} />;
 const ProtectedSchedulerList = () => <ProtectedRoute component={SchedulerList} />;
-const ProtectedNewSchedule = () => <ProtectedRoute component={NewSchedule} />;
+// A different job or schedule is a different form, never the last one's edits.
+function ProtectedNewSchedule() {
+  const { user } = useAuth();
+  const search = useSearch();
+  return <ProtectedRoute key={`${user?.id}:${user?.accessRevision}:${search}`} component={NewSchedule} />;
+}
 const ProtectedUsers = () => <ProtectedRoute component={Users} />;
 const ProtectedCredentials = () => <ProtectedRoute component={Credentials} />;
 const ProtectedDeviceOverview = () => <ProtectedRoute component={DeviceOverview} />;

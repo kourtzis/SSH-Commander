@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.15.0";
+export const APP_VERSION = "3.15.1";
 export const APP_VERSION_DATE = "2026-12-31";
 
 
@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.15.1",
+    date: "2026-12-31",
+    sections: [
+      {
+        title: "A warning before unsaved schedule changes are lost",
+        items: [
+          "Leaving a new or edited schedule with unsaved changes now asks first, including right after Save & Schedule. Stay keeps your choices, and Discard saves and runs nothing.",
+          "Editing a schedule again straight after saving it shows the saved settings. Before, the form could show the earlier ones, and saving it would have put them back.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.15.0",
     date: "2026-12-31",

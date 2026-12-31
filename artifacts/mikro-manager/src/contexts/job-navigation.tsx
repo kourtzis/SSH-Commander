@@ -104,7 +104,18 @@ export function useTemplateHandoff() {
   return entry && user?.id === entry.userId ? entry.settings : undefined;
 }
 
-export function useJobExit(dirty: boolean, submitting: boolean) {
+const wording = {
+  job: {
+    saving: "Wait for this job submission to finish before leaving.",
+    lost: "Your edits will be lost. Stay to keep working on this job.",
+  },
+  schedule: {
+    saving: "Wait for this schedule to finish saving before leaving.",
+    lost: "Your edits will be lost. Saved jobs and schedules stay as they are. Stay to keep working on this schedule.",
+  },
+};
+
+export function useJobExit(dirty: boolean, submitting: boolean, subject: keyof typeof wording = "job") {
   const navigation = useContext(NavigationContext);
   const { user } = useAuth();
   const confirm = useConfirm();
@@ -138,13 +149,13 @@ export function useJobExit(dirty: boolean, submitting: boolean) {
       async leave(proceed, signingOut = false) {
         if (asking || returning) return;
         if (busy.current) {
-          toast({ title: "Wait for this job submission to finish before leaving." });
+          toast({ title: wording[subject].saving });
           return;
         }
         asking = true;
         const discard = await confirm({
-          title: signingOut ? "Discard job changes and sign out?" : "Discard unsaved job changes?",
-          description: "Your edits will be lost. Stay to keep working on this job.",
+          title: signingOut ? `Discard ${subject} changes and sign out?` : `Discard unsaved ${subject} changes?`,
+          description: wording[subject].lost,
           cancelLabel: "Stay",
           confirmLabel: signingOut ? "Discard and sign out" : "Discard",
           variant: "destructive",
@@ -193,7 +204,7 @@ export function useJobExit(dirty: boolean, submitting: boolean) {
       window.removeEventListener("popstate", traverse);
       window.removeEventListener("pushState", traverse);
     };
-  }, [dirty, confirm, navigation]);
+  }, [dirty, confirm, navigation, subject]);
 
   // Called synchronously just before a successful redirect or an intentional
   // template handoff. A late response cannot redirect a different editor.

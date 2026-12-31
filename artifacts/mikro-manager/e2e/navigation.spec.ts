@@ -129,6 +129,115 @@ test("Stay preserves job edits, and Back discards only after confirmation", asyn
   await expect(page.getByRole("link",{name:"New Job",exact:true})).toBeVisible();
 });
 
+test("schedule edits after Save & Schedule survive Back, reload, menu and a failed save", async ({
+  page,
+  hasTouch,
+}) => {
+  const phone = usesDrawer(page);
+  await fixtures(page, "admin", 0);
+  const createdAt = "2026-01-01T00:00:00.000Z";
+  const job = { id: 18, name: "Sample job", status: "scheduled", createdAt, tasks: [], targetRouterIds: [42], targetGroupIds: [] };
+  const writes: { path: string; body: Record<string, unknown> }[] = [];
+  let down = true;
+  for (const path of ["/api/jobs", "/api/schedules"])
+    await page.route(`**${path}`, (route) => {
+      const saved = writes.some((write) => write.path === "/api/jobs") ? [job] : [];
+      if (route.request().method() === "GET") return route.fulfill({ json: path === "/api/jobs" ? saved : [] });
+      const body = route.request().postDataJSON();
+      writes.push({ path, body });
+      if (path === "/api/jobs") return route.fulfill({ json: job });
+      if (down) return route.fulfill({ status: 503, json: { error: "Not saved" } });
+      return route.fulfill({ json: { id: 5, enabled: true, runCount: 0, createdAt, ...body } });
+    });
+  const native: string[] = [];
+  page.on("dialog", (dialog) => {
+    native.push(dialog.type());
+    void dialog.dismiss();
+  });
+  const press = async (name: string) => {
+    const control = page.getByRole("button", { name, exact: true });
+    if (hasTouch) await control.tap();
+    else await control.press("Enter");
+  };
+
+  await page.goto("/jobs");
+  await page.getByRole("link", { name: "New Job", exact: true }).click();
+  await page.getByPlaceholder("e.g. Firmware Update Q3").fill("Sample job");
+  await press("Add Code Block");
+  await page.locator("main textarea").fill("sample");
+  await page.getByRole("checkbox", { name: /Example router/ }).check();
+  await press("Save & Schedule");
+  await expect(page).toHaveURL("/scheduler/new?jobId=18");
+  const name = page.getByPlaceholder("e.g. Nightly backup config push");
+  await expect(name).toHaveValue("Schedule: Sample job");
+  await page.reload();
+  await expect(name).toHaveValue("Schedule: Sample job");
+  expect(native).toEqual([]);
+
+  await page.getByRole("button", { name: /^Recurring/ }).press("Enter");
+  await page.getByRole("button", { name: /^Weekly/ }).press("Enter");
+  await press("Sat");
+  await press("Mon");
+  const time = page.locator('main input[type="time"]');
+  await time.fill("23:45");
+  await time.focus();
+  const dialog = page.getByRole("alertdialog");
+  const kept = async () => {
+    await expect(page).toHaveURL("/scheduler/new?jobId=18");
+    await expect(time).toHaveValue("23:45");
+    for (const [day, on] of [["Mon", false], ["Tue", true], ["Sat", true]] as const)
+      await expect(page.getByRole("button", { name: day, exact: true })).toHaveClass(on ? /bg-primary / : /bg-black/);
+  };
+  await page.evaluate(() => history.back());
+  await expect(dialog.getByRole("heading")).toHaveText("Discard unsaved schedule changes?");
+  await expect(dialog.getByRole("button", { name: "Stay" })).toBeFocused();
+  const box = await dialog.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(time).toBeFocused();
+  await kept();
+
+  await page.evaluate(() => void setTimeout(() => location.reload()));
+  await expect.poll(() => native).toEqual(["beforeunload"]);
+  await kept();
+
+  await openMenu(page, phone, hasTouch);
+  const jobs = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Batch Jobs" });
+  if (hasTouch) await jobs.tap();
+  else await jobs.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await kept();
+  await openMenu(page, phone, hasTouch);
+  await press("Sign Out");
+  await expect(dialog.getByRole("heading")).toHaveText("Discard schedule changes and sign out?");
+  await press("Stay");
+  await expect(dialog).toBeHidden();
+  if (phone) await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await kept();
+
+  await press("Create Schedule");
+  await expect(page.getByText("Failed to create schedule", { exact: true })).toBeVisible();
+  await page.evaluate(() => history.back());
+  await dialog.getByRole("button", { name: "Stay" }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await kept();
+  down = false;
+  await press("Create Schedule");
+  await expect(page).toHaveURL("/scheduler");
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Scheduler", exact: true })).toBeVisible();
+  expect(native).toEqual(["beforeunload"]);
+  expect(writes.map((write) => write.path)).toEqual(["/api/jobs", "/api/schedules", "/api/schedules"]);
+  expect(writes[2].body).toEqual(writes[1].body);
+  expect(writes[2].body).toMatchObject({ jobId: 18, type: "weekly", daysOfWeek: [2, 3, 4, 5, 6], timeOfDay: "23:45" });
+});
+
 test("keyboard and touch: order pins, reload and restore the menu", async ({page, hasTouch}) => {
   const phone = usesDrawer(page);
   await fixtures(page, "operator", 2);

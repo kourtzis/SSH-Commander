@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.15.0** · [Release notes](CHANGELOG.md)
+**Version 3.15.1** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -191,6 +191,12 @@ If you change a job and choose another page, use the page switcher, go Back with
 Opening a new, copied or scheduled job, arriving with devices already selected, searching for targets and opening a preview do not count as edits. A failed validation or save leaves your changes protected. A successful submission continues to the job, approval or scheduling page without a warning. **Plan rollout** passes eligible settings directly to the template editor in memory, not through browser history. It is unavailable while spreadsheet data is loaded.
 
 For reloads, closed tabs and navigation away from the site, the browser controls the wording and may suppress the warning, especially on mobile. This is **not autosave**. The warning does not store a draft in your browser or recover work after a crash, session expiry or access change.
+
+### Leaving an unfinished schedule
+
+**New Schedule** and **Edit Schedule** give the same warning. This includes the form that opens after **Save & Schedule**: the job is already saved at that point, but it will not run until you create its schedule. **Stay** or **Escape** keeps the name, job, dates and recurrence, including choices for a schedule type you are not using at the moment. **Discard** leaves saved jobs and schedules as they are and never creates, updates or runs anything.
+
+A preset job with its suggested name and a schedule you have just opened do not count as changes, and undoing a change removes the warning. A failed save keeps your changes protected. The limits for reloads and closed tabs above apply here too. The warning does not change when schedules run.
 
 ### Retrying part of a job
 
@@ -982,6 +988,8 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 > **If the app looks empty, stop.** A different Compose project can attach a new, empty volume while the original data still exists. Check the project, `db` volume mount and matching `.env` before making changes. Do not reinstall, activate a restore, delete volumes in Docker Desktop or run `docker compose down -v`.
 
 ### Release-specific upgrade notes
+
+**3.15.0 to 3.15.1:** Reload open tabs to get the warning about unsaved schedule changes and the corrected Edit Schedule form. No API or database changes. When upgrading from an earlier version, follow the notes below too.
 
 **3.14.1 to 3.15.0:** Update the API and web app together, then reload open tabs. Until the API is updated, menu sections still open and close but are not saved. Sections closed in an open tab before the update are not carried over. No database changes. When upgrading from an earlier version, follow the notes below too.
 

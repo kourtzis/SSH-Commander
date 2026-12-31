@@ -16,6 +16,8 @@ To check just the touch-sized WebKit project, append `--project=webkit-phone` to
 
 The tests use isolated admin and operator API fixtures, not real sessions. They exercise the signed-in UI, not backend authorization or SSH connections. GitHub Actions runs both suites on relevant pull requests or through **Navigation browser checks → Run workflow**.
 
+The schedule check saves a job with **Save & Schedule**, edits the schedule that opens, then tries Back, reload, a menu link and signing out. Every choice must survive, a failed save must keep the warning and only the final save may leave. Run it by appending `navigation.spec.ts -g "schedule edits"`.
+
 The menu section check changes sections in one browser, opens a second one on the same account, then signs in as someone else on the first. It also follows a link into a closed section and resets the layout. Run it by appending `navigation.spec.ts -g "menu sections"`.
 
 ## Runbooks and topology
