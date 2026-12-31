@@ -259,7 +259,7 @@ export default function Routers() {
                   shrunk to 28px (h-7 w-7) so the full button row fits on a
                   ~1280px viewport without horizontal scroll. */}
               <table className="min-w-[900px] w-full text-sm text-left">
-                <thead className="text-xs text-muted-foreground uppercase bg-black/40 border-b border-border/50">
+                <thead className="text-xs text-muted-foreground uppercase bg-black/40 [.light_&]:bg-muted border-b border-border/50">
                   <tr>
                     <th className="px-2 py-3 w-8">
                       <Checkbox

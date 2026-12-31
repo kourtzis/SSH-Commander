@@ -378,7 +378,7 @@ function BackupHistory({ scope }: { scope: string }) {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="text-xs uppercase text-muted-foreground bg-black/40 border-b border-border/50">
+                <thead className="text-xs uppercase text-muted-foreground bg-black/40 [.light_&]:bg-muted border-b border-border/50">
                   <tr>
                     <th className="px-4 py-3 w-10"><span className="sr-only">Compare</span></th>
                     <th className="px-4 py-3 text-left">Status</th>

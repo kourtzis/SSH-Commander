@@ -642,7 +642,7 @@ export default function NewJob() {
               </div>
               <div className="overflow-x-auto rounded-xl border border-white/5">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-black/40 text-muted-foreground">
+                  <thead className="bg-black/40 [.light_&]:bg-muted text-muted-foreground">
                     <tr>
                       {Object.keys(excelData[0]).map(k => <th key={k} className="px-4 py-2 font-mono">{k}</th>)}
                     </tr>

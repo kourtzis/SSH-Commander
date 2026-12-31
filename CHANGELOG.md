@@ -12,6 +12,10 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Table headings readable in the light theme
+
+- The column headings on **Backups → History**, **Devices** and **Users**, and in the spreadsheet preview on the job form, now sit on a pale band in the light theme. Before, they were grey text on a dark grey band. The dark theme is unchanged.
+
 ### Search all of your backup history
 
 - The search box in **Backups → History** now [finds backups](README.md#configuration-backup-history) by device name, address or record number, across every page and for removed devices too. Before, it ignored what you typed and kept showing the full list.

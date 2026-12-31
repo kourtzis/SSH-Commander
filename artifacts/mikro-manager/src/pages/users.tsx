@@ -192,7 +192,7 @@ export default function Users() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-black/40 text-muted-foreground text-xs uppercase border-b border-border/50">
+                <thead className="bg-black/40 [.light_&]:bg-muted text-muted-foreground text-xs uppercase border-b border-border/50">
                   <tr>
                     <th className="px-4 py-4 w-10">
                       <Checkbox
