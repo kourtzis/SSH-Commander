@@ -8,6 +8,12 @@ Run the full runbook browser suite as a background task, with no type check, bui
 
 **How to apply:** "Test timeout exceeded" at a different step per screen size suggests load. Read the saved page snapshot, then repeat that test alone before calling it load or a regression.
 
+Start it so that the workspace stays awake until it ends, and give it a time limit.
+
+**Why:** on 2026-12-31 a background run was lost when the workspace went to sleep. The next run took 14 minutes instead of 8 with three workers, and eight unrelated tests failed on slow page loads. All eight passed alone with one worker, in 4 to 13 seconds each.
+
+**How to apply:** after a slow run, repeat only the failed tests with one worker. `--last-failed` reads the list from the results folder, so passing another output folder runs the whole suite again.
+
 ## Running it inside Replit
 
 Only Chromium is installed here, at the path in `REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE`. The project config does not use that path, and its Firefox and WebKit projects cannot start.
