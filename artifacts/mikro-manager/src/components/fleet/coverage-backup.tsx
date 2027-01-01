@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Archive, CirclePlay, Clock } from "lucide-react";
-import { z } from "zod/v4";
-import {
-  getGetBackupCoverageQueryKey,
-  runBackups,
-  type BackupCoverageDevice,
-} from "@workspace/api-client-react";
+import { getGetBackupCoverageQueryKey, type BackupCoverageDevice } from "@workspace/api-client-react";
+import { refusedTitle, unconfirmed, unknownTitle, useBackupRequest } from "@/hooks/use-backup-request";
 import { cn, formatDate } from "@/lib/utils";
 import {
   AlertDialog,
@@ -22,26 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
 type Target = Pick<BackupCoverageDevice, "id" | "name" | "openBackup">;
-type Run = {
-  names: string[];
-  at: string;
-  status: "sending" | "started" | "refused" | "unknown";
-  reason?: string; // why it was refused
-};
-const accepted = z.object({ targeted: z.number() });
 const devices = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
-
-// Only a 4xx reply proves that nothing started. A dropped connection, a
-// gateway error or an unreadable reply can all follow an accepted request.
-function refusal(error: unknown) {
-  const { status } = (error ?? {}) as { status?: number };
-  if (!status || status < 400 || status >= 500 || status === 408) return undefined;
-  if (status === 409)
-    return "At least one of these devices is no longer in inventory. Choose Refresh, then check your selection.";
-  if (status === 401 || status === 403)
-    return "Your access has changed. Reload the page, or ask an administrator if you still need it.";
-  return "The server did not accept the request. Choose Refresh and try again.";
-}
 
 // "scope" is the account, filter and page. "items" are the devices listed for
 // it, and "readAt" changes with every completed read.
@@ -52,16 +29,7 @@ export function useCoverageBackup(
   readAt: number,
 ) {
   const client = useQueryClient();
-  // In memory and per account, so the outcome outlasts a filter change or a
-  // visit to History. Sign-out clears the query cache.
-  const queryKey = ["coverage-backup", viewerId];
-  const read = () => client.getQueryData<Run | null>(queryKey);
-  const { data: run } = useQuery<Run | null>({
-    queryKey,
-    queryFn: skipToken,
-    staleTime: Infinity,
-    gcTime: Infinity,
-  });
+  const { run, sending, dismiss, send: request } = useBackupRequest("coverage", viewerId);
   const [ids, setIds] = useState<number[]>([]);
   // What the open question names, and exactly what is sent if it is accepted.
   const [review, setReview] = useState<Target[]>([]);
@@ -79,27 +47,16 @@ export function useCoverageBackup(
   }, [readAt]);
 
   const selected = (items ?? []).filter((d) => ids.includes(d.id));
-  const sending = run?.status === "sending";
 
   async function send(targets: Target[]) {
-    if (!targets.length || read()?.status === "sending") return;
-    const sent = { names: targets.map((d) => d.name), at: new Date().toISOString() };
-    client.setQueryData<Run | null>(queryKey, { ...sent, status: "sending" });
-    let result: Pick<Run, "status" | "reason">;
-    try {
-      const reply = accepted.parse(
-        await runBackups({ routerIds: targets.map((d) => d.id) }, { signal: AbortSignal.timeout(30_000) }),
-      );
-      if (reply.targeted !== targets.length) throw Error("Unconfirmed result");
-      result = { status: "started" };
-    } catch (error) {
-      const reason = refusal(error);
-      result = reason ? { status: "refused", reason } : { status: "unknown" };
-    }
-    // An answer that arrives after sign-out has nobody left to tell.
-    if (!read()) return;
-    client.setQueryData<Run | null>(queryKey, { ...sent, ...result });
-    if (result.status === "refused") return;
+    if (!targets.length) return;
+    const result = await request(
+      targets.map((d) => d.name),
+      { routerIds: targets.map((d) => d.id) },
+      (targeted) => targeted === targets.length,
+      { missing: "Choose Refresh, then check your selection.", other: "Choose Refresh and try again." },
+    );
+    if (!result || result.status === "refused") return;
     setIds((all) => all.filter((id) => !targets.some((d) => d.id === id)));
     // The list was read before this request. Read it again, so that it and the
     // next question show what is now in the queue. Reading never starts a backup.
@@ -139,7 +96,7 @@ export function useCoverageBackup(
       setAsking(false);
       void send(review);
     },
-    dismiss: () => client.setQueryData<Run | null>(queryKey, null),
+    dismiss,
   };
 }
 type CoverageBackup = ReturnType<typeof useCoverageBackup>;
@@ -227,8 +184,8 @@ export function BackupRequest({ backup, onDismiss }: { backup: CoverageBackup; o
                 : run.status === "started"
                   ? `Backups started for ${devices(run.names.length)}`
                   : run.status === "refused"
-                    ? "No backup was started"
-                    : "We can’t tell if these backups started"}
+                    ? refusedTitle
+                    : unknownTitle}
             </p>
             {run.status === "started" && (
               <p>
@@ -240,9 +197,8 @@ export function BackupRequest({ backup, onDismiss }: { backup: CoverageBackup; o
             {run.status === "refused" && <p>{run.reason}</p>}
             {run.status === "unknown" && (
               <p>
-                The request was sent {formatDate(run.at)}, but no confirmation came back. This page never
-                sends it again by itself. Choose Refresh and look for a backup that is waiting or running, or
-                a later attempt, before you start them again.
+                {unconfirmed(run)} Choose Refresh and look for a backup that is waiting or running, or a later
+                attempt, before you start them again.
               </p>
             )}
             <p className="text-muted-foreground">{run.names.join(", ")}</p>

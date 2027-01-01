@@ -12,6 +12,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [Unreleased]
+
+### Run Backup says when it is not known whether the backups started
+
+- When no confirmation comes back, **Run Backup** in **Backups → History** now closes and the page says [**We can’t tell if these backups started**](README.md#run-a-backup-from-history), with the time and the targets. Before, the window stayed open with a plain error, so pressing the button again could back up the same devices twice.
+- The message asks you to check History and Coverage before you start them again, and stays until you dismiss it or start another backup. If you open **Run Backup** again first, the window repeats it. Nothing is sent again by itself.
+- A refused request now says **No backup was started** and why. The window stays open with your targets, and marks any that were deleted.
+- A double click sends one request, also while the window is closing.
+- After a request from a device's **Back up** button, a reload or browser Back no longer opens the window again with the same device selected.
+- The rule for a refused or unknown request and the wording are shared with Coverage, which works as before. No API or database changes.
+
 ## [3.17.1] - 2027-01-01
 
 ### Security updates for the packages the app uses

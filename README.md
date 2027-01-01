@@ -151,6 +151,14 @@ Open **Fleet → Firmware inventory** or follow **Firmware inventory** from Upgr
 - If deletions or the retention limit remove the page you are on, the list moves to the last remaining page. New backups are added at the top, so later pages shift down.
 - A message tells you when a version no longer exists, when you no longer have access, or when the history could not be loaded. None of these mean the history is empty.
 
+#### Run a backup from History
+
+Choose **Run Backup**, select devices or groups, then **Start Backup**. **Backup Started** means that the server accepted the request, not that the backups worked. They run in the background and can wait in the queue. History lists an attempt when it has finished.
+
+- **No backup was started** means the server refused the request, for example because a selected device was deleted or a group has no devices. The window stays open with your targets, so you can correct them and start again.
+- **We can’t tell if these backups started** means no confirmation came back. The window closes, and the message stays above the list until you dismiss it, start another backup, reload the page or sign out. The page never sends the request again by itself, and a reload does not open the window again.
+- Before you start them again, choose **Refresh** and look for a later attempt for each device. If its configuration has not changed, there is no new record. Instead, **Last confirmed** on an older record shows a later time. Then look in [Coverage](#configuration-backup-coverage) for **Backup waiting** or **Backup running**. A second request backs up the same devices twice.
+
 ### Configuration backup coverage
 
 Open **Maintenance → Backups → Coverage** as an administrator or an unrestricted operator. The same whole-fleet permission protects History and Coverage. Scoped operators cannot read either. **Refresh** reads saved metadata and queue records only. It does not contact devices, queue a capture, change retention or check the Windows database backup.

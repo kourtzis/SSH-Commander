@@ -84,18 +84,28 @@ function serve(size = 130) {
     gate: undefined as Promise<void> | undefined,
     asked: [] as string[],
     writes: [] as string[],
+    routers: [{ id: 1, name: "East", ipAddress: "192.0.2.1" }, { id: 2, name: "West", ipAddress: "192.0.2.2" }],
+    // Each request to start backups, and how to answer the next one.
+    runs: [] as unknown[],
+    run: null as Response | Promise<Response> | "lost" | null,
   };
   vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
     const url = new URL(path, location.origin);
     const method = options?.method ?? "GET";
     const id = Number(url.pathname.split("/").at(-1));
+    if (method === "POST" && url.pathname === "/api/backups/run") {
+      state.runs.push(JSON.parse(String(options!.body)));
+      if (state.run === "lost") throw new TypeError("Failed to fetch");
+      return state.run ?? Response.json({ message: "private", targeted: 1 }, { status: 202 });
+    }
     if (method !== "GET") {
       state.writes.push(`${method} ${url.pathname}`);
       const known = state.records.some((r) => r.id === id);
       state.records = state.records.filter((r) => r.id !== id);
       return Response.json({}, { status: known ? 200 : 404 });
     }
-    if (url.pathname === "/api/routers") return Response.json([{ id: 1, name: "East" }, { id: 2, name: "West" }]);
+    if (url.pathname === "/api/routers") return Response.json(state.routers);
+    if (url.pathname === "/api/groups") return Response.json([{ id: 5, name: "Branches" }]);
     if (url.pathname === "/api/backups") {
       const p = url.searchParams;
       const q = p.get("q");
@@ -417,4 +427,211 @@ it("never shows a pending, failed or refused search as no matches, or its earlie
   await wait(() => expect(text()).toContain("You no longer have access to backup history."));
   expect(rows()).toBe(0);
   expect(text()).not.toMatch(/No backups|No matching|Retry/);
+});
+
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+const notice = () => [...document.querySelectorAll('[role="alert"]')].map((n) => n.textContent).join(" ");
+const unknown = "We can’t tell if these backups started";
+const started = (targeted: number) => Response.json({ message: "private", targeted }, { status: 202 });
+async function openRun(...targets: string[]) {
+  button("Run Backup").click();
+  for (const name of targets) {
+    const option = () => [...(dialog()?.querySelectorAll("label") ?? [])].find((l) => l.textContent!.startsWith(name));
+    await wait(() => expect(option()).toBeTruthy());
+    option()!.querySelector("button")!.click();
+  }
+  await wait(() => expect(button("Start Backup").disabled).toBe(!targets.length));
+}
+
+it("says that nothing was started when Run Backup is refused, and keeps the targets", async () => {
+  const state = serve();
+  history.replaceState(null, "", "/backups");
+  render();
+  await wait(() => expect(rows()).toBe(50));
+  await openRun("East", "West");
+  // Another administrator deletes one of them while the window is open.
+  state.routers = state.routers.slice(1);
+  state.run = Response.json({ error: "private" }, { status: 409 });
+  button("Start Backup").click();
+  await wait(() => expect(notice()).toContain("No backup was started"));
+  expect(dialog()!.textContent).toContain(
+    "At least one of these devices is no longer in inventory. Check your targets, then try again.East, West",
+  );
+  await wait(() => expect(dialog()!.textContent).toContain("Unavailable device #1"));
+  expect(button("Start Backup").disabled).toBe(true);
+  button("Remove unavailable devices").click();
+  await wait(() => expect(button("Start Backup").disabled).toBe(false));
+
+  for (const [status, reason] of [
+    [400, "did not accept the request. Check that your targets include at least one device, then try again."],
+    [403, "Your access has changed."],
+  ] as const) {
+    state.run = Response.json({ error: "private" }, { status });
+    button("Start Backup").click();
+    await wait(() => expect(notice()).toContain(reason));
+    expect(notice()).toContain("No backup was started");
+    await wait(() => expect(button("Start Backup").disabled).toBe(false));
+  }
+  expect(text()).not.toMatch(/private|can’t tell/);
+  state.run = null;
+  button("Start Backup").click();
+  await wait(() => expect(dialog()).toBeNull());
+  expect(session.toast.mock.calls).toEqual([
+    [{ title: "Backup Started", description: "Backing up 1 device in the background" }],
+  ]);
+  expect(text()).not.toContain("No backup was started");
+  const west = { routerIds: [2], groupIds: [] };
+  expect(state.runs).toEqual([{ routerIds: [1, 2], groupIds: [] }, west, west, west]);
+
+  // Closing the window settles a refusal.
+  await openRun("Branches");
+  state.run = Response.json({ error: "private" }, { status: 400 });
+  button("Start Backup").click();
+  await wait(() => expect(notice()).toContain("No backup was started"));
+  expect(notice()).toContain("Branches (group)");
+  button("Cancel").click();
+  await wait(() => expect(dialog()).toBeNull());
+  expect(text()).not.toContain("No backup was started");
+  expect(state.writes).toEqual([]);
+}, 20000);
+
+it("says when Run Backup was not confirmed, points to History and Coverage, and never sends it again by itself", async () => {
+  const state = serve();
+  history.replaceState(null, "", "/backups");
+  render();
+  await wait(() => expect(rows()).toBe(50));
+  const unclear = [
+    "lost",
+    Response.json({ error: "private" }, { status: 503 }),
+    Response.json({ error: "private" }, { status: 408 }),
+    new Response("<p>Sign in to this network</p>", { headers: { "Content-Type": "text/html" } }),
+    new Response("{", { status: 202, headers: { "Content-Type": "application/json" } }),
+    started(9),
+  ] as const;
+  for (const [i, reply] of unclear.entries()) {
+    await openRun("East");
+    state.run = reply;
+    button("Start Backup").click();
+    // The window closes, so the button is not there to be pressed again.
+    await wait(() => expect(dialog()).toBeNull());
+    expect(notice()).toContain(unknown);
+    expect(notice()).toMatch(/The request was sent .+, but no confirmation came back\. This page never sends it again by itself\./);
+    expect(notice()).toContain("Before you start them again, check History for a later attempt");
+    expect(notice()).toContain("Coverage for a backup that is waiting or running.East");
+    expect(text()).not.toMatch(/private|No backup was started/);
+    await wait(() => expect(document.activeElement?.getAttribute("role")).toBe("alert"));
+    expect(state.runs).toHaveLength(i + 1);
+    button("Dismiss").click();
+    await wait(() => expect(text()).not.toContain(unknown));
+    expect(document.activeElement?.textContent).toBe("Saved versions and attempts");
+  }
+
+  // A group can add any number of devices, but never none.
+  await openRun("Branches");
+  state.run = started(0);
+  button("Start Backup").click();
+  await wait(() => expect(notice()).toContain(unknown));
+  expect(notice()).toContain("Branches (group)");
+  const reads = state.asked.length;
+  button("Refresh").click();
+  await wait(() => expect(state.asked.length).toBeGreaterThan(reads));
+  // Trying again shows the warning in the window. Cancel keeps it.
+  await openRun();
+  expect(dialog()!.textContent).toContain(unknown);
+  expect(text().split(unknown)).toHaveLength(2);
+  button("Cancel").click();
+  await wait(() => expect(dialog()).toBeNull());
+  expect(notice()).toContain(unknown);
+
+  // It is still there after a visit to Coverage, but not for another account.
+  history.pushState(null, "", "/backups?tab=coverage");
+  await wait(() => expect(find("Run Backup")).toBeUndefined());
+  history.back();
+  await wait(() => expect(notice()).toContain(unknown));
+  session.user = { id: 8, role: "admin", accessRevision: 1 };
+  render();
+  await wait(() => expect(text()).not.toContain(unknown));
+  expect(state.runs).toHaveLength(unclear.length + 1);
+  expect(session.toast).not.toHaveBeenCalled();
+
+  // An operator who has left History is told, but not after signing out.
+  for (const signedOut of [false, true]) {
+    await wait(() => expect(find("Run Backup")).toBeTruthy());
+    await openRun("East");
+    let lose = () => {};
+    state.run = new Promise((_, reject) => (lose = () => reject(new TypeError("Failed to fetch"))));
+    button("Start Backup").click();
+    await wait(() => expect(button("Start Backup").disabled).toBe(true));
+    button("Cancel").click();
+    history.pushState(null, "", "/backups?tab=coverage");
+    await wait(() => expect(find("Run Backup")).toBeUndefined());
+    if (signedOut) client.clear();
+    lose();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(session.toast.mock.calls.map(([t]) => t.title)).toEqual([unknown]);
+    history.back();
+    await wait(() => expect(here()).toBe("/backups"));
+  }
+  expect(state.runs).toHaveLength(unclear.length + 3);
+  expect(state.writes).toEqual([]);
+}, 30000);
+
+it("does not offer the same devices again when the page is opened again after a lost reply", async () => {
+  const state = serve();
+  history.replaceState({ actorId: 7, deviceTargets: [1] }, "", "/backups?kind=manual");
+  render();
+  await wait(() => expect(button("Start Backup").disabled).toBe(false));
+  expect(dialog()!.textContent).toContain("East · 192.0.2.1");
+  state.run = "lost";
+  button("Start Backup").click();
+  await wait(() => expect(dialog()).toBeNull());
+  expect(here()).toBe("/backups?kind=manual");
+  // A reload starts with an empty cache, so the notice is gone too.
+  root.unmount();
+  client = new QueryClient();
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  render();
+  await wait(() => expect(rows()).toBe(26));
+  expect(dialog()).toBeNull();
+  expect(state.runs).toEqual([{ routerIds: [1], groupIds: [] }]);
+});
+
+it("sends one request for a double click, even while the window fades out", async () => {
+  // jsdom has no animations. Without one, a closed window is gone at once.
+  const styles = window.getComputedStyle;
+  vi.stubGlobal("getComputedStyle", (el: HTMLElement, pseudo?: string) =>
+    Object.create(styles(el, pseudo), { animationName: { get: () => el.dataset.state } }),
+  );
+  const state = serve();
+  history.replaceState(null, "", "/backups");
+  render();
+  await wait(() => expect(rows()).toBe(50));
+  for (const [i, reply] of [started(1), new Response("", { status: 502 })].entries()) {
+    await openRun("East");
+    let answer!: (response: Response) => void;
+    state.run = new Promise((done) => (answer = done));
+    const start = button("Start Backup");
+    start.click();
+    start.click();
+    await wait(() => expect(start.disabled).toBe(true));
+    expect(state.runs).toHaveLength(i + 1);
+    answer(reply);
+    await wait(() => expect(dialog()!.dataset.state).toBe("closed"));
+    expect(start.isConnected).toBe(true);
+    expect(start.disabled).toBe(false);
+    start.click();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(state.runs).toHaveLength(i + 1);
+  }
+  expect(session.toast).toHaveBeenCalledTimes(1);
+  expect(notice()).toContain(unknown);
+
+  // The same goes for Cancel.
+  await openRun("East");
+  const start = button("Start Backup");
+  button("Cancel").click();
+  await wait(() => expect(dialog()!.dataset.state).toBe("closed"));
+  start.click();
+  await new Promise((done) => setTimeout(done, 50));
+  expect(state.runs).toHaveLength(2);
 });

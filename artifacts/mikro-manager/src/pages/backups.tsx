@@ -7,7 +7,6 @@ import {
   useListBackups,
   useGetBackup,
   useDiffBackups,
-  useRunBackups,
   useDeleteBackup,
   useGetBackupSettings,
   useUpdateBackupSettings,
@@ -15,9 +14,12 @@ import {
   getGetBackupQueryKey,
   getDiffBackupsQueryKey,
   getGetBackupSettingsQueryKey,
+  getListGroupsQueryKey,
+  getListRoutersQueryKey,
   useListRouters,
   type ConfigBackupMeta,
   type ListBackupsParams,
+  type RouterGroup,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
@@ -34,6 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { refusedTitle, unconfirmed, unknownTitle, useBackupRequest } from "@/hooks/use-backup-request";
 import { useToast } from "@/hooks/use-toast";
 import { Archive, Play, Settings2, Trash2, FileText, CheckCircle2, XCircle, ArrowRightLeft, Loader2, GitCompare } from "lucide-react";
 import { formatDate } from "@/lib/utils";
@@ -53,7 +56,7 @@ export default function Backups() {
         <Link href="/backups?tab=coverage" aria-current={coverage ? "page" : undefined}>Coverage</Link>
       </Button>
     </nav>
-    {coverage ? <BackupCoverage viewerId={user.id}/> : <BackupHistory key={scope} scope={scope}/>}
+    {coverage ? <BackupCoverage viewerId={user.id}/> : <BackupHistory key={scope} scope={scope} viewerId={user.id}/>}
   </div>;
 }
 
@@ -81,7 +84,7 @@ function readView(search: string) {
   };
 }
 
-function BackupHistory({ scope }: { scope: string }) {
+function BackupHistory({ scope, viewerId }: { scope: string; viewerId: number }) {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -149,7 +152,6 @@ function BackupHistory({ scope }: { scope: string }) {
     if (active === document.body || active?.closest('[role="alertdialog"]')) heading.current?.focus();
   }, [history.isFetching, beyond]);
 
-  const runMut = useRunBackups();
   const deleteMut = useDeleteBackup();
 
   // Keep whole rows, not IDs: the two versions can be on different pages.
@@ -166,6 +168,21 @@ function BackupHistory({ scope }: { scope: string }) {
   const [isRunOpen, setIsRunOpen] = useState(initialIds.length > 0 && !device && !viewId);
   const [runRouterIds, setRunRouterIds] = useState<number[]>(initialIds);
   const [runGroupIds, setRunGroupIds] = useState<number[]>([]);
+  const backup = useBackupRequest("history", viewerId);
+  // This window has sent its request, and the server has not refused it.
+  const sent = useRef(false);
+  const notice = useRef<HTMLDivElement>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  function showRunWindow(open: boolean) {
+    sent.current = false;
+    // A refusal is settled. An unknown outcome stays until it is dismissed.
+    if (backup.run?.status === "refused") backup.dismiss();
+    setIsRunOpen(open);
+  }
 
   // Settings modal
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -221,19 +238,52 @@ function BackupHistory({ scope }: { scope: string }) {
     return runRouterIds.some(id => !available.has(id));
   }, [routers, runRouterIds]);
   const handleRun = async () => {
+    // The window can still be clicked while it fades out, after an answer or Cancel.
+    if (!isRunOpen || sent.current || backup.sending) return;
     if (runRouterIds.length === 0 && runGroupIds.length === 0) {
       toast({ title: "Select targets", description: "Choose at least one device or group.", variant: "destructive" });
       return;
     }
-    try {
-      const res = await runMut.mutateAsync({ data: { routerIds: runRouterIds, groupIds: runGroupIds } });
-      toast({ title: "Backup Started", description: res.message });
-      setIsRunOpen(false);
+    sent.current = true;
+    // A reload or Back must not open this window again with the same devices.
+    window.history.replaceState({ ...window.history.state, deviceTargets: undefined }, "");
+    const groups = queryClient.getQueryData<RouterGroup[]>(getListGroupsQueryKey()) ?? [];
+    const result = await backup.send(
+      [
+        ...runRouterIds.map((id) => routers.find((r) => r.id === id)?.name ?? `Device #${id}`),
+        ...runGroupIds.map((id) => `${groups.find((g) => g.id === id)?.name ?? `#${id}`} (group)`),
+      ],
+      { routerIds: runRouterIds, groupIds: runGroupIds },
+      // Only the server knows how many devices a group adds.
+      (n) => runGroupIds.length ? n >= Math.max(1, runRouterIds.length) : n === runRouterIds.length,
+      {
+        missing: "Check your targets, then try again.",
+        other: "Check that your targets include at least one device, then try again.",
+      },
+    );
+    if (!result) return;
+    if (result.status === "refused") {
+      // Keep the targets. Reading both lists again marks the ones that are gone.
+      sent.current = false;
+      queryClient.invalidateQueries({ queryKey: getListRoutersQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey() });
+    } else {
+      // Not a window that was opened again for other targets in the meantime.
+      if (sent.current) setIsRunOpen(false);
       // refetch aggressively for a bit while they run
       setTimeout(() => queryClient.invalidateQueries({ queryKey: ["/api/backups"] }), 2000);
       setTimeout(() => queryClient.invalidateQueries({ queryKey: ["/api/backups"] }), 5000);
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+    }
+    if (result.status === "started") {
+      backup.dismiss();
+      toast({ title: "Backup Started", description: `Backing up ${result.targeted} device${result.targeted === 1 ? "" : "s"} in the background` });
+    } else if (!mounted.current) {
+      // The notice waits in History, so tell an operator who has moved on.
+      toast({
+        title: result.status === "refused" ? refusedTitle : unknownTitle,
+        description: result.reason ?? "Open Backups, then History, before you start them again.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -260,6 +310,36 @@ function BackupHistory({ scope }: { scope: string }) {
   if (device && !routers.some((r) => r.id === device))
     deviceOptions.unshift({ label: `Device #${device}`, value: String(device) });
 
+  // In the window while it is open, because the page behind it is covered.
+  const { run } = backup;
+  const problem = (run?.status === "refused" || run?.status === "unknown") && (
+    <div
+      ref={notice}
+      tabIndex={-1}
+      role="alert"
+      className="space-y-2 rounded-xl border border-amber-500/60 bg-amber-500/10 p-4 text-sm [overflow-wrap:anywhere]"
+    >
+      <p className="font-semibold">{run.status === "refused" ? refusedTitle : unknownTitle}</p>
+      <p>
+        {run.status === "refused" ? run.reason : (
+          <>
+            {unconfirmed(run)} Before you start them again, check History for a later attempt or a later “Last
+            confirmed” time, and Coverage for a backup that is waiting or running.
+          </>
+        )}
+      </p>
+      <p className="max-h-28 overflow-y-auto text-muted-foreground">{run.names.join(", ")}</p>
+      {!isRunOpen && (
+        <div className="flex flex-wrap gap-2">
+          {run.status === "unknown" && (
+            <Button size="sm" variant="outline" disabled={history.isFetching} onClick={() => void history.refetch()}>Refresh</Button>
+          )}
+          <Button size="sm" variant="outline" onClick={() => { backup.dismiss(); heading.current?.focus(); }}>Dismiss</Button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className={`space-y-6 ${picked.length ? "pb-56 sm:pb-32" : ""}`}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -276,11 +356,13 @@ function BackupHistory({ scope }: { scope: string }) {
               <Settings2 className="w-4 h-4" /> Settings
             </Button>
           )}
-          <Button onClick={() => { setRunRouterIds([]); setRunGroupIds([]); setIsRunOpen(true); }} className="gap-2">
+          <Button onClick={() => { setRunRouterIds([]); setRunGroupIds([]); showRunWindow(true); }} className="gap-2">
             <Play className="w-4 h-4" /> Run Backup
           </Button>
         </div>
       </div>
+
+      {!isRunOpen && problem}
 
       <div className="flex items-center gap-2">
         <FilterSortBar
@@ -563,8 +645,8 @@ function BackupHistory({ scope }: { scope: string }) {
       </Dialog>
 
       {/* Run Backup Modal */}
-      <Dialog open={isRunOpen} onOpenChange={setIsRunOpen}>
-        <DialogContent className="max-w-2xl">
+      <Dialog open={isRunOpen} onOpenChange={showRunWindow}>
+        <DialogContent className="max-w-2xl" onCloseAutoFocus={() => notice.current?.focus()}>
           <DialogHeader>
             <DialogTitle>Run On-Demand Backup</DialogTitle>
             <DialogDescription>
@@ -578,10 +660,11 @@ function BackupHistory({ scope }: { scope: string }) {
               onChange={(r, g) => { setRunRouterIds(r); setRunGroupIds(g); }}
             />
           </div>
+          {isRunOpen && problem}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsRunOpen(false)}>Cancel</Button>
-            <Button onClick={handleRun} disabled={runMut.isPending || missingTargets || (runRouterIds.length === 0 && runGroupIds.length === 0)}>
-              {runMut.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            <Button variant="outline" onClick={() => showRunWindow(false)}>Cancel</Button>
+            <Button onClick={handleRun} disabled={backup.sending || missingTargets || (runRouterIds.length === 0 && runGroupIds.length === 0)}>
+              {backup.sending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               Start Backup
             </Button>
           </DialogFooter>
