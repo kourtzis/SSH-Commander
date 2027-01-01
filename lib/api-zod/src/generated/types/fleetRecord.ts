@@ -18,4 +18,6 @@ export interface FleetRecord {
   /** Event identity for a deferrable item */
   occurrence?: string | null;
   snoozedUntil?: string | null;
+  /** Only in the backups issue list. When true the time is when the device was added and not a capture */
+  neverBackedUp?: boolean;
 }

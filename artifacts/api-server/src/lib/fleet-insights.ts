@@ -115,9 +115,13 @@ export async function fleetPage(
   // Production uses the database clock. The optional instant is for controlled
   // expiry tests only; never accept a client clock or a requested end time.
   const clock = asOf ? sql`${asOf.toISOString()}::timestamptz` : sql`now()`;
+  // Only the dashboard's backup list is ranked by the longest wait. A device
+  // without a capture has the date it was added as its time, so mark it.
+  const waiting = !inbox && kind === "backups";
   const source = inbox
     ? await feed(u, clock)
-    : sql`select key,kind,title,detail,at,href,false as seen,false as acknowledged from (${issues(u, days)}) i`;
+    : sql`select key,kind,title,detail,at,href,false as seen,false as acknowledged
+      ${waiting ? sql`,key like 'backup:%:none' as "neverBackedUp"` : sql``} from (${issues(u, days)}) i`;
   const active = inbox ? sql`"snoozedUntil" is null` : sql`true`;
   const bucket = inbox && filter === "snoozed" ? sql`"snoozedUntil" is not null` : active;
   const metadata = inbox
@@ -134,6 +138,12 @@ export async function fleetPage(
         : filter === "open"
           ? sql`not acknowledged`
           : sql`true`;
+  // The same order as Coverage: oldest capture, in whole milliseconds, then name
+  // and device ID. Devices that were never backed up follow, by name and ID.
+  const order = waiting
+    ? sql`"neverBackedUp",case when not "neverBackedUp" then date_trunc('milliseconds',at) end,
+      lower(title),split_part(key,':',2)::int`
+    : sql`${inbox && filter === "snoozed" ? sql`"snoozedUntil",` : sql``} at desc,key`;
   const {
     rows: [page],
   } = await db.execute<{
@@ -148,8 +158,8 @@ export async function fleetPage(
     select * from records where ${bucket} and ${state} and ${kind ? sql`kind=${kind}` : sql`true`})
  select ${metadata} (select count(*)::int from filtered) as total,
  (select count(*)::int from records where ${active} and not seen) as unread,
- coalesce((select json_agg(p) from (select * from filtered order by
-   ${inbox && filter === "snoozed" ? sql`"snoozedUntil",` : sql``} at desc,key limit 25 offset ${offset}) p),'[]') as items`);
+ coalesce((select json_agg(p) from (select * from filtered order by ${order}
+   limit 25 offset ${offset}) p),'[]') as items`);
   return page;
 }
 export async function receipt(u: Viewer, { key, action, occurrence }: InboxAction) {

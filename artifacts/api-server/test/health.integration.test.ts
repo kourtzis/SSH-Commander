@@ -233,6 +233,71 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       const large = await fleetPage(a, false, { kind: "backups" });
       expect(large.total).toBeGreaterThan(1500);
       expect(large.items).toHaveLength(25);
+      // Overdue backups: the longest wait first, before paging. Names and IDs run
+      // against the times, and every device is saved in the opposite order.
+      await db.execute(sql`delete from routers`);
+      const day = 86400000;
+      const add = async (names: string[], createdAt: Date) =>
+        (
+          await db
+            .insert(routers)
+            .values(names.map((name) => ({ name, ipAddress: "192.0.2.9", sshUsername: "fixture", createdAt })))
+            .returning()
+        ).reverse();
+      const numbered = (word: string, n: number) =>
+        Array.from({ length: n }, (_, i) => `${word} ${String(n - i).padStart(2, "0")}`);
+      // Added before every capture, and after every capture. Neither is a backup.
+      const early = await add(numbered("Never A", 15), new Date(+now - 900 * day));
+      const recent = await add(numbered("Never B", 15), now);
+      const [z, y] = await add(["y", "z"], now);
+      const tied = await add(numbered("Tied", 26), now);
+      // Only the ID separates two names that differ by letter case.
+      const [lower, upper] = await add(["TIED 30", "tied 30"], now);
+      const captured = new Date(+now - 3 * day);
+      const save = (device: typeof z, at: Date) => ({
+        routerId: device.id,
+        routerName: device.name,
+        routerIp: device.ipAddress,
+        createdAt: at,
+      });
+      await db.insert(backups).values([
+        ...[...tied, upper, lower].map((device) => save(device, captured)).reverse(),
+        save(y, new Date(+captured - 1)),
+        save(z, new Date(+now - 90 * day)),
+        // A failed attempt is not a backup, however recent it is.
+        { ...save(early[0], now), status: "failed" },
+      ]);
+      const late = [z, y, ...tied, upper, lower];
+      const expected = [...late, ...early, ...recent];
+      const read = async (offset: number) =>
+        (await (await api(`issues?kind=backups&days=7&offset=${offset}`)).json()) as Awaited<
+          ReturnType<typeof fleetPage>
+        >;
+      // The first page ends inside the tie, the second holds both parts and the
+      // third only devices that were never backed up. Every account sees the same.
+      for (const user of [a, admin]) {
+        actor = user.id;
+        const pages = [await read(0), await read(25), await read(50), await read(75)];
+        expect(pages.map((p) => [p.items.length, p.total])).toEqual([25, 25, 10, 0].map((n) => [n, 60]));
+        const rows = pages.flatMap((p) => p.items);
+        expect(rows.map((i) => i.href)).toEqual(expected.map((r) => `/backups?device=${r.id}`));
+        expect(rows.map((i) => i.neverBackedUp)).toEqual(expected.map((_, i) => i >= late.length));
+        expect(rows[late.length]).toMatchObject({ title: "Never A 01", detail: "No successful backup · added" });
+        expect(new Date(rows[late.length].at)).toEqual(early[0].createdAt);
+        expect((await summary(user)).counts.backups).toBe(60);
+      }
+      // The inbox and every other kind are still newest first, without the mark.
+      const inbox = await fleetPage(admin, true, { kind: "backups" });
+      expect(inbox.total).toBe(60);
+      expect(new Set(inbox.items.slice(0, 15).map((i) => i.title))).toEqual(new Set(recent.map((r) => r.name)));
+      expect(new Set(inbox.items.slice(15).map((i) => +new Date(i.at)))).toEqual(new Set([+captured]));
+      const failures = await fleetPage(admin, false, { kind: "failures", days: 30 });
+      expect(failures.total).toBeGreaterThan(3);
+      for (const { items } of [inbox, failures]) {
+        const times = items.map((i) => +new Date(i.at));
+        expect(times).toEqual([...times].sort((x, y) => y - x));
+        expect(items.every((i) => !("neverBackedUp" in i))).toBe(true);
+      }
     } finally {
       server.close();
       await pool.end();

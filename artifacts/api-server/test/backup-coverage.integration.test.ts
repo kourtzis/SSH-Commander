@@ -362,6 +362,21 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       const onePage = await athens("&status=overdue&group=ungrouped&page=2");
       expect(onePage).toMatchObject({ total: 25, page: 1, pages: 1 });
       expect(ids(onePage)).toEqual(alone.slice(1));
+      // The dashboard's list agrees: overdue devices in this order, then the ones
+      // that were never backed up. One of those has only a failed attempt.
+      const never = [annex, fleet[3], sameName, fleet[27]];
+      await db.execute(sql`delete from config_backups where router_id in (${sql.join(never.map((device) => device.id), sql`,`)})`);
+      await db.insert(backups).values(evidence(fleet[3], 1, true));
+      const late = await athens("&status=overdue");
+      const uncaptured = await athens("&status=never");
+      expect(ids(uncaptured)).toEqual(never.map((device) => device.id));
+      expect(late).toMatchObject({ total: 24, pages: 1 });
+      const board = await Promise.all([0, 25].map((offset) => fleetPage(admin, false, { kind: "backups", offset })));
+      expect(board.map((page) => page.total)).toEqual([28, 28]);
+      expect(board.flatMap((page) => page.items).map((i) => [i.href, i.neverBackedUp])).toEqual([
+        ...ids(late).map((id) => [`/backups?device=${id}`, false]),
+        ...ids(uncaptured).map((id) => [`/backups?device=${id}`, true]),
+      ]);
       await db.execute(sql`delete from routers where id in (${annex.id},${sameName.id})`);
       who = scoped.id;
       await get("/coverage?status=repeated&zone=Europe/Athens", 403);

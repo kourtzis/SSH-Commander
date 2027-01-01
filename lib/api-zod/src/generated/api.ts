@@ -1860,6 +1860,12 @@ export const GetFleetSummaryResponse = zod.object({
         .nullish()
         .describe("Event identity for a deferrable item"),
       snoozedUntil: zod.string().nullish(),
+      neverBackedUp: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Only in the backups issue list. When true the time is when the device was added and not a capture",
+        ),
     }),
   ),
   frequent: zod.array(
@@ -1877,6 +1883,12 @@ export const GetFleetSummaryResponse = zod.object({
         .nullish()
         .describe("Event identity for a deferrable item"),
       snoozedUntil: zod.string().nullish(),
+      neverBackedUp: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Only in the backups issue list. When true the time is when the device was added and not a capture",
+        ),
     }),
   ),
   upcoming: zod.array(
@@ -1894,6 +1906,12 @@ export const GetFleetSummaryResponse = zod.object({
         .nullish()
         .describe("Event identity for a deferrable item"),
       snoozedUntil: zod.string().nullish(),
+      neverBackedUp: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Only in the backups issue list. When true the time is when the device was added and not a capture",
+        ),
     }),
   ),
 });
@@ -1908,6 +1926,10 @@ export const SetFleetPreferencesResponse = zod.object({
   widgets: zod.array(zod.string()),
 });
 
+/**
+ * Newest first, except for backups. Those list the device with the oldest last successful capture first, then by name. Devices that were never backed up follow, by name.
+ * @summary Read 25 current issues of one kind
+ */
 export const listFleetIssuesQueryOffsetMin = 0;
 export const listFleetIssuesQueryOffsetMax = 1000000;
 
@@ -1945,6 +1967,12 @@ export const ListFleetIssuesResponse = zod.object({
         .nullish()
         .describe("Event identity for a deferrable item"),
       snoozedUntil: zod.string().nullish(),
+      neverBackedUp: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Only in the backups issue list. When true the time is when the device was added and not a capture",
+        ),
     }),
   ),
   total: zod.number(),
@@ -1996,6 +2024,12 @@ export const ListFleetInboxResponse = zod.object({
         .nullish()
         .describe("Event identity for a deferrable item"),
       snoozedUntil: zod.string().nullish(),
+      neverBackedUp: zod
+        .boolean()
+        .optional()
+        .describe(
+          "Only in the backups issue list. When true the time is when the device was added and not a capture",
+        ),
     }),
   ),
   total: zod.number(),

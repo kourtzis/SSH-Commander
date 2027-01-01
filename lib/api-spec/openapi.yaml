@@ -318,6 +318,8 @@ paths:
     get:
       operationId: listFleetIssues
       tags: [health]
+      summary: Read 25 current issues of one kind
+      description: Newest first, except for backups. Those list the device with the oldest last successful capture first, then by name. Devices that were never backed up follow, by name.
       parameters:
         - { name: kind, in: query, required: true, schema: { type: string, enum: [prompts, outages, failures, drift, backups, upgrades, alerts] } }
         - { name: days, in: query, required: true, schema: { type: integer, enum: [7, 14, 30] } }
@@ -3660,6 +3662,7 @@ components:
         acknowledged: { type: boolean }
         occurrence: { type: string, nullable: true, description: Event identity for a deferrable item }
         snoozedUntil: { type: string, nullable: true }
+        neverBackedUp: { type: boolean, description: Only in the backups issue list. When true the time is when the device was added and not a capture }
     FleetPage:
       type: object
       required: [items, total, unread]

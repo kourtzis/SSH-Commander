@@ -208,6 +208,7 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
   - Pre-release: tagged as `-b1`, `-b2`, etc. (e.g., `1.1.0-b1`)
 - Higher increments reset lower numbers to zero (e.g., `1.0.5` → `1.1.0`)
 - All changes documented in `CHANGELOG.md`
+- Unreleased: The dashboard’s Overdue backups list uses the same order as Coverage’s overdue devices, in whole milliseconds, then name and ID, so change both together. Devices that were never backed up come after them by name, marked `neverBackedUp`, because their time is the date they were added. Only that list is ranked this way; the inbox and every other kind stay newest first. The `COVERAGE_TEST_DB` and `HEALTH_TEST_DB` suites cover it.
 
 ## Code Style
 

@@ -2636,6 +2636,10 @@ export const useSetFleetPreferences = <
   return useMutation(getSetFleetPreferencesMutationOptions(options));
 };
 
+/**
+ * Newest first, except for backups. Those list the device with the oldest last successful capture first, then by name. Devices that were never backed up follow, by name.
+ * @summary Read 25 current issues of one kind
+ */
 export const getListFleetIssuesUrl = (params: ListFleetIssuesParams) => {
   const normalizedParams = new URLSearchParams();
 
@@ -2699,6 +2703,10 @@ export type ListFleetIssuesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listFleetIssues>>
 >;
 export type ListFleetIssuesQueryError = ErrorType<void>;
+
+/**
+ * @summary Read 25 current issues of one kind
+ */
 
 export function useListFleetIssues<
   TData = Awaited<ReturnType<typeof listFleetIssues>>,

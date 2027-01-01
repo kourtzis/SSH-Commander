@@ -12,6 +12,14 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [Unreleased]
+
+### The dashboard lists the longest-overdue backups first
+
+- **Dashboard → Needs Attention → Overdue backups** now lists the device with the oldest last successful capture first, then by name, in the same order as **Backups → Coverage**. Before, the newest came first, so the device that had waited longest was on the last page.
+- Devices that were never backed up now follow under their own **Never backed up** heading, sorted by name. The date shown for them is when the device was added, not a backup.
+- The order covers every page, and the page says which order is used. Counts, permissions, the other Needs Attention lists and the alert inbox are unchanged. Update the API and web app together. Until the API is updated, the list keeps its old order and has no headings. No database changes.
+
 ## [3.16.0] - 2026-12-31
 
 ### Devices that have gone longest without a backup come first

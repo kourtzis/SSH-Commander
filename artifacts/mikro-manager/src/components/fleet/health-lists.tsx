@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useParams, useSearch } from "wouter";
 import {
   getListFleetIssuesQueryKey,
@@ -35,6 +35,25 @@ const info = {
   backups: "Devices with no successful backup or no successful capture in 24 hours.",
   upgrades: "Device upgrade tasks that have not finished.",
 };
+// The server sends the overdue devices first and ranks them before paging, so a
+// page can hold either part or both.
+const overdue = {
+  title: "Overdue",
+  order: "Oldest last successful capture first, then name. Devices that were never backed up come after these.",
+};
+const neverBackedUp = {
+  title: "Never backed up",
+  order: "Sorted by name. The date shown is when the device was added, not a backup.",
+};
+function BackupHeading({ never }: { never?: boolean }) {
+  const { title, order } = never ? neverBackedUp : overdue;
+  return (
+    <div className="space-y-1 p-2 not-first:pt-6">
+      <h2 className="font-semibold">{title}</h2>
+      <p className="text-sm text-muted-foreground">{order}</p>
+    </div>
+  );
+}
 export const selectStyle = "min-h-10 min-w-0 rounded-md border border-border bg-background px-3 text-sm";
 export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void }) {
   return (
@@ -101,8 +120,14 @@ export function AttentionList() {
             ) : (
               <>
                 {!data.items.length && <p className="pb-3">Nothing on this page.</p>}
-                {data.items.map((row) => (
-                  <RecordLink key={row.key} row={row} />
+                {data.items.map((row, i) => (
+                  <Fragment key={row.key}>
+                    {/* Only backups have this mark. Every other list stays without headings. */}
+                    {row.neverBackedUp !== data.items[i - 1]?.neverBackedUp && (
+                      <BackupHeading never={row.neverBackedUp} />
+                    )}
+                    <RecordLink row={row} />
+                  </Fragment>
                 ))}
                 <Paging
                   total={data.total}
