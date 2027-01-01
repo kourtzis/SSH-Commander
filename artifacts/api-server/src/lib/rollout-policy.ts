@@ -54,7 +54,8 @@ export function validateDefinition(d: JobBlueprint) {
     w = s.window;
   if (!d.name.trim() || !d.scriptCode.trim() || !(d.targetGroupIds.length + d.targetRouterIds.length))
     throw new PolicyError("Provide a name, a script and at least one target.", 400);
-  // Orval maps integer properties to z.number(); reject fractions explicitly.
+  // Request schemas also reject fractions, but not the 32-bit database limit,
+  // and saved definitions do not pass through them again.
   if (
     ![
       ...d.targetGroupIds,

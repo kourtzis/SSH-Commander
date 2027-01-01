@@ -28,10 +28,20 @@ export default defineConfig({
       mode: "split",
       baseUrl: "/api",
       clean: true,
-      prettier: true,
+      formatter: "prettier",
       override: {
         fetch: {
           includeHttpResponseReturnType: false,
+        },
+        // This package does not install React Query itself, so the generator
+        // cannot detect the version and would otherwise write v4 hooks.
+        query: {
+          version: 5,
+          // Redraw after every refresh, even when the answer is the same. Pages
+          // compare saved times with the clock, such as the late-check warning.
+          options: {
+            notifyOnChangeProps: "all",
+          },
         },
         mutator: {
           path: path.resolve(apiClientReactSrc, "custom-fetch.ts"),
@@ -54,7 +64,7 @@ export default defineConfig({
       schemas: { path: "generated/types", type: "typescript" },
       mode: "split",
       clean: true,
-      prettier: true,
+      formatter: "prettier",
       override: {
         zod: {
           coerce: {

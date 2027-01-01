@@ -74,11 +74,15 @@ router.get("/job-templates/impact", async (req, res): Promise<void> => {
 router.post("/job-templates", async (req, res) => {
   const actor = await user(req),
     parsed = SaveJobTemplateBody.safeParse(req.body);
-  if (!parsed.success)
+  if (!parsed.success) {
+    const [issue] = parsed.error.issues;
     throw new PolicyError(
-      `Check ${parsed.error.issues[0].path.join(" → ")}: ${parsed.error.issues[0].message}`,
+      issue.code === "invalid_type" && issue.expected === "int"
+        ? "Use whole numbers within the allowed range."
+        : `Check ${issue.path.join(" → ")}: ${issue.message}`,
       400,
     );
+  }
   const { id: key, definition, revision } = parsed.data;
   validateDefinition(definition);
   const [row] = key

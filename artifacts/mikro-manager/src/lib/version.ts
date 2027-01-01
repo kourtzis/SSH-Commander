@@ -1,4 +1,4 @@
-export const APP_VERSION = "3.17.0";
+export const APP_VERSION = "3.17.1";
 export const APP_VERSION_DATE = "2027-01-01";
 
 
@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.17.1",
+    date: "2027-01-01",
+    sections: [
+      {
+        title: "Security updates",
+        items: [
+          "The packages that the app is built on are updated to versions without known security problems. Your settings and alert channels stay the same.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.17.0",
     date: "2027-01-01",

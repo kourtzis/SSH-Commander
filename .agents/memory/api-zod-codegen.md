@@ -10,8 +10,8 @@ like `CreateGroupBody`/`AddGroupMemberBody` come from `./generated/api`.
 **Rule:** to add request-body validation for a route, either (a) extend the
 OpenAPI spec in `lib/api-spec` and regenerate, or (b) for surgical/local cases,
 define an inline zod schema in the route file. zod is the catalog version
-(3.25.x) and the codebase imports the v4 API via `import { z } from "zod/v4"`
-(matches `lib/db` schema files).
+(4.x since 2027-01-01). `zod` and `zod/v4` are now the same API; keep using
+`zod/v4` in route and schema files.
 
 **Why:** hand-adding a name to `@workspace/api-zod` gets blown away on the next
 codegen run. T7 (validating POST/PUT /credentials and PUT /groups/:id/move) used
@@ -42,7 +42,7 @@ For new filtered reads, prefer a query-only selection if the resource identifier
 ## Wire timestamps and generated validators
 
 Do not combine the generated Zod objects with `zod/v4` fields via `.extend()`.
-**Why:** Here the generator imports the v3 default and maps date-time to `Date`, while the wire carries strings. Converting to JS dates can silently lose microsecond boundaries.
+**Why:** The generator maps date-time to `Date`, while the wire carries strings. Converting to JS dates can silently lose microsecond boundaries.
 **How to apply:** Validate a precision-sensitive timestamp as an offset-bearing string in a single strict v4 schema and bind the validated string directly to PostgreSQL. Use generated response validators for Date-valued outputs.
 
 ## A failed generation empties the generated folders
@@ -50,3 +50,11 @@ Do not combine the generated Zod objects with `zod/v4` fields via `.extend()`.
 **Why:** Orval cleans its output folders before it validates the spec. One YAML mistake, such as an unquoted comma inside `{ description: … }`, shows up as hundreds of deleted files.
 
 **How to apply:** Read the validation error, fix the spec and generate again. The files come back; don't restore them by hand. Then check that the diff holds only the intended contract change.
+
+## Whole numbers and generator upgrades
+
+A field the spec calls `integer` must hold a whole number, in requests and in every reply the server parses. Declare averages, percentages and anything calculated as `number`.
+
+**Why:** since the generator upgrade on 2027-01-01 it writes `zod.int()` instead of `zod.number()`. A decimal in a parsed reply now fails the whole request.
+
+**How to apply:** after a generator or zod upgrade, load the old and new generated files side by side, turn each schema into JSON Schema and compare them. Thousands of changed lines came down to this one rule. Set the React Query version in the generator config, because the client package does not install it and the generator would write hooks for an older one.

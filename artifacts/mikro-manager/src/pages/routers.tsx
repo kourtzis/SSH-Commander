@@ -104,7 +104,7 @@ export default function Routers() {
 
   const [isImportOpen, setIsImportOpen] = useState(false);
 
-  const form = useForm<FormData>({
+  const form = useForm<z.input<typeof routerSchema>, unknown, FormData>({
     resolver: zodResolver(routerSchema),
     defaultValues: { sshPort: 22 }
   });

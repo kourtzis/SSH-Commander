@@ -7,13 +7,15 @@ import { PolicyError } from "../rollout-policy.js";
 import { visibleChanges } from "./records.js";
 
 const pageSize = 30;
+const query = GetChangeCalendarQueryParams.strict();
 // Reject repeated parameters and non-decimal IDs before Orval coerces strings.
 const selection = z
-  .record(z.string())
+  .record(z.string(), z.string())
   .refine((fields) =>
     ["day", "page", "focus"].every((key) => fields[key] === undefined || /^[1-9]\d{0,9}$/.test(fields[key])),
   )
-  .pipe(GetChangeCalendarQueryParams.strict())
+  .transform((fields) => fields as z.input<typeof query>)
+  .pipe(query)
   .refine((request) => {
     if (!/^[A-Za-z][\w.+/-]*$/.test(request.zone)) return false;
     try {

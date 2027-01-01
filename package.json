@@ -1,6 +1,6 @@
 {
   "name": "workspace",
-  "version": "3.17.0",
+  "version": "3.17.1",
   "license": "MIT",
   "scripts": {
     "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
@@ -19,10 +19,27 @@
   "pnpm": {
     "overrides": {
       "tmp": ">=0.2.6",
-      "ip-address": ">=10.3.1",
-      "brace-expansion@1": ">=1.1.18 <2",
-      "brace-expansion@2": ">=2.1.4 <3",
-      "vite": ">=7.3.5 <8"
+      "ip-address": ">=10.7.4 <11",
+      "brace-expansion@1": ">=1.1.21 <2",
+      "brace-expansion@2": ">=2.1.7 <3",
+      "vite": ">=7.3.8 <8",
+      "proxy-addr": ">=2.0.8 <3",
+      "body-parser": ">=2.4.0 <3",
+      "qs": ">=6.16.1 <7",
+      "@babel/core": ">=7.29.6 <8",
+      "baseline-browser-mapping": ">=2.11.0 <3",
+      "browserslist": ">=4.28.7 <5",
+      "cross-spawn": ">=7.1.1 <8",
+      "fast-uri@3": ">=3.1.9 <4",
+      "js-yaml@4": ">=4.3.3 <5",
+      "nanoid@3": ">=3.3.18 <4",
+      "postcss": ">=8.5.23 <9",
+      "postcss-selector-parser@6": ">=6.1.6 <7",
+      "semver@6": ">=6.3.2 <7",
+      "source-map-js": ">=1.2.2 <2",
+      "unzipper": ">=0.12.5 <0.13",
+      "uuid@8": ">=11.1.1 <12",
+      "@esbuild-kit/core-utils>esbuild": ">=0.28.1 <0.29"
     }
   }
 }

@@ -12,6 +12,16 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
+## [3.17.1] - 2027-01-01
+
+### Security updates for the packages the app uses
+
+- The packages behind all 117 security alerts that GitHub listed for 3.17.0 are updated, including the 16 marked critical. `pnpm audit` reports no known problems.
+- The most serious one for a running server was in the package that reads request bodies. One request, without signing in, could raise an error that stops a server. SSH Commander catches such errors and kept running in a test of that case, so this was a second line of defence, not a fix for a known crash.
+- Email alerts use a new major version of the mail package. Your channel settings and the delivery results shown in **Alerts** stay the same.
+- **API clients:** fields that the API describes as whole numbers now refuse decimals with a 400 error. Before, some requests accepted them and failed later.
+- No database changes.
+
 ## [3.17.0] - 2027-01-01
 
 ### Docker images can be published again

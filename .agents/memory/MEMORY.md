@@ -3,10 +3,10 @@
 - [Fleet change barriers](fleet-change-barriers.md) — a stop must outlive concurrent backup completions; distinguish a fresh operator attempt from crash recovery.
 - [dual prompt-handling paths](prompt-handling-dual-path.md) — autoConfirm picks executeOnce+stuck-prompts vs interactive-session; keep them at parity (timeout suspension, restart reaper, bulk actions).
 - [mikro-manager URLs](mikro-manager-fetch-baseurl.md) — keep the BASE_URL slash consistent; Wouter intercepts new-tab clicks, and its useSearch decodes typed text twice.
-- [api-zod is orval-generated](api-zod-codegen.md) — schemas come from lib/api-spec OpenAPI; add route validation via inline zod (zod/v4) or extend the spec, never hand-edit generated files.
+- [api-zod is orval-generated](api-zod-codegen.md) — schemas come from lib/api-spec OpenAPI; add route validation via inline zod (zod/v4) or extend the spec, never hand-edit generated files; `integer` now rejects decimals.
 - [Docker pitfalls](docker-build.md) — pnpm pin, COPY --chown + shared COREPACK_HOME, Nix PowerShell/OpenSSL conflicts; a successful context lookup can silently fall back to default.
 - [otplib v13 API](otplib-v13.md) — v12 authenticator facade removed; generateSecret/generateURI/verifySync, and epochTolerance is SECONDS not steps.
-- [TanStack v5 + orval hooks](tanstack-orval-frontend.md) — keepPreviousData→placeholderData; passing options to orval hooks needs the generated queryKey explicitly.
+- [TanStack v5 + orval hooks](tanstack-orval-frontend.md) — keepPreviousData→placeholderData; passing options to orval hooks needs the generated queryKey explicitly; keep hooks redrawing on unchanged refreshes.
 - [stale lib dist / TS6305](stale-lib-dist.md) — TS6305 cascade = rebuild the lib with `tsc -b --force`; some libs have no build script so `--if-present` no-ops.
 - [security-scan remediation](security-scan-remediation.md) — transitive CVEs need root pnpm.overrides (pkg@major selectors); peer-resolved dupes need an override too; scoped nosemgrep for FPs.
 - [Browser keyboard checks](browser-keyboard-checks.md) — a hosted Space keypress can have an empty keydown; confirm native checkbox behavior in the browser suite.

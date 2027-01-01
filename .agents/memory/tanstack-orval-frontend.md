@@ -23,3 +23,10 @@ Only navigate to a server-adjusted page based on a fresh response.
 ## CSV download types
 **Why:** A generated binary response type promises a Blob but the shared fetch wrapper infers text from `text/csv` and can strip the UTF-8 BOM.
 **How to apply:** Pass the explicit blob response option through the generated request and test the bytes that reach the download link, not only the return type.
+
+## Pages that compare saved times with the clock
+Generated hooks must redraw after every refresh, even when the answer is identical. The generator config sets `notifyOnChangeProps: "all"` for this; keep it through generator upgrades.
+
+**Why:** older generated hooks copied every result field, which made React Query redraw on each refresh. On 2027-01-01 a newer generator stopped doing that. A page left open would never have said that device checks had stopped, because each refresh returned the same data.
+
+**How to apply:** for a warning that depends on the age of a saved time, test it with the page left open and an unchanged reply. A test that only opens the page misses this.
