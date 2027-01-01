@@ -3,7 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Route } from "wouter";
 import { AttentionList } from "@/components/fleet/health-lists";
-import { formatDate } from "@/lib/utils";
+import { AuthContext } from "@/contexts/auth-context";
+import DeviceOverview from "@/pages/device-overview";
+import { formatDate, isStaleCheck } from "@/lib/utils";
 
 const wait = (fn: () => void) => vi.waitFor(fn, { interval: 20, timeout: 4000 });
 const text = () => document.querySelector("main")?.textContent ?? "";
@@ -17,7 +19,8 @@ const byName = "Sorted by name. The date shown is when the device was added, not
 
 const byStart = "Oldest outage start first, then name. Devices with no recorded start come after these.";
 const unknownStart =
-  "Sorted by name. Only the time of the latest check is known, not how long the device has been offline.";
+  "Sorted by name. Only the time of the latest check is known, not when the outage started.";
+const notChecked = "Not checked in the last 15 minutes. The device may be back online.";
 
 type Row = { title: string; at: string; neverBackedUp?: boolean; outageStartedAt?: string | null };
 let root: Root;
@@ -56,6 +59,7 @@ afterEach(() => {
   root?.unmount();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 const late = (n: number): Row[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -93,6 +97,8 @@ it("says which order is used and separates devices that were never backed up on 
 
 it("shows each outage start and separates devices without one on every page", async () => {
   const checkedAt = "2026-06-01T12:00:00Z";
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(checkedAt);
   const offline = (title: string, n: number, start: (i: number) => string | null): Row[] =>
     Array.from({ length: n }, (_, i) => ({ title: `${title} ${i + 1}`, at: checkedAt, outageStartedAt: start(i) }));
   const rows = [
@@ -121,6 +127,102 @@ it("shows each outage start and separates devices without one on every page", as
   await wait(() => expect(text()).toContain("51–52 of 52"));
   expect(outline()).toEqual(["No recorded outage start", "Unknown 24", "Unknown 25"]);
   expect(text()).not.toContain(byStart);
+  expect(text()).not.toContain("Not checked");
+});
+
+it("counts a check as stale only when it is older than 15 minutes", () => {
+  const checkedAt = "2026-06-01T12:00:00.000Z";
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2026-06-01T12:15:00.000Z");
+  expect(isStaleCheck(checkedAt)).toBe(false);
+  vi.setSystemTime("2026-06-01T12:15:00.001Z");
+  expect(isStaleCheck(checkedAt)).toBe(true);
+  expect(isStaleCheck(null)).toBe(false);
+});
+
+// Ten seconds either side of the limit. Each poll of a faked clock adds 20 ms.
+const now = Date.parse("2026-06-01T12:00:00Z");
+const fresh = new Date(now - 15 * 60000 + 10000).toISOString();
+const old = new Date(now - 15 * 60000 - 10000).toISOString();
+
+it("says which outages were not checked recently, with and without a recorded start", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  const startedAt = "2026-05-01T12:00:00Z";
+  const rows: Row[] = [
+    { title: "Started, old check", at: old, outageStartedAt: startedAt },
+    { title: "Started, fresh check", at: fresh, outageStartedAt: startedAt },
+    { title: "No start, fresh check", at: fresh, outageStartedAt: null },
+    { title: "No start, old check", at: old, outageStartedAt: null },
+  ];
+  open("/attention/outages?days=7", rows);
+  await wait(() => expect(text()).toContain("Outages (4)"));
+  // The server's order and count stay as they are.
+  expect(outline()).toEqual([
+    "Outage start recorded",
+    "Started, old check",
+    "Started, fresh check",
+    "No recorded outage start",
+    "No start, fresh check",
+    "No start, old check",
+  ]);
+  const links = [...document.querySelectorAll("main a[href='/backups?device=1']")];
+  expect(links.map((el) => el.textContent?.includes(notChecked))).toEqual([true, false, false, true]);
+  // The saved result and its time stay on the row, and nothing says that it is offline now.
+  expect(links[0].textContent).toContain(`Last check unreachable: 192.0.2.9 · ${formatDate(old)}`);
+  expect(text()).not.toMatch(/offline/i);
+});
+
+it("marks a row while the page stays open and checks have stopped", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.setSystemTime(now);
+  open("/attention/outages?days=7", [{ title: "Down", at: fresh, outageStartedAt: null }]);
+  await wait(() => expect(text()).toContain("Outages (1)"));
+  expect(text()).not.toContain(notChecked);
+  // The next refresh returns exactly the same row.
+  vi.advanceTimersByTime(30000);
+  await wait(() => expect(text()).toContain(notChecked));
+  expect(requests).toHaveLength(2);
+});
+
+it("uses the same limit on the device page", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  for (const [lastCheckAt, stale] of [
+    [fresh, false],
+    [old, true],
+  ] as const) {
+    vi.setSystemTime(now);
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(
+        url.includes("/fleet/devices/")
+          ? {
+              lastCheckAt,
+              reachable: false,
+              supported: false,
+              status: "disabled",
+              settings: { enabled: false, intervalMinutes: 15 },
+              history: [],
+              outages: [],
+              uptime: [],
+            }
+          : { id: 1, name: "Edge", ipAddress: "192.0.2.9", sshPort: 22, reachable: false, lastCheckAt, activity: [] },
+      ),
+    );
+    history.replaceState(null, "", "/routers/1");
+    root = createRoot(document.body.appendChild(document.createElement("main")));
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthContext.Provider value={{ user: { id: 1, role: "operator" } } as never}>
+          <Route path="/routers/:id" component={DeviceOverview} />
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    );
+    // The status tile and the health panel.
+    await wait(() => expect(text().match(/Unreachable/g)).toHaveLength(2));
+    expect(text().match(/Stale · Unreachable/g) ?? []).toHaveLength(stale ? 2 : 0);
+    root.unmount();
+    document.body.replaceChildren();
+  }
 });
 
 it("describes no order that the server did not send", async () => {
@@ -130,7 +232,7 @@ it("describes no order that the server did not send", async () => {
     open(`/attention/${kind}?days=7`, plain);
     await wait(() => expect(text()).toContain("(2)"));
     expect(outline()).toEqual(titles(plain));
-    expect(text()).not.toMatch(/first, then name|Sorted by name|Outage start/);
+    expect(text()).not.toMatch(/first, then name|Sorted by name|Outage start|Not checked/);
     root.unmount();
     document.body.replaceChildren();
   }

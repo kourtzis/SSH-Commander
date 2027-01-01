@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { formatDate } from "@/lib/utils";
+import { formatDate, isStaleCheck, STALE_CHECK_MINUTES } from "@/lib/utils";
 export { useInbox };
 export const issues = {
   prompts: "Waiting for input",
@@ -53,7 +53,7 @@ const sections = {
   },
   noStart: {
     title: "No recorded outage start",
-    order: "Sorted by name. Only the time of the latest check is known, not how long the device has been offline.",
+    order: "Sorted by name. Only the time of the latest check is known, not when the outage started.",
   },
 };
 // Only backups and outages have these fields. Every other list, and a server that
@@ -87,6 +87,12 @@ export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void 
             : "Outage start not recorded · ")}
         {row.detail} · {formatDate(row.at)}
       </p>
+      {/* Only the outages list has this field. Its time is the latest SSH-port check. */}
+      {row.outageStartedAt !== undefined && isStaleCheck(row.at) && (
+        <p className="text-sm break-words text-amber-400 [.light_&]:text-amber-800">
+          Not checked in the last {STALE_CHECK_MINUTES} minutes. The device may be back online.
+        </p>
+      )}
     </Link>
   );
 }

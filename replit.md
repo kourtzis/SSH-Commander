@@ -210,6 +210,7 @@ Implementation: `writeCommandWithControlChars()` in `ssh.ts` splits the command 
 - All changes documented in `CHANGELOG.md`
 - Unreleased: The dashboard’s Overdue backups list uses the same order as Coverage’s overdue devices, in whole milliseconds, then name and ID, so change both together. Devices that were never backed up come after them by name, marked `neverBackedUp`, because their time is the date they were added. The inbox and every kind except backups and outages stay newest first. The `COVERAGE_TEST_DB` and `HEALTH_TEST_DB` suites cover it.
 - Unreleased: The dashboard’s Outages list is ranked by the saved start of the open outage, then name and ID. `outageStartedAt` is null when the latest check failed but no open outage is saved. Those devices come last by name; never use the check time as a start. The `HEALTH_TEST_DB` suite covers it.
+- Unreleased: Outages and the device page share one stale limit, `isStaleCheck` in the web app’s `lib/utils.ts`. Membership comes from the last saved check, so never word a row as offline now. Keep the limit above the 5-minute check interval of the API’s reachability loop.
 
 ## Code Style
 

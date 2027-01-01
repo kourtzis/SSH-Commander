@@ -6,7 +6,7 @@ import {
   type MonitorSettings,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth-context";
-import { formatDate } from "@/lib/utils";
+import { formatDate, isStaleCheck } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { selectStyle } from "./health-lists";
@@ -75,7 +75,7 @@ export function DeviceHealthPanel({ id }: { id: number }) {
     data.history.find((x) => x.at === stamp) ??
     data.history.find((x) => x.metrics.length || x.interfaces.length) ??
     data.history[0];
-  const staleReach = data.lastCheckAt && Date.now() - Date.parse(data.lastCheckAt) > 900000;
+  const staleReach = isStaleCheck(data.lastCheckAt);
   return (
     <Card className="glass-panel p-5 space-y-5 min-w-0">
       <div className="flex flex-wrap justify-between items-center gap-2">

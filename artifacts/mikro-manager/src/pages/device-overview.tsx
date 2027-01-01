@@ -22,7 +22,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DeviceActions } from "@/components/fleet/device-actions";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, isStaleCheck } from "@/lib/utils";
 
 const kinds = {
   job: { icon: PlaySquare, label: "Jobs" },
@@ -137,7 +137,7 @@ export default function DeviceOverview() {
   const backup = data.activity.find((row) => row.kind === "backup");
   const drift = data.activity.filter((row) => row.kind === "drift");
   const changed = data.driftedCount;
-  const status = data.reachable == null ? "Unavailable" : `${data.lastCheckAt && Date.now()-Date.parse(data.lastCheckAt)>900000 ? "Stale · " : ""}${data.reachable ? "Reachable" : "Unreachable"}`;
+  const status = data.reachable == null ? "Unavailable" : `${isStaleCheck(data.lastCheckAt) ? "Stale · " : ""}${data.reachable ? "Reachable" : "Unreachable"}`;
   const metrics = [
     {
       title: "Reachability",

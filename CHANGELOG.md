@@ -14,6 +14,11 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Outages say when a device has not been checked recently
+
+- A device in **Dashboard → Needs Attention → Outages** whose latest check is more than 15 minutes old now says **Not checked in the last 15 minutes. The device may be back online.** Before, the list showed only the time of the check, so a device that had recovered while checks were late or stopped looked as if it was still offline.
+- This is the same limit that marks a check as *Stale* on the device page. The order, counts, permissions, snoozes and the alert inbox are unchanged. No API or database changes.
+
 ### The dashboard lists the longest outages first
 
 - **Dashboard → Needs Attention → Outages** now lists the device with the oldest open outage first, then by name. Before, the list followed the time of the latest check, which is nearly the same for every device, so a device that had been offline for a week could be on any page.
