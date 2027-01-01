@@ -2,9 +2,11 @@ import { inventoryFacts, members } from "./smart-groups.js";
 import { db, routerGroupsTable, groupRoutersTable, groupSubgroupsTable } from "@workspace/db";
 import { inArray } from "drizzle-orm";
 
+// A caller that resolves many groups can share one inventory read between them.
 export async function resolveRouterIds(
   directRouterIds: number[],
-  groupIds: number[]
+  groupIds: number[],
+  loadFacts: () => ReturnType<typeof inventoryFacts> = () => inventoryFacts(),
 ): Promise<number[]> {
   const seen = new Set<number>();
   const ordered: number[] = [];
@@ -41,7 +43,7 @@ export async function resolveRouterIds(
 
     for (const {rules} of groups) {
       if (!rules) continue;
-      facts ??= await inventoryFacts();
+      facts ??= await loadFacts();
       for (const device of members(rules, facts)) addUnique(device.id);
     }
     pending = subgroupLinks

@@ -9,6 +9,8 @@ import type {
 } from "@workspace/api-zod";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { captures, currentCapture } from "./backup-freshness.js";
+import { resolveRouterIds, runConcurrent } from "./resolve-routers.js";
+import { inventoryFacts } from "./smart-groups.js";
 
 export const widgets = ["inventory", "trends", "coverage", "frequent", "activity", "upcoming"] as const;
 export const kinds = ["prompts", "outages", "failures", "drift", "backups", "upgrades"] as const;
@@ -18,9 +20,29 @@ const cutoff = (days: number) =>
   sql`((now() at time zone 'UTC')::date - (${days}::integer - 1))::timestamp at time zone 'UTC'`;
 const recentReach = sql`select distinct on (router_id) router_id, last_reachable, last_checked_at from device_reachability where last_checked_at is not null order by router_id,last_checked_at desc`;
 
+// Checks only cover current group members, and results outlive the membership
+// and the device. Without this, a device that was removed would keep its last
+// difference here forever. Resolve groups exactly as the Drift page and the
+// checks do, including child and Smart Groups. Never delete the saved results.
+async function driftMembers() {
+  const { rows } = await db.execute<{ id: number; groupId: number }>(
+    sql`select g.id,g.group_id as "groupId" from golden_configs g
+      where exists(select 1 from drift_results d where d.golden_config_id=g.id and not d.in_sync)`,
+  );
+  let facts: ReturnType<typeof inventoryFacts> | undefined;
+  const loadFacts = () => (facts ??= inventoryFacts());
+  const members = await runConcurrent(
+    rows,
+    async ({ id, groupId }) =>
+      (await resolveRouterIds([], [groupId], loadFacts)).map((router) => ({ baseline: id, router })),
+    4,
+  );
+  return members.flat();
+}
+
 // One definition for counts, paged drill-downs and the live inbox. Days apply
 // only to historical failures: a live outage or prompt must not age out.
-function issues(u: Viewer, days: number) {
+function issues(u: Viewer, days: number, members: Awaited<ReturnType<typeof driftMembers>>) {
   return sql`
  select 'prompt:'||t.id as key,'prompts' as kind,j.name as title,t.router_name||' · Waiting for input' as detail,coalesce(t.started_at,j.created_at) as at,'/jobs/'||j.id as href,
    null::text as occurrence
@@ -36,7 +58,9 @@ function issues(u: Viewer, days: number) {
  union all
  select 'drift:'||d.golden_config_id||':'||d.router_id,'drift',d.router_name,g.name||' · '||coalesce('Revision '||d.baseline_revision,'Revision unknown')||' · Configuration differs',d.checked_at,'/drift?baseline='||d.golden_config_id,
    'drift:'||d.id||':'||coalesce(d.incident_revision,0)
- from drift_results d join golden_configs g on g.id=d.golden_config_id where not d.in_sync
+ from drift_results d join golden_configs g on g.id=d.golden_config_id
+   join jsonb_to_recordset(${JSON.stringify(members)}::jsonb) as m(baseline int,router int)
+     on m.baseline=d.golden_config_id and m.router=d.router_id where not d.in_sync
  union all
  select 'backup:'||r.id||':'||coalesce(extract(epoch from b.captured)::bigint::text,'none'),'backups',r.name,case when b.captured is null then 'No successful backup · added' else 'Last successful backup' end,coalesce(b.captured,r.created_at),'/backups?device='||r.id,
    'backup:'||extract(epoch from coalesce(b.captured,r.created_at))::text
@@ -70,7 +94,7 @@ async function feed(u: Viewer, clock: SQL = sql`now()`) {
     [...members].flatMap(([policy, ids]) => [...ids].map((router) => ({ policy, router }))),
   );
   return sql`
- with live as (${issues(u, 30)}), deliveries as (
+ with live as (${issues(u, 30, await driftMembers())}), deliveries as (
  select distinct on (identity) identity as key,'alerts' as kind,subject as title,replace(event_type,'_',' ')||' · '||
  case delivery when 'partial' then 'partially sent' when 'no_destination' then 'no enabled destination'
  when 'inbox_only' then 'inbox only' when 'legacy' then 'legacy · unverified' else delivery end as detail,created_at as at,
@@ -119,6 +143,8 @@ export async function fleetPage(
   const backups = !inbox && kind === "backups";
   const outages = !inbox && kind === "outages";
   const drift = !inbox && kind === "drift";
+  // The other lists never show a drift row, so they don't need the memberships.
+  const members = !inbox && (drift || !kind) ? await driftMembers() : [];
   // A device without a capture has the date it was added as its time, so mark it.
   // An outage's time is the latest check, so add its saved start. The key names
   // the open outage. Without one the start stays null: never use the check time.
@@ -128,7 +154,7 @@ export async function fleetPage(
     : sql`select key,kind,title,detail,at,href,false as seen,false as acknowledged
       ${backups ? sql`,key like 'backup:%:none' as "neverBackedUp"` : sql``}
       ${outages ? sql`,o.started_at as "outageStartedAt"` : sql``}
-      ${drift ? sql`,d.incident_started_at as "driftStartedAt"` : sql``} from (${issues(u, days)}) i
+      ${drift ? sql`,d.incident_started_at as "driftStartedAt"` : sql``} from (${issues(u, days, members)}) i
       ${outages ? sql`left join device_outages o on o.ended_at is null and i.key='down:'||o.router_id||':'||o.id` : sql``}
       ${drift ? sql`left join drift_results d on i.key='drift:'||d.golden_config_id||':'||d.router_id` : sql``}`;
   const active = inbox ? sql`"snoozedUntil" is null` : sql`true`;
@@ -233,6 +259,7 @@ export async function summary(u: Viewer): Promise<FleetSummary> {
   const preferences = prefs ?? { days: 7, widgets: [...widgets] },
     days = preferences.days;
   const show = (key: string) => preferences.widgets.includes(key);
+  const members = await driftMembers();
   const [totals, issueCounts, trend, activity, frequent, upcoming] = await Promise.all([
     db.execute<
       Record<string, number>
@@ -241,7 +268,7 @@ export async function summary(u: Viewer): Promise<FleetSummary> {
  (select count(*)::int from router_groups) as groups,(select count(*)::int from snippets) as snippets,
  (select count(*)::int from batch_jobs j where ${scope(u)} and j.status in ('pending','running')) as active from routers r left join (${captures}) b on b.router_id=r.id`),
     db.execute<{ kind: (typeof kinds)[number]; n: number }>(
-      sql`select kind,count(*)::int n from (${issues(u, days)}) i group by kind`,
+      sql`select kind,count(*)::int n from (${issues(u, days, members)}) i group by kind`,
     ),
     show("trends")
       ? db.execute<

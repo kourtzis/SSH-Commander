@@ -14,6 +14,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Removed devices no longer stay in Configuration drift
+
+- **Dashboard → Needs Attention → Configuration drift**, its count and the alert inbox now include only devices that still exist and are still in the baseline's group, also through child groups and Smart Groups. Before, a device that was deleted or that left the group kept its last difference there. No check could clear it, so it slowly rose to the top of the list.
+- The dashboard and the inbox now use the same group members as the counts on the **Configuration Drift** page.
+- No results are deleted. Baseline history still shows them, and the device deletion preview still lists them as kept. A device that returns to the group with the same difference keeps its recorded start, and your acknowledgement or snooze still applies.
+- No database changes.
+
 ### The dashboard lists the longest configuration drift first
 
 - **Dashboard → Needs Attention → Configuration drift** now lists the device whose current difference was found first at the top, then by name. Before, the list followed the time of the latest check, so a device that had differed from its baseline for weeks could be on any page.

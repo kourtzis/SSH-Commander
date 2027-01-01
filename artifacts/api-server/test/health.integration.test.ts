@@ -40,6 +40,7 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       driftResultsTable: drift,
       routerGroupsTable: groups,
       groupRoutersTable: links,
+      groupSubgroupsTable: subgroups,
     } = await import("@workspace/db");
     const { summary, receipt, savePreferences, fleetPage, kinds } =
       await import("../src/lib/fleet-insights.js");
@@ -131,6 +132,7 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
         .insert(gold)
         .values({ name: prefix, groupId: group.id, content: "" })
         .returning();
+      await db.insert(links).values({ groupId: group.id, routerId: offline.id });
       await db.insert(drift).values({ ...target, goldenConfigId: baseline.id, inSync: false });
       const [run] = await db.insert(runs).values({ name: prefix }).returning();
       await db.insert(updates).values({ ...target, runId: run.id });
@@ -384,6 +386,12 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
           incidentStartedAt: start as Date | null,
         })),
       );
+      await db
+        .insert(links)
+        .values([
+          ...[...offlineNow, recovered].map((r) => ({ groupId: group.id, routerId: r.id })),
+          { groupId: group2.id, routerId: sameStart[0].id },
+        ]);
       const seenAt = differs.map((_, i) => new Date(+now - (differs.length - i) * 1000));
       await db.insert(drift).values([
         ...differs.map((row, i) => ({ ...row, checkedAt: seenAt[i] })).reverse(),
@@ -416,6 +424,7 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       // Devices that one check finds have the same start, so they sort by name,
       // although it handles them one by one in the opposite order.
       await db.delete(drift);
+      await db.delete(links);
       const together = await add(numbered("Found", 9), now);
       await db.insert(links).values(together.map((r) => ({ groupId: group2.id, routerId: r.id })).reverse());
       await db
@@ -433,6 +442,113 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       expect((await fleetPage(admin, true, { kind: "drift" })).items.map((i) => i.key)).toEqual(
         byCheck.map(issueKey),
       );
+      // Results outlive the device and its membership. Only a current member can
+      // be fixed, so only those are listed, whichever way they joined the group.
+      await db.delete(drift);
+      await db.delete(links);
+      const [nested, deeper, smart] = await db
+        .insert(groups)
+        .values([
+          { name: `${prefix}-nested` },
+          { name: `${prefix}-deeper` },
+          {
+            name: `${prefix}-smart`,
+            smartRules: { match: "all", rules: [{ field: "vendor", value: "branch" }] },
+          },
+        ])
+        .returning();
+      await db.insert(subgroups).values([
+        { parentGroupId: group2.id, childGroupId: nested.id },
+        { parentGroupId: nested.id, childGroupId: deeper.id },
+        { parentGroupId: nested.id, childGroupId: smart.id },
+      ]);
+      // A second baseline, directly on the Smart Group.
+      const [baseline3] = await db
+        .insert(gold)
+        .values({ name: `${prefix}-3`, groupId: smart.id, content: "set name=standard" })
+        .returning();
+      const [direct, child, matched, left, deleted] = together;
+      const join = (groupId: number, ...devices: (typeof z)[]) =>
+        db.insert(links).values(devices.map((device) => ({ groupId, routerId: device.id })));
+      await join(group2.id, direct, left, deleted);
+      await join(deeper.id, child);
+      await db.update(routers).set({ vendor: "Branch" }).where(eq(routers.id, matched.id));
+      app.use((await import("../src/routes/golden.js")).default);
+      // Every place that shows current drift, compared with the Drift page.
+      const expectDrift = async (...expectedRows: [typeof baseline2, typeof z][]) => {
+        const keys = expectedRows.map(([base, device]) => `drift:${base.id}:${device.id}`).sort();
+        for (const user of [a, admin]) {
+          actor = user.id;
+          const list = await readDrift(0);
+          const unread = await fleetPage(user, true, { kind: "drift" });
+          expect(list.items.map((i) => i.key).sort()).toEqual(keys);
+          expect(unread.items.map((i) => i.key).sort()).toEqual(keys);
+          expect([list.total, unread.total]).toEqual([keys.length, keys.length]);
+          expect((await summary(user)).counts.drift).toBe(keys.length);
+          const res = await fetch(
+            `http://127.0.0.1:${(server.address() as AddressInfo).port}/golden-configs`,
+          );
+          const page = (await res.json()) as { id: number; driftedCount: number }[];
+          expect(page.map((base) => [base.id, base.driftedCount]).sort()).toEqual(
+            [baseline, baseline2, baseline3]
+              .map(({ id }) => [id, expectedRows.filter(([base]) => base.id === id).length])
+              .sort(),
+          );
+        }
+      };
+      await runDriftCheckForGolden(baseline3);
+      const first = (await runDriftCheckForGolden(baseline2)).results;
+      expect(first).toHaveLength(5);
+      const current = [
+        [baseline2, direct],
+        [baseline2, child],
+        [baseline2, matched],
+        [baseline3, matched],
+      ] as [typeof baseline2, typeof z][];
+      await expectDrift(...current, [baseline2, left], [baseline2, deleted]);
+      const leftKey = `drift:${baseline2.id}:${left.id}`;
+      const [before] = (await fleetPage(a, true, { kind: "drift" })).items.filter((i) => i.key === leftKey);
+      expect(await receipt(a, { key: leftKey, action: "acknowledge" })).toBe(true);
+
+      await db.delete(links).where(eq(links.routerId, left.id));
+      await db.delete(routers).where(eq(routers.id, deleted.id));
+      await expectDrift(...current);
+      // It can't be marked while it is hidden, and a check does not bring it back.
+      expect(await receipt(a, { key: leftKey, action: "reopen" })).toBe(false);
+      await runDriftCheckForGolden(baseline2);
+      await expectDrift(...current);
+      // The results are kept. History and the deletion preview still include them.
+      expect(await db.select().from(drift).where(eq(drift.goldenConfigId, baseline2.id))).toHaveLength(5);
+      const { evidence } = await import("../src/lib/baseline-history.js");
+      expect((await evidence(baseline2.id, 1, 1)).items.map((r) => r.routerId)).toEqual(
+        expect.arrayContaining([left.id, deleted.id]),
+      );
+      const { removalImpact } = await import("../src/lib/device-removal-impact.js");
+      const preview = await db.transaction((tx) => removalImpact(tx, [left.id], admin.id));
+      expect(preview.devices[0].effects).toContainEqual(
+        expect.objectContaining({ effect: "retained", label: "Drift results", count: 1 }),
+      );
+
+      // A device that returns with the same difference is the same finding: it keeps
+      // its start and the personal mark, both at once and after the next check.
+      await join(deeper.id, left);
+      const start = first.find((r) => r.routerId === left.id)!.incidentStartedAt!;
+      for (const recheck of [false, true]) {
+        if (recheck) await runDriftCheckForGolden(baseline2);
+        await expectDrift(...current, [baseline2, left]);
+        const row = (await readDrift(0)).items.find((i) => i.key === leftKey)!;
+        expect(new Date(row.driftStartedAt!)).toEqual(start);
+        expect((await fleetPage(a, true, { kind: "drift", filter: "acknowledged" })).items).toMatchObject([
+          { key: leftKey, occurrence: before.occurrence },
+        ]);
+      }
+      // Membership of a Smart Group follows the device, without any edit to a group.
+      await db.update(routers).set({ vendor: "Head office" }).where(eq(routers.id, matched.id));
+      await expectDrift([baseline2, direct], [baseline2, child], [baseline2, left]);
+      // A group without members leaves no findings behind.
+      await db.delete(subgroups);
+      await db.delete(links);
+      await expectDrift();
     } finally {
       vi.restoreAllMocks();
       server.close();
