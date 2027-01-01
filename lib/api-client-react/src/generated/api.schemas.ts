@@ -2534,6 +2534,18 @@ export const BackupCoverageDeviceFreshness = {
   never: "never",
 } as const;
 
+/**
+ * Whether the queue still holds a backup of this device, read in the same snapshot. Running wins if another one is waiting. None covers finished, failed, cancelled and interrupted backups. A backup that a rollout or firmware upgrade takes as one of its own steps is not included.
+ */
+export type BackupCoverageDeviceOpenBackup =
+  (typeof BackupCoverageDeviceOpenBackup)[keyof typeof BackupCoverageDeviceOpenBackup];
+
+export const BackupCoverageDeviceOpenBackup = {
+  none: "none",
+  waiting: "waiting",
+  running: "running",
+} as const;
+
 export interface BackupCoverageDevice {
   id: number;
   name: string;
@@ -2558,6 +2570,8 @@ export interface BackupCoverageDevice {
    * @maximum 7
    */
   failedDays: number;
+  /** Whether the queue still holds a backup of this device, read in the same snapshot. Running wins if another one is waiting. None covers finished, failed, cancelled and interrupted backups. A backup that a rollout or firmware upgrade takes as one of its own steps is not included. */
+  openBackup: BackupCoverageDeviceOpenBackup;
 }
 
 /**

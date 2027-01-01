@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive } from "lucide-react";
+import { Archive, CirclePlay, Clock } from "lucide-react";
 import { z } from "zod/v4";
-import { runBackups, type BackupCoverageDevice } from "@workspace/api-client-react";
+import {
+  getGetBackupCoverageQueryKey,
+  runBackups,
+  type BackupCoverageDevice,
+} from "@workspace/api-client-react";
 import { cn, formatDate } from "@/lib/utils";
 import {
   AlertDialog,
@@ -17,7 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
-type Target = Pick<BackupCoverageDevice, "id" | "name">;
+type Target = Pick<BackupCoverageDevice, "id" | "name" | "openBackup">;
 type Run = {
   names: string[];
   at: string;
@@ -95,8 +99,11 @@ export function useCoverageBackup(
     // An answer that arrives after sign-out has nobody left to tell.
     if (!read()) return;
     client.setQueryData<Run | null>(queryKey, { ...sent, ...result });
-    if (result.status !== "refused")
-      setIds((all) => all.filter((id) => !targets.some((d) => d.id === id)));
+    if (result.status === "refused") return;
+    setIds((all) => all.filter((id) => !targets.some((d) => d.id === id)));
+    // The list was read before this request. Read it again, so that it and the
+    // next question show what is now in the queue. Reading never starts a backup.
+    void client.invalidateQueries({ queryKey: getGetBackupCoverageQueryKey() });
   }
 
   return {
@@ -107,7 +114,12 @@ export function useCoverageBackup(
     toggle: (id: number) =>
       setIds((all) => (all.includes(id) ? all.filter((other) => other !== id) : [...all, id])),
     toggleAll: (on: boolean) => setIds(on ? (items ?? []).map((d) => d.id) : []),
-    review,
+    // The list can be read again under an open question. The names stay as they
+    // were asked about, but each queue state follows the latest read.
+    review: review.map((d) => ({
+      ...d,
+      openBackup: items?.find((item) => item.id === d.id)?.openBackup ?? d.openBackup,
+    })),
     asking,
     ask() {
       if (!selected.length || sending) return;
@@ -131,6 +143,20 @@ export function useCoverageBackup(
   };
 }
 type CoverageBackup = ReturnType<typeof useCoverageBackup>;
+
+// Says nothing for a device without an open backup. That is not proof that the
+// last one worked, or that none was added after the list was read.
+export function OpenBackup({ device }: { device: Target }) {
+  if (device.openBackup === "none") return null;
+  const running = device.openBackup === "running";
+  const Icon = running ? CirclePlay : Clock;
+  return (
+    <p className="flex items-center gap-1.5 text-xs font-medium text-blue-400 [.light_&]:text-blue-800">
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      {running ? "Backup running" : "Backup waiting"}
+    </p>
+  );
+}
 
 export function SelectDevice({ backup, device }: { backup: CoverageBackup; device: Target }) {
   return (
@@ -177,6 +203,7 @@ export function BackupRequest({ backup, onDismiss }: { backup: CoverageBackup; o
   const notice = useRef<HTMLDivElement>(null);
   const accepting = useRef(false);
   const problem = run?.status === "refused" || run?.status === "unknown";
+  const open = review.filter((d) => d.openBackup !== "none").length;
   return (
     <>
       <div
@@ -206,14 +233,16 @@ export function BackupRequest({ backup, onDismiss }: { backup: CoverageBackup; o
             {run.status === "started" && (
               <p>
                 Started {formatDate(run.at)}. This does not mean that they worked. They run in the background
-                and can wait in the queue. Choose Refresh to see new results.
+                and can wait in the queue. The list says which devices have a backup waiting or running.
+                Choose Refresh to update it.
               </p>
             )}
             {run.status === "refused" && <p>{run.reason}</p>}
             {run.status === "unknown" && (
               <p>
-                The request was sent {formatDate(run.at)}, but no confirmation came back. This page never sends
-                it again by itself. Choose Refresh and look for a later attempt before you start them again.
+                The request was sent {formatDate(run.at)}, but no confirmation came back. This page never
+                sends it again by itself. Choose Refresh and look for a backup that is waiting or running, or
+                a later attempt, before you start them again.
               </p>
             )}
             <p className="text-muted-foreground">{run.names.join(", ")}</p>
@@ -245,9 +274,20 @@ export function BackupRequest({ backup, onDismiss }: { backup: CoverageBackup; o
         >
           <AlertDialogHeader>
             <AlertDialogTitle>Back up {devices(review.length)} now?</AlertDialogTitle>
-            <AlertDialogDescription>
-              SSH Commander will contact {review.length === 1 ? "this device" : "each of these devices"} and
-              save its configuration. Nothing starts until you confirm.
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>
+                  SSH Commander will contact {review.length === 1 ? "this device" : "each of these devices"}{" "}
+                  and save its configuration. Nothing starts until you confirm.
+                </p>
+                {open > 0 && (
+                  <p className="rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-foreground">
+                    {review.length === 1 ? "This device" : `${open} of these devices`} already{" "}
+                    {open === 1 ? "has" : "have"} a backup waiting or running. If you start,{" "}
+                    {open === 1 ? "it gets" : "they get"} another one.
+                  </p>
+                )}
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ul
@@ -256,8 +296,12 @@ export function BackupRequest({ backup, onDismiss }: { backup: CoverageBackup; o
             className="max-h-72 divide-y overflow-y-auto rounded-lg border text-sm focus-visible:ring-2 focus-visible:ring-ring"
           >
             {review.map((d) => (
-              <li key={d.id} className="px-3 py-2 [overflow-wrap:anywhere]">
-                {d.name}
+              <li
+                key={d.id}
+                className="flex flex-wrap items-center justify-between gap-x-3 px-3 py-2 [overflow-wrap:anywhere]"
+              >
+                <span className="min-w-0">{d.name}</span>
+                <OpenBackup device={d} />
               </li>
             ))}
           </ul>

@@ -1295,7 +1295,7 @@ test("backup coverage: repeated failures fit the page and state their dates", as
     id, name: id === 1 ? "Harbour office core switch" : `Site ${id}`, freshness: "current", latestFailed: id === 1,
     lastSuccessId: id * 10, lastSuccessAt: "2029-12-30T04:00:00Z",
     attemptId: id === 1 ? 11 : id * 10, attemptAt: id === 1 ? "2029-12-31T04:00:00Z" : "2029-12-30T04:00:00Z",
-    failedAttempts, failedDays,
+    failedAttempts, failedDays, openBackup: "none",
   });
   await page.route("**/api/backups/coverage?**", (route) => {
     const p = new URL(route.request().url()).searchParams;
@@ -1336,7 +1336,7 @@ test("backup coverage: selected devices start only after the question is accepte
   const items = Array.from({ length: 12 }, (_, i) => ({
     id: i + 1, name: i ? `Site ${i + 1}` : long, freshness: "current", latestFailed: false,
     lastSuccessId: i + 1, lastSuccessAt: "2029-12-30T04:00:00Z", attemptId: i + 1, attemptAt: "2029-12-30T04:00:00Z",
-    failedAttempts: 0, failedDays: 0,
+    failedAttempts: 0, failedDays: 0, openBackup: ["running", "waiting"][i] ?? "none",
   }));
   const counts = { total: 12, current: 12, overdue: 0, never: 0, failed: 0, repeated: 0 };
   await page.route("**/api/backups/coverage?**", (route) =>
@@ -1364,16 +1364,26 @@ test("backup coverage: selected devices start only after the question is accepte
   await page.keyboard.press("Space");
   await expect(all).toBeChecked();
   await expect(main.getByRole("checkbox", { name: `Select ${long}` })).toBeChecked();
+  const devices = main.getByRole("list", { name: "Matching devices" }).getByRole("listitem");
+  await expect(devices.nth(0)).toContainText("Backup running");
+  await expect(devices.nth(1)).toContainText("Backup waiting");
+  await expect(devices.filter({ hasText: /Backup (waiting|running)/ })).toHaveCount(2);
   await fitsPage(page);
   await expect(start).toHaveText("Back up 12 devices");
   await start.press("Enter");
   await expect(question.getByRole("heading", { name: "Back up 12 devices now?" })).toBeVisible();
   await expect(question.getByRole("listitem")).toHaveCount(12);
+  await expect(question).toContainText("2 of these devices already have a backup waiting or running.");
+  const named = question.getByRole("listitem");
+  await expect(named.nth(0)).toHaveText(`${long}Backup running`);
+  await expect(named.nth(1)).toHaveText("Site 2Backup waiting");
+  await expect(named.nth(2)).toHaveText("Site 3");
   await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
   // Both answers stay on screen under a long list, and long names wrap.
   for (const name of ["Cancel", "Start backups"])
     await expect(question.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
-  expect(await question.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  for (const box of [question, question.getByRole("list")])
+    expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await page.keyboard.press("Escape");
   await expect(question).toHaveCount(0);
   await expect(start).toBeFocused();
@@ -1392,6 +1402,7 @@ test("backup coverage: selected devices start only after the question is accepte
   lost = true;
   await main.getByRole("checkbox", { name: "Select Site 2", exact: true }).click();
   await start.click();
+  await expect(question).toContainText("This device already has a backup waiting or running.");
   await question.getByRole("button", { name: "Start backup" }).click();
   await expect(main.getByRole("alert")).toContainText("We can’t tell if these backups started");
   await main.getByRole("button", { name: "Refresh" }).click();

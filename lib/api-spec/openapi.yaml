@@ -2122,7 +2122,7 @@ paths:
       operationId: getBackupCoverage
       tags: [backups]
       summary: Read configuration backup coverage for the current inventory
-      description: Reads saved metadata only. Recent failures count failed attempts still saved for today and the six days before it, in the requested time zone. They are not a complete run log. Deleted attempts are missing, and an unchanged success only updates the last success, so the counts cannot show whether failures were consecutive. Devices are listed by name. With status overdue, those with the oldest lastSuccessAt come first, then by name. With status repeated, those with the most failedDays come first, then the most failedAttempts, then by name.
+      description: Reads saved metadata and queue records only. It starts nothing and contacts no device. Recent failures count failed attempts still saved for today and the six days before it, in the requested time zone. They are not a complete run log. Deleted attempts are missing, and an unchanged success only updates the last success, so the counts cannot show whether failures were consecutive. Devices are listed by name. With status overdue, those with the oldest lastSuccessAt come first, then by name. With status repeated, those with the most failedDays come first, then the most failedAttempts, then by name.
       parameters:
         - { name: group, in: query, schema: { type: string, pattern: '^(all|ungrouped|[1-9][0-9]{0,9})$' } }
         - { name: status, in: query, schema: { type: string, enum: [all, current, overdue, never, failed, repeated] } }
@@ -5007,7 +5007,7 @@ components:
         counts: { $ref: "#/components/schemas/BackupCoverageCounts" }
     BackupCoverageDevice:
       type: object
-      required: [id, name, freshness, lastSuccessId, lastSuccessAt, attemptId, attemptAt, latestFailed, failedAttempts, failedDays]
+      required: [id, name, freshness, lastSuccessId, lastSuccessAt, attemptId, attemptAt, latestFailed, failedAttempts, failedDays, openBackup]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -5019,6 +5019,7 @@ components:
         latestFailed: { type: boolean }
         failedAttempts: { type: integer, minimum: 0, description: Failed attempts still saved for the last seven days }
         failedDays: { type: integer, minimum: 0, maximum: 7, description: Different local dates those attempts fell on }
+        openBackup: { type: string, enum: [none, waiting, running], description: "Whether the queue still holds a backup of this device, read in the same snapshot. Running wins if another one is waiting. None covers finished, failed, cancelled and interrupted backups. A backup that a rollout or firmware upgrade takes as one of its own steps is not included." }
     BackupCoverageDays:
       type: object
       description: The seven local dates that recent failures cover, both included

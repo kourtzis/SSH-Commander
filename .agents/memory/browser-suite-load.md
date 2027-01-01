@@ -35,3 +35,11 @@ If two workers are still not enough, repeat only the failed files with one worke
 **Why:** on 2027-01-01, with 20 to 30 percent steal, a two-worker run of the web unit tests took 22 minutes and 40 tests failed on unrelated pages. With one worker, 87 of the 88 tests in those files passed in 6 minutes.
 
 **How to apply:** read the exit line that the test command writes itself. A background task that ends with a log command reports success even when tests failed.
+
+## A new required reply field breaks the browser suite's mocked replies
+
+When a page starts to refuse replies without a new field, search the browser tests for the endpoint's URL path, not for the component or file name, and run the tests that match.
+
+**Why:** on 2027-01-01 a required field was added to the Coverage reply. All unit tests and the type check passed, but both browser tests for that page failed, because their mocked replies are plain JSON that nothing type-checks and the suite runs separately.
+
+**How to apply:** do this before finishing any change to a reply that the web app validates. A filter by test name at the three screen sizes takes under a minute.

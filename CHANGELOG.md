@@ -14,6 +14,14 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Coverage shows which devices already have a backup waiting or running
+
+- Each device in **Backups → Coverage** now says [**Backup waiting** or **Backup running**](README.md#back-up-devices-from-coverage) while the queue holds a backup for it. Before, Coverage showed only finished attempts, so after a start or a lost reply you could start the same backup twice.
+- The question before a start points out the selected devices that already have one. You can still start another.
+- After a start, or when no confirmation came back, the page reads Coverage again by itself, so the list and the next question show the new state. Reading Coverage still starts nothing and contacts no device.
+- Finished, failed, cancelled and interrupted backups are not shown as waiting or running. Backups that a staged rollout or a firmware upgrade takes as one of its own steps are not included.
+- `GET /api/backups/coverage` returns `openBackup` (`none`, `waiting` or `running`) for each device and nothing else about the queue. The same whole-fleet permission applies. Update the API and web app together. Until both are updated, **Coverage** can report itself as unavailable. No database changes.
+
 ### The dashboard says when device checks have stopped
 
 - **Dashboard → Needs Attention** and its **Outages** page now say **Device checks are late or have stopped**, with the time of the last one, when the newest check of any device is more than 15 minutes old. Before, a device that went offline after the checks stopped never appeared, so the dashboard could show 0 Outages as if everything were fine.

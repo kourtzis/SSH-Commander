@@ -5,7 +5,10 @@ import { sql } from "drizzle-orm";
 import type { BackupCoveragePage } from "@workspace/api-zod";
 
 const run = vi.hoisted(() => vi.fn());
-vi.mock("../src/lib/operations/queue.js", () => ({ queueBackups: run }));
+vi.mock("../src/lib/operations/queue.js", async (original) => ({
+  ...(await original<typeof import("../src/lib/operations/queue.js")>()),
+  queueBackups: run,
+}));
 vi.mock("../src/lib/logger.js", () => ({ childLogger: () => ({ warn: vi.fn() }) }));
 // Real guard, metadata queries, smart membership and history handlers.
 // Only synthetic evidence in a fresh, local socket-only database.
@@ -31,6 +34,7 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       groupRoutersTable: links,
       groupSubgroupsTable: edges,
       configBackupsTable: backups,
+      workQueue: queue,
     } = await import("@workspace/db");
     const { scopedGuard } = await import("../src/routes/scoped.js");
     const { default: routes } = await import("../src/routes/backups.js");
@@ -57,7 +61,7 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       const data = await res.json();
       if (path.startsWith("/coverage")) {
         expect(JSON.stringify(data)).not.toMatch(
-          /private-fixture|removed device|routerIp|content|errorMessage|sshUsername|smartRules|config_backups/i,
+          /private-fixture|removed device|routerIp|content|errorMessage|sshUsername|smartRules|config_backups|work_queue|runKey|endpoint|worker|heartbeat|"note"/i,
         );
         if (status !== 200) expect(data.overall).toBeUndefined();
       }
@@ -182,6 +186,107 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       for (const q of ["page=0", "page=1.5", "group=1a", "status=unknown", "page=1&page=2", "zone=Mars/Base", "zone=%2B03:00", "zone=", "zone=UTC&zone=CET"])
         await get(`/coverage?${q}`, 400);
       await get("/coverage?group=9999", 404);
+      // The queue. Another whole-fleet reader, with a request limit of their own.
+      const [watcher] = await db
+        .insert(usersTable)
+        .values({ username: "watcher", passwordHash: "unused", role: "operator" })
+        .returning();
+      who = watcher.id;
+      let serial = 0;
+      const ticket = (device: { id: number }, state: string, kind = "backup", runKey = `private-fixture-${serial++}`) => ({
+        kind,
+        runKey,
+        state,
+        routerId: device.id,
+        actorId: admin.id,
+        endpoint: "private-fixture",
+        note: "private-fixture",
+        worker: state === "active" ? "private-fixture" : null,
+        heartbeat: state === "active" ? new Date() : null,
+      });
+      const open = async (query = "") =>
+        Object.fromEntries(
+          (await coverage(query)).items.filter((i) => i.openBackup !== "none").map((i) => [i.id, i.openBackup]),
+        );
+      expect(await open()).toEqual({});
+      const tickets = await db
+        .insert(queue)
+        .values([
+          ticket(fleet[0], "queued"),
+          // From the daily schedule and from a runbook.
+          ticket(fleet[1], "blocked", "backup", "daily:2026-12-29"),
+          ticket(fleet[2], "delayed", "backup", "change:7:backup"),
+          ticket(fleet[3], "active"),
+          // One is running and the next one is waiting: running wins.
+          ticket(fleet[4], "queued"),
+          ticket(fleet[4], "active"),
+          ticket(fleet[4], "blocked"),
+          // Ended, whatever the outcome was.
+          ...["Saved", "Unchanged", "Backup failed", "Cancelled"].map((note, i) => ({
+            ...ticket(fleet[5 + i], "completed"),
+            note,
+          })),
+          ticket(fleet[9], "interrupted"),
+          // An interrupted one holds back the next, which is still waiting.
+          ticket(fleet[10], "interrupted"),
+          ticket(fleet[10], "blocked"),
+          // A finished one says nothing about the one after it.
+          ticket(fleet[11], "completed"),
+          ticket(fleet[11], "queued"),
+          // Other work on the device is not a backup.
+          ...["job", "upgrade", "terminal"].map((kind, i) => ticket(fleet[12 + i], "active", kind)),
+          ticket(fleet[15], "queued", "job"),
+          ticket({ id: 99999 }, "queued"),
+          ticket(fleet[27], "active"),
+        ])
+        .returning();
+      const records = () => db.select().from(queue).orderBy(queue.id);
+      const before = await records();
+      const states = {
+        ...Object.fromEntries([0, 1, 2, 10, 11].map((i) => [fleet[i].id, "waiting"])),
+        ...Object.fromEntries([3, 4].map((i) => [fleet[i].id, "running"])),
+      };
+      expect(await open()).toEqual(states);
+      expect(await open("?page=2")).toEqual({ [fleet[27].id]: "running" });
+      expect(await open(`?group=${child.id}`)).toEqual({ [a.id]: "waiting", [c.id]: "waiting" });
+      expect(await open("?status=overdue")).toEqual({ [b.id]: "waiting" });
+      // Only the state is returned, and it changes no count, order or filter.
+      const queued = await coverage();
+      expect(queued).toEqual({
+        ...first,
+        asOf: queued.asOf,
+        items: first.items.map((i) => ({ ...i, openBackup: states[i.id] ?? "none" })),
+      });
+      // Reading claims, wakes and recovers nothing, even if a worker is gone.
+      await db.update(queue).set({ heartbeat: new Date(0) }).where(sql`state='active'`);
+      expect(await open()).toEqual(states);
+      expect(await records()).toEqual(
+        before.map((row) => (row.state === "active" ? { ...row, heartbeat: new Date(0) } : row)),
+      );
+      // One backup from start to finish, and one that is interrupted instead.
+      const move = (state: string, where = sql`id=${tickets[0].id}`) => db.update(queue).set({ state }).where(where);
+      for (const [state, expected] of [
+        ["active", "running"],
+        ["completed", undefined],
+        ["active", "running"],
+        ["interrupted", undefined],
+      ] as const) {
+        await move(state);
+        expect((await open())[a.id], state).toBe(expected);
+      }
+      // The running one ends, and the two behind it are still waiting.
+      await move("completed", sql`router_id=${fleet[4].id} and state='active'`);
+      expect((await open())[fleet[4].id]).toBe("waiting");
+      who = scoped.id;
+      expect(await get("/coverage", 403)).toEqual({ error: "denied" });
+      who = watcher.id;
+      // A queue that cannot be read must not look like an empty one.
+      await db.execute(sql`alter table work_queue rename to unavailable_queue`);
+      await get("/coverage", 503);
+      await db.execute(sql`alter table unavailable_queue rename to work_queue`);
+      await db.delete(queue);
+      expect(await open()).toEqual({});
+      who = legacy.id;
       // Repeated failures. PostgreSQL places the attempts at exact local times,
       // so it checks the day boundaries that the API works out for itself.
       const athens = async (path = "") => coverage(`?zone=Europe/Athens${path}`);

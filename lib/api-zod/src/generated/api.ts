@@ -5413,7 +5413,7 @@ export const ListBackupsResponse = zod.object({
 });
 
 /**
- * Reads saved metadata only. Recent failures count failed attempts still saved for today and the six days before it, in the requested time zone. They are not a complete run log. Deleted attempts are missing, and an unchanged success only updates the last success, so the counts cannot show whether failures were consecutive. Devices are listed by name. With status overdue, those with the oldest lastSuccessAt come first, then by name. With status repeated, those with the most failedDays come first, then the most failedAttempts, then by name.
+ * Reads saved metadata and queue records only. It starts nothing and contacts no device. Recent failures count failed attempts still saved for today and the six days before it, in the requested time zone. They are not a complete run log. Deleted attempts are missing, and an unchanged success only updates the last success, so the counts cannot show whether failures were consecutive. Devices are listed by name. With status overdue, those with the oldest lastSuccessAt come first, then by name. With status repeated, those with the most failedDays come first, then the most failedAttempts, then by name.
  * @summary Read configuration backup coverage for the current inventory
  */
 export const getBackupCoverageQueryGroupRegExp = new RegExp(
@@ -5568,6 +5568,11 @@ export const GetBackupCoverageResponse = zod.object({
         .min(getBackupCoverageResponseItemsItemFailedDaysMin)
         .max(getBackupCoverageResponseItemsItemFailedDaysMax)
         .describe("Different local dates those attempts fell on"),
+      openBackup: zod
+        .enum(["none", "waiting", "running"])
+        .describe(
+          "Whether the queue still holds a backup of this device, read in the same snapshot. Running wins if another one is waiting. None covers finished, failed, cancelled and interrupted backups. A backup that a rollout or firmware upgrade takes as one of its own steps is not included.",
+        ),
     }),
   ),
 });

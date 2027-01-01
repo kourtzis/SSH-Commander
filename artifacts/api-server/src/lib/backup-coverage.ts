@@ -1,5 +1,5 @@
-import { sql } from "drizzle-orm";
-import { db } from "@workspace/db";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db, workQueue as q } from "@workspace/db";
 import { inventoryMembership } from "./inventory-membership.js";
 import {
   GetBackupCoverageResponse,
@@ -9,7 +9,7 @@ import {
 } from "@workspace/api-zod";
 import { coverageEvidence, recentFailures } from "./backup-freshness.js";
 import { recentDays } from "./recent-days.js";
-import type { Tx } from "./operations/queue.js";
+import { waiting, type Tx } from "./operations/queue.js";
 
 type Filters = Pick<BackupCoveragePage, "group" | "status" | "page"> & { zone: string };
 const blank = (): BackupCoverageCounts => ({
@@ -41,7 +41,7 @@ async function readCoverage(tx: Tx, { group, status, page, zone }: Filters) {
   requireComplete(Number.isFinite(+asOf));
   type Evidence = Omit<
     BackupCoverageDevice,
-    "lastSuccessAt" | "attemptAt" | "failedAttempts" | "failedDays"
+    "lastSuccessAt" | "attemptAt" | "failedAttempts" | "failedDays" | "openBackup"
   > & {
     lastSuccessAt: string | null;
     attemptAt: string | null;
@@ -51,6 +51,15 @@ async function readCoverage(tx: Tx, { group, status, page, zone }: Filters) {
   const { starts, ...days } = recentDays(asOf, zone);
   const recent = await tx.execute<{ id: number; attempts: number; days: number }>(recentFailures(starts));
   const failures = new Map(recent.rows.map((row) => [row.id, row]));
+  // Saved queue records only: nothing here claims, wakes or recovers work. An
+  // interrupted backup has stopped, so it is neither waiting nor running. Only
+  // this state leaves the query, never a run, an account, a worker or a note.
+  const open = await tx
+    .select({ id: q.routerId, running: sql<boolean>`bool_or(${q.state}='active')` })
+    .from(q)
+    .where(and(eq(q.kind, "backup"), inArray(q.state, [...waiting, "active"])))
+    .groupBy(q.routerId);
+  const openBackups = new Map(open.map((row) => [row.id, row.running ? "running" : "waiting"] as const));
   const { groupsByDevice, definitions } = await inventoryMembership(tx, rows.length, asOf);
   const counters = new Map(
     definitions.map((g) => [String(g.id), { key: String(g.id), name: g.name, counts: blank() }]),
@@ -68,6 +77,7 @@ async function readCoverage(tx: Tx, { group, status, page, zone }: Filters) {
       attemptAt: row.attemptAt === null ? null : new Date(row.attemptAt),
       failedAttempts: failures.get(row.id)?.attempts ?? 0,
       failedDays: failures.get(row.id)?.days ?? 0,
+      openBackup: openBackups.get(row.id) ?? ("none" as const),
     };
     // A failure cannot be saved for a device without any saved attempt.
     requireComplete(!device.failedAttempts || device.attemptAt !== null);
@@ -112,7 +122,7 @@ async function readCoverage(tx: Tx, { group, status, page, zone }: Filters) {
 }
 export function backupCoverage(filters: Filters) {
   // One read-only snapshot includes group links, live Smart Group facts,
-  // backup history and inventory. An error aborts the entire result.
+  // backup history, the queue and inventory. An error aborts the entire result.
   return db.transaction((tx) => readCoverage(tx, filters), {
     isolationLevel: "repeatable read",
     accessMode: "read only",

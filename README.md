@@ -153,7 +153,7 @@ Open **Fleet → Firmware inventory** or follow **Firmware inventory** from Upgr
 
 ### Configuration backup coverage
 
-Open **Maintenance → Backups → Coverage** as an administrator or an unrestricted operator. The same whole-fleet permission protects History and Coverage. Scoped operators cannot read either. **Refresh** reads saved metadata only. It does not contact devices, queue a capture, change retention or check the Windows database backup.
+Open **Maintenance → Backups → Coverage** as an administrator or an unrestricted operator. The same whole-fleet permission protects History and Coverage. Scoped operators cannot read either. **Refresh** reads saved metadata and queue records only. It does not contact devices, queue a capture, change retention or check the Windows database backup.
 
 - **Current** means the last successful capture is at most 24 elapsed hours old, including exactly 24 hours. **Overdue** means older than 24 hours. **Never backed up** means no successful version survives in history, including devices with only failed attempts. These match the dashboard’s backup rule. This is not a test of whether the configuration can be restored.
 - **Latest attempt failed** is separate. A device can be current and still have failed on the next attempt. Identical successful exports update the confirmation time on the retained version; that time counts for both freshness and latest attempt. Deleted or pruned attempts cannot appear.
@@ -166,12 +166,15 @@ Open **Maintenance → Backups → Coverage** as an administrator or an unrestri
 #### Back up devices from Coverage
 
 1. Select devices in the list, or **Select all** on the current page, and choose **Back up**.
-2. Check the names in the question. **Start backups** contacts these devices and saves their configuration. **Cancel** starts nothing.
-3. The page says when the backups were started. This does not mean that they worked: they run in the background and can wait in the queue. Choose **Refresh** to see new results.
+2. Check the names in the question. It points out devices that already have a backup waiting or running. If you start, they get another one. **Start backups** contacts these devices and saves their configuration. **Cancel** starts nothing.
+3. The page says when the backups were started. This does not mean that they worked: they run in the background and can wait in the queue. The list is read again by itself once after the request. Choose **Refresh** to update it later.
 
+- **Backup waiting** and **Backup running** under a device name mean that the queue held a backup for it when the list was read, whoever or whatever started it: a person, the daily schedule or a runbook. If one is running and another is waiting, the device says **Backup running**. Nothing else about the queue is shown.
+- A device without either label had no backup in the queue at that moment. That covers finished, failed, cancelled and interrupted backups, so it does not mean that the last one worked. After an interrupted backup, later ones for that device keep waiting until an administrator verifies it in **Operations**.
+- A backup that a staged rollout or a firmware upgrade takes as one of its own steps is not shown.
 - Changing the page, **Group**, **Status** or the account clears the selection. **Refresh** keeps it, except for devices that are no longer on the page.
 - **No backup was started** means the server refused the request, for example because a selected device was deleted. One deleted device refuses the whole request. Choose **Refresh**, check the selection and start again.
-- **We can’t tell if these backups started** means no confirmation came back. The page never sends the request again by itself. Choose **Refresh** and look for a later attempt before you start them again, because a second request backs up the same devices twice.
+- **We can’t tell if these backups started** means no confirmation came back. The page never sends the request again by itself. Choose **Refresh** and look for a backup that is waiting or running, or a later attempt, before you start them again, because a second request backs up the same devices twice.
 - The same permission as **Run Backup** in History applies, and each accepted request is in the audit log. Reading, filtering and paging Coverage never start a backup.
 
 Incomplete reads hide the totals. Reset the filters if a group was deleted, or refresh for a new snapshot. A read stops rather than truncating at 50,000 devices, 1,000 groups, 200,000 direct and nesting links, 2 million device–Smart Group pairs or 2 million membership traversal steps. Each query has a six-second limit. The coverage endpoint allows 45 requests per account per minute.
@@ -1231,7 +1234,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `DELETE` | `/api/routers/:id/host-key` | Clear pinned SSH host-key fingerprint (re-pin on next connect) |
 | `GET` | `/api/routers/uptime` | Bulk current uptime % + sparkline series for every device |
 | `GET` | `/api/backups?limit=50&offset=0` | Retained backup records without their content, newest first and then by ID. Optional `routerId`, `kind` (`manual`, `scheduled`, `pre_upgrade`) and `q`, literal text of up to 100 characters to find in the saved device name or address, or one complete record number (`42` or `#42`). `total` counts every match, so an empty `items` with a larger `total` means the offset is past the end. `limit` is at most 500 and defaults to 50 |
-| `GET` | `/api/backups/coverage` | Whole-fleet configuration backup totals and 25 matching devices per page. Optional `group` (`all`, `ungrouped` or group ID), `status` (`all`, `current`, `overdue`, `never`, `failed`, `repeated`), `page` (starts at 1) and IANA `zone` (defaults to UTC). `failedAttempts` and `failedDays` count saved failures between `days.first` and `days.last` in that zone. Sorted by name, except for `overdue` (oldest `lastSuccessAt`, then name) and `repeated` (most `failedDays`, then most `failedAttempts`, then name) |
+| `GET` | `/api/backups/coverage` | Whole-fleet configuration backup totals and 25 matching devices per page. Optional `group` (`all`, `ungrouped` or group ID), `status` (`all`, `current`, `overdue`, `never`, `failed`, `repeated`), `page` (starts at 1) and IANA `zone` (defaults to UTC). `failedAttempts` and `failedDays` count saved failures between `days.first` and `days.last` in that zone. `openBackup` says if the queue holds a backup for the device (`waiting` or `running`) or not (`none`). Sorted by name, except for `overdue` (oldest `lastSuccessAt`, then name) and `repeated` (most `failedDays`, then most `failedAttempts`, then name) |
 | `GET` | `/api/routers/:id/uptime?days=N` | Per-device daily uptime history |
 | `GET` | `/api/routers/:id/terminal` | Per-device terminal SSE stream (gated by `canTerminal`) |
 | `POST` | `/api/routers/:id/terminal/input` | Send input to per-device terminal (4 KiB cap) |

@@ -20,6 +20,8 @@ const device = z.object({
   latestFailed: z.boolean(),
   failedAttempts: count,
   failedDays: count.max(7),
+  // An older API does not send this. Silence would read as "nothing waiting".
+  openBackup: z.enum(["none", "waiting", "running"]),
 });
 // Seven dates, both ends included.
 const days = z

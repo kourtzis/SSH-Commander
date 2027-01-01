@@ -48,6 +48,7 @@ export * from "./backupCoverageCounts";
 export * from "./backupCoverageDays";
 export * from "./backupCoverageDevice";
 export * from "./backupCoverageDeviceFreshness";
+export * from "./backupCoverageDeviceOpenBackup";
 export * from "./backupCoverageGroup";
 export * from "./backupCoveragePage";
 export * from "./backupCoveragePageStatus";

@@ -11,7 +11,13 @@ import { cn, formatDate } from "@/lib/utils";
 import { completeSnapshot, selection, type CoverageSelection } from "@/lib/coverage-snapshot";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { BackupRequest, SelectDevice, SelectionToolbar, useCoverageBackup } from "./coverage-backup";
+import {
+  BackupRequest,
+  OpenBackup,
+  SelectDevice,
+  SelectionToolbar,
+  useCoverageBackup,
+} from "./coverage-backup";
 
 const labels = {
   all: "All devices",
@@ -153,6 +159,7 @@ function DeviceRow({
         <SelectDevice backup={request} device={row} />
         <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
           <p className="font-semibold">{row.name}</p>
+          <OpenBackup device={row} />
           <Link
             href={history}
             aria-label={`View backup history for ${row.name}`}
@@ -279,7 +286,14 @@ export function BackupCoverage({ viewerId }: { viewerId: number }) {
           </Button>
         )}
       </div>
-      <BackupRequest backup={backup} onDismiss={() => listHeading.current?.focus()} />
+      <BackupRequest
+        backup={backup}
+        onDismiss={() => {
+          // The list is read again after a request. Wait for it if it isn't back yet.
+          if (listHeading.current) listHeading.current.focus();
+          else moveToResults.current = report.isFetching;
+        }}
+      />
       {report.isFetching ? (
         <p role="status">Reading backup coverage…</p>
       ) : !data ? (

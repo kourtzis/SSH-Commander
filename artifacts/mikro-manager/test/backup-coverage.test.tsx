@@ -18,6 +18,7 @@ const first = {
   attemptAt,
   failedAttempts: 4,
   failedDays: 3,
+  openBackup: "none",
 };
 const rows = [
   first,
@@ -32,6 +33,7 @@ const rows = [
     attemptAt: null,
     failedAttempts: 0,
     failedDays: 0,
+    openBackup: "none",
   })),
 ];
 const overall = { total: 26, current: 1, never: 25, overdue: 0, failed: 1, repeated: 1 };
@@ -89,6 +91,9 @@ it("rejects missing, inconsistent and incomplete evidence instead of assuming co
     { items: [{ ...first, failedDays: 5 }, ...snapshot.items.slice(1)] },
     { items: [{ ...first, failedAttempts: 0 }, ...snapshot.items.slice(1)] },
     { items: [{ ...first, failedDays: undefined }, ...snapshot.items.slice(1)] },
+    // An API that does not say so has not said that nothing is waiting.
+    { items: [{ ...first, openBackup: undefined }, ...snapshot.items.slice(1)] },
+    { items: [{ ...first, openBackup: "interrupted" }, ...snapshot.items.slice(1)] },
   ]) {
     expect(completeSnapshot({ ...snapshot, ...change }, params)).toBeNull();
   }
@@ -433,6 +438,7 @@ function coverage() {
   const server = {
     answer: null as Answer | null,
     gone: new Set<number>(),
+    open: new Map<number, "waiting" | "running">(),
     reads: 0,
     runs: [] as unknown[],
     others: [] as string[],
@@ -448,6 +454,7 @@ function coverage() {
     if (opts?.method && opts.method !== "GET") server.others.push(url.pathname);
     server.reads++;
     const page = result(url.searchParams);
+    page.items = page.items.map((d) => ({ ...d, openBackup: server.open.get(d.id) ?? "none" }));
     if (!server.gone.size) return Response.json(page);
     // The same report, without the devices deleted since the last read.
     const left = rows.filter((d) => !server.gone.has(d.id));
@@ -667,3 +674,95 @@ it("says when no confirmation came back, and never sends the request again by it
   expect(server.runs).toHaveLength(unclear.length + 2);
   expect(server.others).toEqual([]);
 }, 30000);
+
+// What the list says about a device, apart from its name and saved attempts.
+const queueState = (name: string) => {
+  const row = [...document.querySelectorAll('ul[aria-label="Matching devices"] > li')].find(
+    (li) => li.querySelector("p")!.textContent === name,
+  )!;
+  return /Backup (waiting|running)/.exec(row.textContent!)?.[1];
+};
+const asked = () => [...dialog()!.querySelectorAll("li")].map((li) => li.textContent);
+
+it("says which devices have a backup waiting or running, and points them out before another one starts", async () => {
+  const { server } = coverage();
+  server.open.set(1, "running").set(3, "waiting").set(27, "waiting");
+  await wait(() => expect(text()).toContain("26 matching"));
+  expect(["East gateway", "West 1", "West 2"].map(queueState)).toEqual(["running", undefined, "waiting"]);
+  expect(text().match(/Backup (waiting|running)/g)).toHaveLength(2);
+  button("Next").click();
+  await wait(() => expect(text()).toContain("Page 2 of 2"));
+  button("Previous").click();
+  await wait(() => expect(text()).toContain("Page 1 of 2"));
+
+  // Devices without one are asked about as before.
+  await tick("West 1");
+  await ask("Back up 1 device");
+  expect(dialog()!.textContent).not.toMatch(/already|waiting or running/);
+  expect(asked()).toEqual(["West 1"]);
+  answer("Cancel").click();
+  await wait(() => expect(dialog()).toBeNull());
+
+  await tick("East gateway", "West 2");
+  await ask("Back up 3 devices");
+  const warning = "2 of these devices already have a backup waiting or running. If you start, they get another one.";
+  expect(dialog()!.textContent).toContain(warning);
+  // Screen readers hear it with the question, not only by reading the list.
+  expect(document.getElementById(dialog()!.getAttribute("aria-describedby")!)!.textContent).toContain(warning);
+  expect(asked()).toEqual(["East gatewayBackup running", "West 1", "West 2Backup waiting"]);
+
+  // The list can be read again under the question. Both must say the same.
+  server.open.delete(1);
+  await reads(server, () => window.dispatchEvent(new Event("visibilitychange")));
+  await wait(() => expect(asked()).toEqual(["East gateway", "West 1", "West 2Backup waiting"]));
+  expect(dialog()!.textContent).toContain("1 of these devices already has a backup waiting or running. If you start, it gets another one.");
+  await wait(() => expect(queueState("East gateway")).toBeUndefined());
+  // It is a warning. The operator can still start all of them.
+  expect(server.runs).toEqual([]);
+  answer("Start backups").click();
+  await wait(() => expect(text()).toContain("Backups started for 3 devices"));
+  expect(server.runs).toEqual([{ routerIds: [1, 2, 3] }]);
+  expect(server.others).toEqual([]);
+}, 20000);
+
+it("shows the new queue state after a start or a lost reply, so the same backup is not started twice", async () => {
+  const { server } = coverage();
+  // The request arrives both times. Only the second reply is lost.
+  for (const [device, id, reply, outcome] of [
+    ["West 1", 2, null, "Backups started for 1 device"],
+    ["West 2", 3, "lost", "We can’t tell if these backups started"],
+  ] as const) {
+    await tick(device);
+    expect(queueState(device)).toBeUndefined();
+    server.answer = reply;
+    server.open.set(id, "waiting");
+    await confirmStart("Back up 1 device", "Start backup");
+    await wait(() => expect(text()).toContain(outcome));
+    // Nobody chose Refresh.
+    await wait(() => expect(queueState(device)).toBe("waiting"));
+    await tick(device);
+    await ask("Back up 1 device");
+    expect(dialog()!.textContent).toContain(
+      "This device already has a backup waiting or running. If you start, it gets another one.",
+    );
+    answer("Cancel").click();
+    await wait(() => expect(dialog()).toBeNull());
+    box(device).click();
+    await wait(() => expect(ticked()).toEqual([]));
+  }
+  expect(server.runs).toEqual([{ routerIds: [2] }, { routerIds: [3] }]);
+  // Finished or interrupted: the server no longer reports either of them.
+  server.open.clear();
+  await reads(server, () => button("Refresh").click());
+  await wait(() => expect(["West 1", "West 2"].map(queueState)).toEqual([undefined, undefined]));
+  expect(text()).toContain("We can’t tell if these backups started");
+
+  // A refused request changed nothing, so the page is left as it was.
+  const before = server.reads;
+  await tick("West 3");
+  server.answer = Response.json({ error: "private-fixture" }, { status: 400 });
+  await confirmStart("Back up 1 device", "Start backup");
+  await wait(() => expect(text()).toContain("No backup was started"));
+  expect(server.reads).toBe(before);
+  expect(server.others).toEqual([]);
+}, 20000);
