@@ -1866,6 +1866,12 @@ export const GetFleetSummaryResponse = zod.object({
         .describe(
           "Only in the backups issue list. When true the time is when the device was added and not a capture",
         ),
+      outageStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
+        ),
     }),
   ),
   frequent: zod.array(
@@ -1888,6 +1894,12 @@ export const GetFleetSummaryResponse = zod.object({
         .optional()
         .describe(
           "Only in the backups issue list. When true the time is when the device was added and not a capture",
+        ),
+      outageStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
         ),
     }),
   ),
@@ -1912,6 +1924,12 @@ export const GetFleetSummaryResponse = zod.object({
         .describe(
           "Only in the backups issue list. When true the time is when the device was added and not a capture",
         ),
+      outageStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
+        ),
     }),
   ),
 });
@@ -1927,7 +1945,7 @@ export const SetFleetPreferencesResponse = zod.object({
 });
 
 /**
- * Newest first, except for backups. Those list the device with the oldest last successful capture first, then by name. Devices that were never backed up follow, by name.
+ * Newest first, except for backups and outages. Backups list the device with the oldest last successful capture first, then by name. Devices that were never backed up follow, by name. Outages list the device with the oldest open outage first, then by name. Devices without a recorded start follow, by name.
  * @summary Read 25 current issues of one kind
  */
 export const listFleetIssuesQueryOffsetMin = 0;
@@ -1972,6 +1990,12 @@ export const ListFleetIssuesResponse = zod.object({
         .optional()
         .describe(
           "Only in the backups issue list. When true the time is when the device was added and not a capture",
+        ),
+      outageStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
         ),
     }),
   ),
@@ -2029,6 +2053,12 @@ export const ListFleetInboxResponse = zod.object({
         .optional()
         .describe(
           "Only in the backups issue list. When true the time is when the device was added and not a capture",
+        ),
+      outageStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
         ),
     }),
   ),

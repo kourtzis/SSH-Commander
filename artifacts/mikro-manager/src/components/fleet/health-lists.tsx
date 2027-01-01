@@ -29,24 +29,41 @@ export const issues = {
 const info = {
   prompts: "Each device waiting on a job prompt. Open the job to respond.",
   outages:
-    "Devices that failed their latest SSH-port check. Open a device to check the time and outage history.",
+    "Devices that failed their latest SSH-port check. An outage starts at the first failed check. Open a device for its outage history.",
   failures: "Failed and partially successful jobs in the chosen period.",
   drift: "One result per device and baseline with differences.",
   backups: "Devices with no successful backup or no successful capture in 24 hours.",
   upgrades: "Device upgrade tasks that have not finished.",
 };
-// The server sends the overdue devices first and ranks them before paging, so a
-// page can hold either part or both.
-const overdue = {
-  title: "Overdue",
-  order: "Oldest last successful capture first, then name. Devices that were never backed up come after these.",
+// The server ranks backups and outages before paging, so a page can hold either
+// part of a list or both.
+const sections = {
+  overdue: {
+    title: "Overdue",
+    order:
+      "Oldest last successful capture first, then name. Devices that were never backed up come after these.",
+  },
+  neverBackedUp: {
+    title: "Never backed up",
+    order: "Sorted by name. The date shown is when the device was added, not a backup.",
+  },
+  started: {
+    title: "Outage start recorded",
+    order: "Oldest outage start first, then name. Devices with no recorded start come after these.",
+  },
+  noStart: {
+    title: "No recorded outage start",
+    order: "Sorted by name. Only the time of the latest check is known, not how long the device has been offline.",
+  },
 };
-const neverBackedUp = {
-  title: "Never backed up",
-  order: "Sorted by name. The date shown is when the device was added, not a backup.",
-};
-function BackupHeading({ never }: { never?: boolean }) {
-  const { title, order } = never ? neverBackedUp : overdue;
+// Only backups and outages have these fields. Every other list, and a server that
+// does not send them yet, stays without headings.
+function sectionOf(row?: FleetRecord) {
+  if (row?.neverBackedUp !== undefined) return row.neverBackedUp ? sections.neverBackedUp : sections.overdue;
+  if (row?.outageStartedAt !== undefined) return row.outageStartedAt ? sections.started : sections.noStart;
+  return undefined;
+}
+function SectionHeading({ title, order }: { title: string; order: string }) {
   return (
     <div className="space-y-1 p-2 not-first:pt-6">
       <h2 className="font-semibold">{title}</h2>
@@ -64,6 +81,10 @@ export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void 
     >
       <p className="break-words font-medium">{row.title}</p>
       <p className="text-sm break-words text-muted-foreground">
+        {row.outageStartedAt !== undefined &&
+          (row.outageStartedAt
+            ? `Outage started ${formatDate(row.outageStartedAt)} · `
+            : "Outage start not recorded · ")}
         {row.detail} · {formatDate(row.at)}
       </p>
     </Link>
@@ -120,15 +141,15 @@ export function AttentionList() {
             ) : (
               <>
                 {!data.items.length && <p className="pb-3">Nothing on this page.</p>}
-                {data.items.map((row, i) => (
-                  <Fragment key={row.key}>
-                    {/* Only backups have this mark. Every other list stays without headings. */}
-                    {row.neverBackedUp !== data.items[i - 1]?.neverBackedUp && (
-                      <BackupHeading never={row.neverBackedUp} />
-                    )}
-                    <RecordLink row={row} />
-                  </Fragment>
-                ))}
+                {data.items.map((row, i) => {
+                  const section = sectionOf(row);
+                  return (
+                    <Fragment key={row.key}>
+                      {section && section !== sectionOf(data.items[i - 1]) && <SectionHeading {...section} />}
+                      <RecordLink row={row} />
+                    </Fragment>
+                  );
+                })}
                 <Paging
                   total={data.total}
                   offset={offset}

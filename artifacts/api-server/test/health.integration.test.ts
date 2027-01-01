@@ -296,8 +296,67 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       for (const { items } of [inbox, failures]) {
         const times = items.map((i) => +new Date(i.at));
         expect(times).toEqual([...times].sort((x, y) => y - x));
-        expect(items.every((i) => !("neverBackedUp" in i))).toBe(true);
+        expect(items.every((i) => !("neverBackedUp" in i || "outageStartedAt" in i))).toBe(true);
       }
+      // Outages: the longest one first, before paging. Names, IDs and the latest
+      // checks all run against the saved starts.
+      await db.execute(sql`delete from routers`);
+      const noStart = await add(numbered("No start", 28), now);
+      const [oldest, second] = await add(["y", "z"], now);
+      const sameStart = await add(numbered("Same", 26), now);
+      const [lowerCase, upperCase] = await add(["SAME 30", "same 30"], now);
+      const [recovered] = await add(["Recovered"], now);
+      const began = new Date(+now - 3 * day);
+      const down = (device: typeof z, checkedAt: Date, ok = false) => ({ id: device.id, ok, checkedAt });
+      // Closed outages, one of them on a device that has no open one. None is a start.
+      const closed = [second, noStart[0], recovered];
+      await recordOutages(closed.map((device) => down(device, new Date(+now - 200 * day))));
+      await recordOutages(closed.map((device) => down(device, new Date(+now - 199 * day), true)));
+      await recordOutages([
+        ...[...sameStart, upperCase, lowerCase].map((device) => down(device, began)).reverse(),
+        down(second, new Date(+began - 1)),
+        down(oldest, new Date(+now - 90 * day)),
+      ]);
+      // A later failed check must not move the start.
+      await recordOutages([down(oldest, now)]);
+      const started = [oldest, second, ...sameStart, upperCase, lowerCase];
+      const offlineNow = [...started, ...noStart];
+      const starts = [new Date(+now - 90 * day), new Date(+began - 1), ...Array(28).fill(began)];
+      const checked = offlineNow.map((_, i) => new Date(+now - (offlineNow.length - i) * 1000));
+      await db.insert(reach).values(
+        [...offlineNow, recovered].map((device, i) => ({
+          routerId: device.id,
+          day: now.toISOString().slice(0, 10),
+          lastCheckedAt: checked[i] ?? now,
+          lastReachable: device === recovered,
+        })),
+      );
+      // The first page ends inside the tie, the second holds both parts and the
+      // third only devices without a recorded start. Every account sees the same.
+      for (const user of [a, admin]) {
+        actor = user.id;
+        const pages = [];
+        for (const offset of [0, 25, 50, 75]) {
+          const res = await api(`issues?kind=outages&days=7&offset=${offset}`);
+          pages.push((await res.json()) as Awaited<ReturnType<typeof fleetPage>>);
+        }
+        expect(pages.map((p) => [p.items.length, p.total])).toEqual([25, 25, 8, 0].map((n) => [n, 58]));
+        const rows = pages.flatMap((p) => p.items);
+        expect(rows.map((i) => i.href)).toEqual(offlineNow.map((r) => `/routers/${r.id}`));
+        expect(rows.map((i) => i.outageStartedAt && new Date(i.outageStartedAt))).toEqual(
+          offlineNow.map((_, i) => starts[i] ?? null),
+        );
+        expect(rows.map((i) => new Date(i.at))).toEqual(checked);
+        expect(rows.every((i) => i.detail === "Last check unreachable: 192.0.2.9")).toBe(true);
+        expect((await summary(user)).counts.outages).toBe(58);
+      }
+      // The inbox keeps the latest check first and is not told the start.
+      const outageInbox = await fleetPage(admin, true, { kind: "outages" });
+      expect(outageInbox.total).toBe(58);
+      expect(outageInbox.items.map((i) => i.href)).toEqual(
+        offlineNow.slice(-25).reverse().map((r) => `/routers/${r.id}`),
+      );
+      expect(outageInbox.items.every((i) => i.key.endsWith(":initial") && !("outageStartedAt" in i))).toBe(true);
     } finally {
       server.close();
       await pool.end();

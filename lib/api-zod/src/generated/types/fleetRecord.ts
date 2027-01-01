@@ -20,4 +20,6 @@ export interface FleetRecord {
   snoozedUntil?: string | null;
   /** Only in the backups issue list. When true the time is when the device was added and not a capture */
   neverBackedUp?: boolean;
+  /** Only in the outages issue list. First failed check of the open outage or null when no start was recorded */
+  outageStartedAt?: string | null;
 }

@@ -14,11 +14,17 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### The dashboard lists the longest outages first
+
+- **Dashboard → Needs Attention → Outages** now lists the device with the oldest open outage first, then by name. Before, the list followed the time of the latest check, which is nearly the same for every device, so a device that had been offline for a week could be on any page.
+- Each row shows when the outage started, next to the latest check. Devices whose latest check failed but that have no recorded start follow under their own **No recorded outage start** heading, sorted by name. No start time is guessed for them.
+- The order covers every page, and the page says which order is used. Counts, permissions, the other Needs Attention lists, snoozes and the alert inbox are unchanged. Update the API and web app together. Until the API is updated, the list keeps its old order and has no headings or start times. No database changes.
+
 ### The dashboard lists the longest-overdue backups first
 
 - **Dashboard → Needs Attention → Overdue backups** now lists the device with the oldest last successful capture first, then by name, in the same order as **Backups → Coverage**. Before, the newest came first, so the device that had waited longest was on the last page.
 - Devices that were never backed up now follow under their own **Never backed up** heading, sorted by name. The date shown for them is when the device was added, not a backup.
-- The order covers every page, and the page says which order is used. Counts, permissions, the other Needs Attention lists and the alert inbox are unchanged. Update the API and web app together. Until the API is updated, the list keeps its old order and has no headings. No database changes.
+- The order covers every page, and the page says which order is used. Counts, permissions and the alert inbox are unchanged. Update the API and web app together. Until the API is updated, the list keeps its old order and has no headings. No database changes.
 
 ## [3.16.0] - 2026-12-31
 

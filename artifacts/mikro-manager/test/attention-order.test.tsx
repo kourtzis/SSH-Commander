@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Route } from "wouter";
 import { AttentionList } from "@/components/fleet/health-lists";
+import { formatDate } from "@/lib/utils";
 
 const wait = (fn: () => void) => vi.waitFor(fn, { interval: 20, timeout: 4000 });
 const text = () => document.querySelector("main")?.textContent ?? "";
@@ -14,7 +15,11 @@ const button = (name: string) =>
 const byAge = "Oldest last successful capture first, then name.";
 const byName = "Sorted by name. The date shown is when the device was added, not a backup.";
 
-type Row = { title: string; at: string; neverBackedUp?: boolean };
+const byStart = "Oldest outage start first, then name. Devices with no recorded start come after these.";
+const unknownStart =
+  "Sorted by name. Only the time of the latest check is known, not how long the device has been offline.";
+
+type Row = { title: string; at: string; neverBackedUp?: boolean; outageStartedAt?: string | null };
 let root: Root;
 let requests: string[];
 function open(path: string, rows: Row[]) {
@@ -28,7 +33,12 @@ function open(path: string, rows: Row[]) {
     const items = rows.slice(offset, offset + 25).map((row, i) => ({
       key: `${kind}:${offset + i}`,
       kind,
-      detail: row.neverBackedUp ? "No successful backup · added" : "Last successful backup",
+      detail:
+        kind === "outages"
+          ? "Last check unreachable: 192.0.2.9"
+          : row.neverBackedUp
+            ? "No successful backup · added"
+            : "Last successful backup",
       href: "/backups?device=1",
       ...row,
     }));
@@ -81,14 +91,46 @@ it("says which order is used and separates devices that were never backed up on 
   expect(requests).toEqual([0, 25, 50].map((offset) => `kind=backups&days=7&offset=${offset}`));
 });
 
+it("shows each outage start and separates devices without one on every page", async () => {
+  const checkedAt = "2026-06-01T12:00:00Z";
+  const offline = (title: string, n: number, start: (i: number) => string | null): Row[] =>
+    Array.from({ length: n }, (_, i) => ({ title: `${title} ${i + 1}`, at: checkedAt, outageStartedAt: start(i) }));
+  const rows = [
+    ...offline("Down", 27, (i) => new Date(2026, 0, i + 1, 8, 30).toISOString()),
+    ...offline("Unknown", 25, () => null),
+  ];
+  const lines = () => [...document.querySelectorAll("main a > p:last-child")].map((el) => el.textContent);
+  const check = `Last check unreachable: 192.0.2.9 · ${formatDate(checkedAt)}`;
+  open("/attention/outages?days=7", rows);
+  await wait(() => expect(text()).toContain("Outages (52)"));
+  expect(outline()).toEqual(["Outage start recorded", ...titles(rows, 0, 25)]);
+  expect(text()).toContain(byStart);
+  expect(text()).not.toContain(unknownStart);
+  expect(lines()[0]).toBe(`Outage started Jan 1, 2026 08:30:00 · ${check}`);
+  button("Next").click();
+  await wait(() => expect(text()).toContain("26–50 of 52"));
+  expect(outline()).toEqual(["Outage start recorded", "Down 26", "Down 27", "No recorded outage start", ...titles(rows, 27, 50)]);
+  expect(text()).toContain(unknownStart);
+  // Only the two devices with a saved start get one. The rest never borrow the check time.
+  expect(lines()).toEqual([
+    `Outage started Jan 26, 2026 08:30:00 · ${check}`,
+    `Outage started Jan 27, 2026 08:30:00 · ${check}`,
+    ...Array(23).fill(`Outage start not recorded · ${check}`),
+  ]);
+  button("Next").click();
+  await wait(() => expect(text()).toContain("51–52 of 52"));
+  expect(outline()).toEqual(["No recorded outage start", "Unknown 24", "Unknown 25"]);
+  expect(text()).not.toContain(byStart);
+});
+
 it("describes no order that the server did not send", async () => {
   const plain = late(2).map(({ title, at }) => ({ title, at }));
-  // Another kind, and a server from before this order existed.
-  for (const kind of ["outages", "backups"]) {
+  // Another kind, and a server from before these orders existed.
+  for (const kind of ["failures", "outages", "backups"]) {
     open(`/attention/${kind}?days=7`, plain);
     await wait(() => expect(text()).toContain("(2)"));
     expect(outline()).toEqual(titles(plain));
-    expect(text()).not.toMatch(/capture first|Sorted by name/);
+    expect(text()).not.toMatch(/first, then name|Sorted by name|Outage start/);
     root.unmount();
     document.body.replaceChildren();
   }
