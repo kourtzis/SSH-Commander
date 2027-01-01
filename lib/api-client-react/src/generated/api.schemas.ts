@@ -1326,6 +1326,8 @@ export interface FleetRecord {
   neverBackedUp?: boolean;
   /** Only in the outages issue list. First failed check of the open outage or null when no start was recorded */
   outageStartedAt?: string | null;
+  /** Only in the drift issue list. First check that found the current difference or null when no start was recorded */
+  driftStartedAt?: string | null;
 }
 
 export interface FleetPage {

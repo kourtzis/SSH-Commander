@@ -39,6 +39,7 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       goldenConfigsTable: gold,
       driftResultsTable: drift,
       routerGroupsTable: groups,
+      groupRoutersTable: links,
     } = await import("@workspace/db");
     const { summary, receipt, savePreferences, fleetPage, kinds } =
       await import("../src/lib/fleet-insights.js");
@@ -296,7 +297,9 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       for (const { items } of [inbox, failures]) {
         const times = items.map((i) => +new Date(i.at));
         expect(times).toEqual([...times].sort((x, y) => y - x));
-        expect(items.every((i) => !("neverBackedUp" in i || "outageStartedAt" in i))).toBe(true);
+        expect(items.every((i) => !("neverBackedUp" in i || "outageStartedAt" in i || "driftStartedAt" in i))).toBe(
+          true,
+        );
       }
       // Outages: the longest one first, before paging. Names, IDs and the latest
       // checks all run against the saved starts.
@@ -357,7 +360,81 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
         offlineNow.slice(-25).reverse().map((r) => `/routers/${r.id}`),
       );
       expect(outageInbox.items.every((i) => i.key.endsWith(":initial") && !("outageStartedAt" in i))).toBe(true);
+      // Configuration drift: the difference that was found first, before paging.
+      // Names, IDs and the latest checks all run against the saved starts.
+      await db.delete(drift);
+      const [group2] = await db.insert(groups).values({ name: `${prefix}-2` }).returning();
+      const [baseline2] = await db
+        .insert(gold)
+        .values({ name: `${prefix}-2`, groupId: group2.id, content: "set name=standard" })
+        .returning();
+      // One device differs from both baselines. Only the baseline ID separates those.
+      const longest = [new Date(+now - 90 * day), new Date(+began - 1)];
+      const differs = [
+        ...[oldest, second].map((device, i) => ({ device, start: longest[i] as Date | null })),
+        ...[...sameStart, upperCase, lowerCase].map((device) => ({ device, start: began })),
+        ...noStart.map((device) => ({ device, start: null })),
+      ].flatMap(({ device, start }) =>
+        (device === sameStart[0] ? [baseline, baseline2] : [baseline]).map((base) => ({
+          goldenConfigId: base.id,
+          routerId: device.id,
+          routerName: device.name,
+          routerIp: device.ipAddress,
+          inSync: false,
+          incidentStartedAt: start as Date | null,
+        })),
+      );
+      const seenAt = differs.map((_, i) => new Date(+now - (differs.length - i) * 1000));
+      await db.insert(drift).values([
+        ...differs.map((row, i) => ({ ...row, checkedAt: seenAt[i] })).reverse(),
+        { ...differs[0], routerId: recovered.id, routerName: recovered.name, inSync: true },
+      ]);
+      const issueKey = (row: { goldenConfigId: number; routerId: number }) =>
+        `drift:${row.goldenConfigId}:${row.routerId}`;
+      const readDrift = async (offset: number) =>
+        (await (await api(`issues?kind=drift&days=7&offset=${offset}`)).json()) as Awaited<
+          ReturnType<typeof fleetPage>
+        >;
+      for (const user of [a, admin]) {
+        actor = user.id;
+        const pages = [await readDrift(0), await readDrift(25), await readDrift(50), await readDrift(75)];
+        expect(pages.map((p) => [p.items.length, p.total])).toEqual([25, 25, 9, 0].map((n) => [n, 59]));
+        const rows = pages.flatMap((p) => p.items);
+        expect(rows.map((i) => i.key)).toEqual(differs.map(issueKey));
+        // A difference without a saved start says so and never borrows the check time.
+        expect(rows.map((i) => i.driftStartedAt && new Date(i.driftStartedAt))).toEqual(
+          differs.map((row) => row.incidentStartedAt),
+        );
+        expect(rows.map((i) => new Date(i.at))).toEqual(seenAt);
+        expect((await summary(user)).counts.drift).toBe(59);
+      }
+      // The inbox keeps the latest check first and is not told the start.
+      const driftInbox = await fleetPage(admin, true, { kind: "drift" });
+      expect(driftInbox.total).toBe(59);
+      expect(driftInbox.items.map((i) => i.key)).toEqual(differs.slice(-25).reverse().map(issueKey));
+      expect(driftInbox.items.every((i) => !("driftStartedAt" in i))).toBe(true);
+      // Devices that one check finds have the same start, so they sort by name,
+      // although it handles them one by one in the opposite order.
+      await db.delete(drift);
+      const together = await add(numbered("Found", 9), now);
+      await db.insert(links).values(together.map((r) => ({ groupId: group2.id, routerId: r.id })).reverse());
+      await db
+        .insert(backups)
+        .values(together.map((device) => ({ ...save(device, now), content: "set name=branch" })));
+      vi.spyOn(await import("../src/lib/alerts.js"), "emitAlert").mockResolvedValue(undefined);
+      const { runDriftCheckForGolden } = await import("../src/lib/drift-check.js");
+      const { results } = await runDriftCheckForGolden(baseline2);
+      expect(new Set(results.map((r) => +r.incidentStartedAt!)).size).toBe(1);
+      const found = await readDrift(0);
+      expect(found.items.map((i) => i.title)).toEqual(together.map((r) => r.name));
+      // The inbox order still follows the time at which each device was compared.
+      expect(+results.at(-1)!.checkedAt).toBeGreaterThan(+results[0].checkedAt);
+      const byCheck = [...results].sort((x, y) => +y.checkedAt - +x.checkedAt || (issueKey(x) < issueKey(y) ? -1 : 1));
+      expect((await fleetPage(admin, true, { kind: "drift" })).items.map((i) => i.key)).toEqual(
+        byCheck.map(issueKey),
+      );
     } finally {
+      vi.restoreAllMocks();
       server.close();
       await pool.end();
       vi.unstubAllEnvs();

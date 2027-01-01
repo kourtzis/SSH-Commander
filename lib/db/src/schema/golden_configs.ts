@@ -39,6 +39,10 @@ export const driftResultsTable = pgTable("drift_results", {
   // Together with the stable result row ID, distinguishes an incident
   // from a recheck of the same diff. Legacy results start at revision 0.
   incidentRevision: integer("incident_revision"),
+  // The check that first found this incident. NULL when in sync, or when the
+  // incident predates this column. No default and no backfill: never use
+  // checked_at as a start.
+  incidentStartedAt: timestamp("incident_started_at", { withTimezone: true }),
   // NULL means that the comparison predates provenance tracking. Never
   // infer a version from the baseline's current revision or timestamps.
   baselineRevision: integer("baseline_revision"),

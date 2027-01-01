@@ -177,6 +177,8 @@ const { Client } = require('pg');
     \"ALTER TABLE golden_configs ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1\",
     \"ALTER TABLE drift_results ADD COLUMN IF NOT EXISTS baseline_revision integer\",
     \"ALTER TABLE drift_results ADD COLUMN IF NOT EXISTS section_hints text[]\",
+    // No default or backfill: the start of an existing difference is unknown.
+    \"ALTER TABLE drift_results ADD COLUMN IF NOT EXISTS incident_started_at timestamptz\",
     \"CREATE TABLE IF NOT EXISTS golden_revisions (\
       id serial PRIMARY KEY, baseline_id integer NOT NULL, revision integer NOT NULL,\
       name text NOT NULL, group_id integer NOT NULL, group_name text NOT NULL,\

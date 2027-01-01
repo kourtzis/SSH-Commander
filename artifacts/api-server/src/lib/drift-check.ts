@@ -23,6 +23,13 @@ const log = childLogger("drift-check");
 type GoldenRow = typeof goldenConfigsTable.$inferSelect;
 type DriftResultRow = typeof driftResultsTable.$inferSelect;
 
+// Compares the previous committed verdict with the new one within the upsert.
+// Ignore the patch's display labels (notably backup #) before the first hunk.
+// A recovery followed by the very same difference is a new incident.
+const newIncident = sql`(drift_results.in_sync or
+  substring(drift_results.diff from position(E'\\n@@ ' in drift_results.diff))
+  is distinct from substring(excluded.diff from position(E'\\n@@ ' in excluded.diff)))`;
+
 export interface DriftCheckSummary {
   results: DriftResultRow[];
   checked: number;
@@ -50,6 +57,9 @@ export async function runDriftCheckForGolden(requested: GoldenRow): Promise<Drif
     if (golden.revision === 1) await archiveVerdicts(tx, golden.id, true);
     const goldenNorm = normalizeForCompare(golden.content, golden.ignorePatterns ?? []);
     const results: DriftResultRow[] = [];
+    // One start for every incident that this check finds, so that the devices
+    // tie and sort by name. checkedAt stays per device, as the inbox sorts on it.
+    const foundAt = new Date();
     let drifted = 0;
     let skipped = 0;
 
@@ -92,6 +102,7 @@ export async function runDriftCheckForGolden(requested: GoldenRow): Promise<Drif
           addedLines: cmp.addedLines,
           removedLines: cmp.removedLines,
           diff: cmp.inSync ? null : cmp.diff,
+          incidentStartedAt: cmp.inSync ? null : foundAt,
           checkedAt: new Date(),
         })
         .onConflictDoUpdate({
@@ -106,16 +117,15 @@ export async function runDriftCheckForGolden(requested: GoldenRow): Promise<Drif
             addedLines: cmp.addedLines,
             removedLines: cmp.removedLines,
             diff: cmp.inSync ? null : cmp.diff,
-            // Use the previous committed verdict within the upsert. Ignore the
-            // patch's display labels (notably backup #) before the first hunk.
-            // A recovery followed by the very same difference is a new incident.
             incidentRevision: sql`case
           when excluded.in_sync then drift_results.incident_revision
-          when drift_results.in_sync or
-            substring(drift_results.diff from position(E'\\n@@ ' in drift_results.diff))
-            is distinct from substring(excluded.diff from position(E'\\n@@ ' in excluded.diff))
-          then coalesce(drift_results.incident_revision, 0) + 1
+          when ${newIncident} then coalesce(drift_results.incident_revision, 0) + 1
           else drift_results.incident_revision end`,
+            // A recheck keeps the saved start, also when none was recorded.
+            incidentStartedAt: sql`case
+          when excluded.in_sync then null
+          when ${newIncident} then excluded.incident_started_at
+          else drift_results.incident_started_at end`,
             checkedAt: new Date(),
           },
         })

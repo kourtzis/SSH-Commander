@@ -1872,6 +1872,12 @@ export const GetFleetSummaryResponse = zod.object({
         .describe(
           "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
         ),
+      driftStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the drift issue list. First check that found the current difference or null when no start was recorded",
+        ),
     }),
   ),
   frequent: zod.array(
@@ -1900,6 +1906,12 @@ export const GetFleetSummaryResponse = zod.object({
         .nullish()
         .describe(
           "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
+        ),
+      driftStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the drift issue list. First check that found the current difference or null when no start was recorded",
         ),
     }),
   ),
@@ -1930,6 +1942,12 @@ export const GetFleetSummaryResponse = zod.object({
         .describe(
           "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
         ),
+      driftStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the drift issue list. First check that found the current difference or null when no start was recorded",
+        ),
     }),
   ),
 });
@@ -1945,7 +1963,7 @@ export const SetFleetPreferencesResponse = zod.object({
 });
 
 /**
- * Newest first, except for backups and outages. Backups list the device with the oldest last successful capture first, then by name. Devices that were never backed up follow, by name. Outages list the device with the oldest open outage first, then by name. Devices without a recorded start follow, by name.
+ * Newest first, except for backups, outages and drift. Backups list the device with the oldest last successful capture first, then by name. Devices that were never backed up follow, by name. Outages list the device with the oldest open outage first, then by name. Devices without a recorded start follow, by name. Drift lists the difference that was found first at the top, then by name. Differences without a recorded start follow, by name.
  * @summary Read 25 current issues of one kind
  */
 export const listFleetIssuesQueryOffsetMin = 0;
@@ -1996,6 +2014,12 @@ export const ListFleetIssuesResponse = zod.object({
         .nullish()
         .describe(
           "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
+        ),
+      driftStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the drift issue list. First check that found the current difference or null when no start was recorded",
         ),
     }),
   ),
@@ -2059,6 +2083,12 @@ export const ListFleetInboxResponse = zod.object({
         .nullish()
         .describe(
           "Only in the outages issue list. First failed check of the open outage or null when no start was recorded",
+        ),
+      driftStartedAt: zod
+        .string()
+        .nullish()
+        .describe(
+          "Only in the drift issue list. First check that found the current difference or null when no start was recorded",
         ),
     }),
   ),

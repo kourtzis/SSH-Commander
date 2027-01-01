@@ -20,9 +20,18 @@ const byName = "Sorted by name. The date shown is when the device was added, not
 const byStart = "Oldest outage start first, then name. Devices with no recorded start come after these.";
 const unknownStart =
   "Sorted by name. Only the time of the latest check is known, not when the outage started.";
+const byDrift = "Oldest drift start first, then name. Differences with no recorded start come after these.";
+const unknownDrift =
+  "Sorted by name. These differences were found before start times were saved. Only the time of the latest check is known.";
 const notChecked = "Not checked in the last 15 minutes. The device may be back online.";
 
-type Row = { title: string; at: string; neverBackedUp?: boolean; outageStartedAt?: string | null };
+type Row = {
+  title: string;
+  at: string;
+  neverBackedUp?: boolean;
+  outageStartedAt?: string | null;
+  driftStartedAt?: string | null;
+};
 let root: Root;
 let requests: string[];
 function open(path: string, rows: Row[]) {
@@ -39,9 +48,11 @@ function open(path: string, rows: Row[]) {
       detail:
         kind === "outages"
           ? "Last check unreachable: 192.0.2.9"
-          : row.neverBackedUp
-            ? "No successful backup · added"
-            : "Last successful backup",
+          : kind === "drift"
+            ? "Branch · Revision 2 · Configuration differs"
+            : row.neverBackedUp
+              ? "No successful backup · added"
+              : "Last successful backup",
       href: "/backups?device=1",
       ...row,
     }));
@@ -128,6 +139,46 @@ it("shows each outage start and separates devices without one on every page", as
   expect(outline()).toEqual(["No recorded outage start", "Unknown 24", "Unknown 25"]);
   expect(text()).not.toContain(byStart);
   expect(text()).not.toContain("Not checked");
+});
+
+it("shows when each difference was first found and separates those without a start on every page", async () => {
+  const checkedAt = "2026-06-01T12:00:00Z";
+  const differs = (title: string, n: number, start: (i: number) => string | null): Row[] =>
+    Array.from({ length: n }, (_, i) => ({ title: `${title} ${i + 1}`, at: checkedAt, driftStartedAt: start(i) }));
+  const rows = [
+    ...differs("Drifted", 27, (i) => new Date(2026, 0, i + 1, 8, 30).toISOString()),
+    ...differs("Unknown", 25, () => null),
+  ];
+  const lines = () => [...document.querySelectorAll("main a > p:last-child")].map((el) => el.textContent);
+  const check = `Branch · Revision 2 · Configuration differs · Latest check ${formatDate(checkedAt)}`;
+  open("/attention/drift?days=7", rows);
+  await wait(() => expect(text()).toContain("Configuration drift (52)"));
+  expect(outline()).toEqual(["Drift start recorded", ...titles(rows, 0, 25)]);
+  expect(text()).toContain("The start is the first check that found the current difference.");
+  expect(text()).toContain(byDrift);
+  expect(text()).not.toContain(unknownDrift);
+  expect(lines()[0]).toBe(`Drift started Jan 1, 2026 08:30:00 · ${check}`);
+  button("Next").click();
+  await wait(() => expect(text()).toContain("26–50 of 52"));
+  expect(outline()).toEqual([
+    "Drift start recorded",
+    "Drifted 26",
+    "Drifted 27",
+    "No recorded drift start",
+    ...titles(rows, 27, 50),
+  ]);
+  expect(text()).toContain(unknownDrift);
+  // Only the two devices with a saved start get one. The rest never borrow the check time.
+  expect(lines()).toEqual([
+    `Drift started Jan 26, 2026 08:30:00 · ${check}`,
+    `Drift started Jan 27, 2026 08:30:00 · ${check}`,
+    ...Array(23).fill(`Drift start not recorded · ${check}`),
+  ]);
+  button("Next").click();
+  await wait(() => expect(text()).toContain("51–52 of 52"));
+  expect(outline()).toEqual(["No recorded drift start", "Unknown 24", "Unknown 25"]);
+  expect(text()).not.toContain(byDrift);
+  expect(text()).not.toMatch(/Outage|Not checked/);
 });
 
 it("counts a check as stale only when it is older than 15 minutes", () => {
@@ -228,11 +279,11 @@ it("uses the same limit on the device page", async () => {
 it("describes no order that the server did not send", async () => {
   const plain = late(2).map(({ title, at }) => ({ title, at }));
   // Another kind, and a server from before these orders existed.
-  for (const kind of ["failures", "outages", "backups"]) {
+  for (const kind of ["failures", "outages", "drift", "backups"]) {
     open(`/attention/${kind}?days=7`, plain);
     await wait(() => expect(text()).toContain("(2)"));
     expect(outline()).toEqual(titles(plain));
-    expect(text()).not.toMatch(/first, then name|Sorted by name|Outage start|Not checked/);
+    expect(text()).not.toMatch(/first, then name|Sorted by name|Outage start|Drift start|Latest check|Not checked/);
     root.unmount();
     document.body.replaceChildren();
   }

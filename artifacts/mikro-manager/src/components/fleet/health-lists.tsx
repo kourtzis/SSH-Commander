@@ -31,11 +31,12 @@ const info = {
   outages:
     "Devices that failed their latest SSH-port check. An outage starts at the first failed check. Open a device for its outage history.",
   failures: "Failed and partially successful jobs in the chosen period.",
-  drift: "One result per device and baseline with differences.",
+  drift:
+    "One result per device and baseline with differences. The start is the first check that found the current difference. It is set again when the difference or the baseline changes.",
   backups: "Devices with no successful backup or no successful capture in 24 hours.",
   upgrades: "Device upgrade tasks that have not finished.",
 };
-// The server ranks backups and outages before paging, so a page can hold either
+// The server ranks backups, outages and drift before paging, so a page can hold either
 // part of a list or both.
 const sections = {
   overdue: {
@@ -55,12 +56,23 @@ const sections = {
     title: "No recorded outage start",
     order: "Sorted by name. Only the time of the latest check is known, not when the outage started.",
   },
+  driftStarted: {
+    title: "Drift start recorded",
+    order: "Oldest drift start first, then name. Differences with no recorded start come after these.",
+  },
+  noDriftStart: {
+    title: "No recorded drift start",
+    order:
+      "Sorted by name. These differences were found before start times were saved. Only the time of the latest check is known.",
+  },
 };
-// Only backups and outages have these fields. Every other list, and a server that
+// Only backups, outages and drift have these fields. Every other list, and a server that
 // does not send them yet, stays without headings.
 function sectionOf(row?: FleetRecord) {
   if (row?.neverBackedUp !== undefined) return row.neverBackedUp ? sections.neverBackedUp : sections.overdue;
   if (row?.outageStartedAt !== undefined) return row.outageStartedAt ? sections.started : sections.noStart;
+  if (row?.driftStartedAt !== undefined)
+    return row.driftStartedAt ? sections.driftStarted : sections.noDriftStart;
   return undefined;
 }
 function SectionHeading({ title, order }: { title: string; order: string }) {
@@ -85,7 +97,12 @@ export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void 
           (row.outageStartedAt
             ? `Outage started ${formatDate(row.outageStartedAt)} · `
             : "Outage start not recorded · ")}
-        {row.detail} · {formatDate(row.at)}
+        {row.driftStartedAt !== undefined &&
+          (row.driftStartedAt
+            ? `Drift started ${formatDate(row.driftStartedAt)} · `
+            : "Drift start not recorded · ")}
+        {row.detail} · {row.driftStartedAt !== undefined && "Latest check "}
+        {formatDate(row.at)}
       </p>
       {/* Only the outages list has this field. Its time is the latest SSH-port check. */}
       {row.outageStartedAt !== undefined && isStaleCheck(row.at) && (

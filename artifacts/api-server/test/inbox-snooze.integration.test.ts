@@ -263,7 +263,16 @@ it.skipIf(!process.env.SNOOZE_TEST_DB)(
           });
         await runDriftCheckForGolden(baseline);
       };
+      // The start of the incident, and the latest check that confirmed it.
+      const verdict = async () => {
+        const [row] = await db.select().from(verdicts).where(eq(verdicts.goldenConfigId, baseline.id));
+        return { start: row.incidentStartedAt && +row.incidentStartedAt, checked: +row.checkedAt };
+      };
+      const firstCheck = Date.now();
       await check("set name=branch");
+      const found = await verdict();
+      expect(found.start).toBeGreaterThanOrEqual(firstCheck);
+      expect(found.start).toBeLessThanOrEqual(found.checked);
       // Simulate an existing installation with a live, unversioned result.
       // Archiving it must not mint a new incident for an unchanged patch.
       await db.update(verdicts).set({baselineRevision:null,sectionHints:null}).where(eq(verdicts.goldenConfigId,baseline.id));
@@ -279,7 +288,13 @@ it.skipIf(!process.env.SNOOZE_TEST_DB)(
       });
       await api("receipts", { key: drift.key, action: "reopen" });
       const driftReminder = await api("snooze", reminder(drift, 240));
-      await db.update(verdicts).set({baselineRevision:null}).where(eq(verdicts.goldenConfigId,baseline.id));
+      // Neither a recheck nor a newer capture of the same difference moves the start.
+      await check("set name=branch");
+      const again = await verdict();
+      expect(again.start).toBe(found.start);
+      expect(again.checked).toBeGreaterThan(found.checked);
+      // A difference from before starts were saved stays without one.
+      await db.update(verdicts).set({baselineRevision:null,incidentStartedAt:null}).where(eq(verdicts.goldenConfigId,baseline.id));
       await check();
       expect(await db.select().from(evidence).where(eq(evidence.baselineId,baseline.id))).toHaveLength(1);
       await check("set name=branch");
@@ -289,19 +304,32 @@ it.skipIf(!process.env.SNOOZE_TEST_DB)(
         seen: true,
         ...driftReminder,
       });
+      expect((await verdict()).start).toBeNull();
       await check("set name=changed");
+      const other = await verdict();
+      expect(other.start).toBeGreaterThan(again.checked);
       const changed = (await api("inbox?kind=drift")).items[0];
       expect(changed.occurrence).not.toBe(drift.occurrence);
       expect(changed.seen).toBe(true);
       await api("snooze", reminder(drift), 404);
       await api("snooze", reminder(changed));
       await check(baseline.content);
+      expect((await verdict()).start).toBeNull();
       expect((await api("inbox?kind=drift&filter=snoozed")).total).toBe(0);
       expect((await api("inbox?kind=drift")).total).toBe(0);
       await check("set name=changed");
       const recurrence = (await api("inbox?kind=drift")).items[0];
       expect(recurrence.occurrence).not.toBe(changed.occurrence);
       expect(recurrence.snoozedUntil).toBeNull();
+      const returned = await verdict();
+      expect(returned.start).toBeGreaterThan(other.checked);
+      // A new baseline revision is a new incident, so it also has a new start.
+      const { propose } = await import("../src/lib/baseline-history.js");
+      const edit = { expectedRevision: 1, name: "Renamed", reason: "New name" };
+      const { row: revised } = await propose(baseline.id, edit, admin, true);
+      await runDriftCheckForGolden(revised!);
+      expect((await verdict()).start).toBeGreaterThan(returned.checked);
+      expect((await api("inbox?kind=drift")).items[0].occurrence).not.toBe(recurrence.occurrence);
       await db.insert(accessRules).values({ userId: a.id, grants: [] });
       await api("inbox?filter=snoozed", undefined, 403);
       await api("snooze", reminder(replacement.items[0]), 403);

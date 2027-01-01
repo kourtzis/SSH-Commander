@@ -319,7 +319,7 @@ paths:
       operationId: listFleetIssues
       tags: [health]
       summary: Read 25 current issues of one kind
-      description: Newest first, except for backups and outages. Backups list the device with the oldest last successful capture first, then by name. Devices that were never backed up follow, by name. Outages list the device with the oldest open outage first, then by name. Devices without a recorded start follow, by name.
+      description: Newest first, except for backups, outages and drift. Backups list the device with the oldest last successful capture first, then by name. Devices that were never backed up follow, by name. Outages list the device with the oldest open outage first, then by name. Devices without a recorded start follow, by name. Drift lists the difference that was found first at the top, then by name. Differences without a recorded start follow, by name.
       parameters:
         - { name: kind, in: query, required: true, schema: { type: string, enum: [prompts, outages, failures, drift, backups, upgrades, alerts] } }
         - { name: days, in: query, required: true, schema: { type: integer, enum: [7, 14, 30] } }
@@ -3664,6 +3664,7 @@ components:
         snoozedUntil: { type: string, nullable: true }
         neverBackedUp: { type: boolean, description: Only in the backups issue list. When true the time is when the device was added and not a capture }
         outageStartedAt: { type: string, nullable: true, description: Only in the outages issue list. First failed check of the open outage or null when no start was recorded }
+        driftStartedAt: { type: string, nullable: true, description: Only in the drift issue list. First check that found the current difference or null when no start was recorded }
     FleetPage:
       type: object
       required: [items, total, unread]

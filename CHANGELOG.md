@@ -14,6 +14,14 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### The dashboard lists the longest configuration drift first
+
+- **Dashboard → Needs Attention → Configuration drift** now lists the device whose current difference was found first at the top, then by name. Before, the list followed the time of the latest check, so a device that had differed from its baseline for weeks could be on any page.
+- The start is the first check that found the current difference, and each row shows it next to the latest check. Checking the same difference again does not move it. A changed difference, a difference that comes back and a new baseline revision each get a new start, just as they are new to the alert inbox.
+- Differences found before this update follow under their own **No recorded drift start** heading, sorted by name. No start is guessed for them. They get one only when the difference changes or comes back, or when the baseline changes.
+- The order covers every page, and the page says which order is used. Counts, permissions, the other Needs Attention lists, snoozes, acknowledgements and the order of the alert inbox are unchanged. Update the API and web app together. Until the API is updated, the list keeps its old order and has no headings or start times.
+- Docker adds one optional column to `drift_results` at startup, without changing existing results. For a source install, run `pnpm --filter @workspace/db run push` before restarting.
+
 ### Outages say when a device has not been checked recently
 
 - A device in **Dashboard → Needs Attention → Outages** whose latest check is more than 15 minutes old now says **Not checked in the last 15 minutes. The device may be back online.** Before, the list showed only the time of the check, so a device that had recovered while checks were late or stopped looked as if it was still offline.

@@ -90,7 +90,7 @@ it.skipIf(!process.env.BASELINES_TEST_DB)(
       .replaceAll("\\\n", "")
       .split('\\"')
       .filter((line) => /^(CREATE|ALTER)/.test(line));
-    expect(ddl).toHaveLength(7);
+    expect(ddl).toHaveLength(8);
     await db.transaction(async (tx) => {
       await tx.execute(sql`create schema upgrade; set local search_path to upgrade;
       create table golden_configs(id integer); create table drift_results(id integer);
@@ -99,10 +99,12 @@ it.skipIf(!process.env.BASELINES_TEST_DB)(
       expect(
         (
           await tx.execute(
-            sql`select revision,baseline_revision,section_hints from golden_configs,drift_results`,
+            sql`select revision,baseline_revision,section_hints,incident_started_at from golden_configs,drift_results`,
           )
         ).rows,
-      ).toEqual([{ revision: 1, baseline_revision: null, section_hints: null }]);
+      ).toEqual([
+        { revision: 1, baseline_revision: null, section_hints: null, incident_started_at: null },
+      ]);
     });
     const [owner, regular, scoped] = await db
       .insert(users)
@@ -180,7 +182,7 @@ it.skipIf(!process.env.BASELINES_TEST_DB)(
         },
       );
       const text = await response.text();
-      expect(text).not.toMatch(/private-|enc:v|ignorePatterns|incidentRevision|password|SELECT /i);
+      expect(text).not.toMatch(/private-|enc:v|ignorePatterns|incidentRevision|incidentStartedAt|password|SELECT /i);
       expect([status].flat(), path + " " + text.slice(0, 150)).toContain(response.status);
       return JSON.parse(text);
     }

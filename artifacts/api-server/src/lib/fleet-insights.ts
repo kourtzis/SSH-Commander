@@ -115,18 +115,22 @@ export async function fleetPage(
   // Production uses the database clock. The optional instant is for controlled
   // expiry tests only; never accept a client clock or a requested end time.
   const clock = asOf ? sql`${asOf.toISOString()}::timestamptz` : sql`now()`;
-  // Only the dashboard's backup and outage lists are ranked by the longest wait.
+  // Only the dashboard's backup, outage and drift lists are ranked by the longest wait.
   const backups = !inbox && kind === "backups";
   const outages = !inbox && kind === "outages";
+  const drift = !inbox && kind === "drift";
   // A device without a capture has the date it was added as its time, so mark it.
   // An outage's time is the latest check, so add its saved start. The key names
   // the open outage. Without one the start stays null: never use the check time.
+  // The same goes for drift, where the key names the baseline and the device.
   const source = inbox
     ? await feed(u, clock)
     : sql`select key,kind,title,detail,at,href,false as seen,false as acknowledged
       ${backups ? sql`,key like 'backup:%:none' as "neverBackedUp"` : sql``}
-      ${outages ? sql`,o.started_at as "outageStartedAt"` : sql``} from (${issues(u, days)}) i
-      ${outages ? sql`left join device_outages o on o.ended_at is null and i.key='down:'||o.router_id||':'||o.id` : sql``}`;
+      ${outages ? sql`,o.started_at as "outageStartedAt"` : sql``}
+      ${drift ? sql`,d.incident_started_at as "driftStartedAt"` : sql``} from (${issues(u, days)}) i
+      ${outages ? sql`left join device_outages o on o.ended_at is null and i.key='down:'||o.router_id||':'||o.id` : sql``}
+      ${drift ? sql`left join drift_results d on i.key='drift:'||d.golden_config_id||':'||d.router_id` : sql``}`;
   const active = inbox ? sql`"snoozedUntil" is null` : sql`true`;
   const bucket = inbox && filter === "snoozed" ? sql`"snoozedUntil" is not null` : active;
   const metadata = inbox
@@ -146,12 +150,15 @@ export async function fleetPage(
   // Backups: the same order as Coverage, oldest capture in whole milliseconds, then
   // name and device ID. Devices that were never backed up follow, by name and ID.
   // Outages: oldest start, then name and device ID. Those without a start follow.
+  // Drift: the same, then baseline ID, as a device can differ from several.
   const order = backups
     ? sql`"neverBackedUp",case when not "neverBackedUp" then date_trunc('milliseconds',at) end,
       lower(title),split_part(key,':',2)::int`
     : outages
       ? sql`"outageStartedAt" nulls last,lower(title),split_part(key,':',2)::int,key`
-      : sql`${inbox && filter === "snoozed" ? sql`"snoozedUntil",` : sql``} at desc,key`;
+      : drift
+        ? sql`"driftStartedAt" nulls last,lower(title),split_part(key,':',3)::int,split_part(key,':',2)::int`
+        : sql`${inbox && filter === "snoozed" ? sql`"snoozedUntil",` : sql``} at desc,key`;
   const {
     rows: [page],
   } = await db.execute<{
