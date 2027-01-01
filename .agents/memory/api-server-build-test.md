@@ -80,3 +80,10 @@ When using a fresh cluster with default `initdb` options, specify the OS user's 
 **Why:** `now()` moves between HTTP requests, so a test that writes "exactly 30 days ago" and then calls the API is always slightly past the limit. Millisecond dates in JavaScript also hide a one-microsecond difference, and a PostgreSQL interval in days changes length when the session zone changes clocks.
 
 **How to apply:** `now()` is constant inside one transaction. Open a test transaction, write the dates relative to `now()`, and make the code under test reuse it by mocking `db.transaction` to call back with that transaction. Express day limits in hours, set a zone with clock changes, and try limits long enough to cross one.
+
+## Database tests that start the queue worker
+Load the routes module a job needs before the first sweep, as the server does at startup.
+
+**Why:** the modules import each other in a loop, and Vitest can hand the second of two simultaneous callers a half-loaded module. On 2027-01-01 this made the queue suite fail about once in ten full runs with one call too few. The worker logs only "lost a definitive outcome" and drops the error. The server is not affected, because it loads every route before the worker starts.
+
+**How to apply:** when a job in a test ends as interrupted for no clear reason, log the dropped error in a scratch copy first. Write it to a file, because the test runner hides console output from passing tests.

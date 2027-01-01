@@ -116,6 +116,8 @@ it("pins the visible pages and downloads only the server CSV with the same UTC f
   expect(state.selection.from).toMatch(/:00Z$/);
   expect(state.selection.to).toMatch(/:59\.999999Z$/);
   for (const [key, value] of Object.entries(state.selection)) expect(state.last.get(key)).toBe(String(value));
+  // The request is sent before its rows, and this button, are on the page.
+  await wait(() => expect(button("Next audit page").disabled).toBe(false));
   button("Next audit page").click();
   await wait(() => expect(state.last.get("offset")).toBe("50"));
   expect(state.last.get("cutoff")).toBe("88");

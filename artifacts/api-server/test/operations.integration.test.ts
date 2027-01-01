@@ -43,6 +43,9 @@ it.skipIf(!process.env.QUEUE_TEST_DB)(
     const { enqueue, owner, queueBackups } = await import("../src/lib/operations/queue.js");
     const { claim, capacity, reserveTerminal } = await import("../src/lib/operations/claims.js");
     const { recover, settle } = await import("../src/lib/operations/settle.js");
+    // The server loads this before its worker starts. Without it, two jobs can
+    // race to load it here and one fails before it reaches the device.
+    await import("../src/routes/jobs.js");
     const { pump, stopWorker } = await import("../src/lib/operations/worker.js");
     const { tick } = await import("../src/lib/scheduler.js");
     const { setSetting } = await import("../src/lib/app-settings.js");
