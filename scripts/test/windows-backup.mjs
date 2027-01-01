@@ -90,7 +90,7 @@ function fixture(t) {
       mode,
     ];
     if (at) args.push("-At", at);
-    const child = spawn(ps, args, { cwd: root, env, timeout: 30000, windowsHide: true });
+    const child = spawn(ps, args, { cwd: root, env, timeout: 180000, windowsHide: true });
     let output = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (d) => (output += d));
     const [code, signal] = await once(child, "close");
@@ -252,8 +252,13 @@ test("Test cannot overlap a scheduled run", async (t) => {
   const { run, path, write, calls, files } = fixture(t);
   await run("Enable", "ok", 0, "04:00");
   const first = run("Run", "overlap");
+  let ended = false;
+  const mark = () => (ended = true);
+  first.then(mark, mark);
   try {
-    for (let n = 0; n < 250 && !existsSync(path("in-dump")); n++) await delay(50);
+    // PowerShell alone can take over 20 seconds to start on a hosted runner.
+    const until = Date.now() + 90000;
+    while (!ended && !existsSync(path("in-dump")) && Date.now() < until) await delay(50);
     assert(existsSync(path("in-dump")));
     assert.match(await run("Test", "overlap", 2), /already in progress/);
   } finally {

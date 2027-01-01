@@ -1,5 +1,5 @@
-export const APP_VERSION = "3.16.0";
-export const APP_VERSION_DATE = "2026-12-31";
+export const APP_VERSION = "3.17.0";
+export const APP_VERSION_DATE = "2027-01-01";
 
 
 export interface ChangelogSection {
@@ -14,6 +14,39 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.17.0",
+    date: "2027-01-01",
+    sections: [
+      {
+        title: "The longest-standing problems come first",
+        items: [
+          "Needs Attention on the dashboard now lists the longest-overdue backups, the longest outages and the oldest configuration differences first, across every page.",
+          "Each outage and configuration difference shows when it started. If no start was recorded, the page says so instead of guessing.",
+        ],
+      },
+      {
+        title: "Know when device checks are late",
+        items: [
+          "The dashboard and its Outages page now say when device checks are late or have stopped, or when no check was ever recorded.",
+          "An offline device that was not checked in the last 15 minutes is marked, because it may be back online.",
+        ],
+      },
+      {
+        title: "See backups that are already waiting",
+        items: [
+          "Backups Coverage shows which devices have a backup waiting or running, and points them out before you start another one.",
+        ],
+      },
+      {
+        title: "Clearer configuration drift",
+        items: [
+          "Devices that were deleted or left the baseline's group no longer stay in the dashboard's Configuration drift or the alert inbox. Their saved results are kept.",
+          "The Configuration Drift page shows when each difference was first found.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.16.0",
     date: "2026-12-31",

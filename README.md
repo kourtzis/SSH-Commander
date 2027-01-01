@@ -1,6 +1,6 @@
 # SSH Commander
 
-**Version 3.16.0** · [Release notes](CHANGELOG.md)
+**Version 3.17.0** · [Release notes](CHANGELOG.md)
 
 A powerful, full-stack web application for managing Mikrotik routers via SSH. Designed for network administrators who need to execute commands across multiple devices simultaneously, SSH Commander provides a modern, intuitive interface for organizing routers, building reusable scripts, and running batch SSH jobs at scale.
 
@@ -1035,7 +1035,7 @@ Open your usual URL (default `http://localhost:3000`), refresh the page, sign in
 
 ### Release-specific upgrade notes
 
-**Unreleased (after 3.16.0):** Update the API and web app together, then reload open tabs. Docker startup adds one nullable column to `drift_results` for the [start of each configuration difference](#fleet-health-and-notifications). For a source install, run `pnpm --filter @workspace/db run push` before restarting. Differences found earlier keep no recorded start; no start is filled in for them. When upgrading from an earlier version, follow the notes below too.
+**3.16.0 to 3.17.0:** Update the API and web app together, then reload open tabs. Docker startup adds one nullable column to `drift_results` for the [start of each configuration difference](#fleet-health-and-notifications). For a source install, run `pnpm --filter @workspace/db run push` before restarting. Differences found earlier keep no recorded start; no start is filled in for them. When upgrading from an earlier version, follow the notes below too.
 
 **3.15.1 to 3.16.0:** Update the API and web app together, then reload open tabs. Until both are updated, new searches, filters and checks can fail or ignore what you choose, and parts of **Coverage** can report themselves as unavailable. No database changes. When upgrading from an earlier version, follow the notes below too.
 

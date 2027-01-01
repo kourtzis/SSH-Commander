@@ -45,7 +45,7 @@ module.exports = function daily(scenario, args, fail, hang) {
     if (scenario === "daily-dump") fail();
     if (scenario === "daily-overlap") {
       fs.writeFileSync("in-dump", "");
-      const until = Date.now() + 12000;
+      const until = Date.now() + 90000;
       while (!fs.existsSync("release-dump") && Date.now() < until)
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
       if (!fs.existsSync("release-dump")) fail();

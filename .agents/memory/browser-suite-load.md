@@ -43,3 +43,11 @@ When a page starts to refuse replies without a new field, search the browser tes
 **Why:** on 2027-01-01 a required field was added to the Coverage reply. All unit tests and the type check passed, but both browser tests for that page failed, because their mocked replies are plain JSON that nothing type-checks and the suite runs separately.
 
 **How to apply:** do this before finishing any change to a reply that the web app validates. A filter by test name at the three screen sizes takes under a minute.
+
+## The first tests against a cold test server
+
+If the tests that fail are the first ones in each run and their page snapshot is blank, the development server was still compiling. Load the sign-in page and a few large pages once before the tests, then repeat the failures at their normal limits.
+
+**Why:** on 2027-01-01 the first page took 12 seconds cold and 1 second warm. Three tests also failed when repeated alone with one worker, only because `--last-failed` ran them first on a new server.
+
+**How to apply:** add a `globalSetup` to the temporary config that opens the pages. Do not raise the limits in the tests.

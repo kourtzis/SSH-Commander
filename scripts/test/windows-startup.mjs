@@ -150,7 +150,7 @@ function assertSwitch(scenario, path, calls, requests, text) {
 }
 
 for (const [scenario, action, failure, deadline, expectedCode] of cases) {
-  test(`${action}: ${scenario}`, { timeout: 40000 }, async t => {
+  test(`${action}: ${scenario}`, { timeout: 100000 }, async t => {
     const dir = mkdtempSync(join(tmpdir(), "ssh startup "));
     const path = name => join(dir, name);
     const target = targetSetup(scenario);
@@ -227,7 +227,7 @@ for (const [scenario, action, failure, deadline, expectedCode] of cases) {
     }
     const start = Date.now();
     const child = spawn(shell, ["-NoProfile", "-NonInteractive", "-File", path("scripts/windows.ps1"), action, "-Port", String(port), ...restoreArgs],
-      { cwd: dir, env, timeout: 35000, windowsHide: true });
+      { cwd: dir, env, timeout: 90000, windowsHide: true });
     let output = "", began = 0;
     for (const stream of [child.stdout, child.stderr]) stream.on("data", data => {
       output += data;

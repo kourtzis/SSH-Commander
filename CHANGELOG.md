@@ -12,7 +12,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
-## [Unreleased]
+## [3.17.0] - 2027-01-01
+
+### Docker images can be published again
+
+- The newest image on Docker Hub was 3.2.1, and no version from 3.3.0 to 3.16.0 was published there. The simulated Windows script tests run before publishing, and their time limits were too short for a slow PowerShell start on the build machine, so the build stopped. The limits are now longer.
+- If you install from Docker Hub, this update brings every change since 3.2.1. Back up the database first and read the [upgrade notes](README.md#release-specific-upgrade-notes) for the versions in between.
+- The Windows scripts themselves have not changed.
 
 ### Coverage shows which devices already have a backup waiting or running
 

@@ -1,5 +1,5 @@
 - [api-server build & test constraints](api-server-build-test.md) — pino must stay external in esbuild + no transport; @workspace/db throws at import without DATABASE_URL, so pure logic for tests must use `import type` only.
-- [Release version markers](release-versioning.md) — follow the full project release checklist, including the preview app, not just the main package versions.
+- [Release version markers](release-versioning.md) — follow the full release checklist, including the preview app; then check the GitHub build and Docker Hub, which can silently fall behind.
 - [Fleet change barriers](fleet-change-barriers.md) — a stop must outlive concurrent backup completions; distinguish a fresh operator attempt from crash recovery.
 - [dual prompt-handling paths](prompt-handling-dual-path.md) — autoConfirm picks executeOnce+stuck-prompts vs interactive-session; keep them at parity (timeout suspension, restart reaper, bulk actions).
 - [mikro-manager URLs](mikro-manager-fetch-baseurl.md) — keep the BASE_URL slash consistent; Wouter intercepts new-tab clicks, and its useSearch decodes typed text twice.
@@ -12,6 +12,6 @@
 - [Browser keyboard checks](browser-keyboard-checks.md) — a hosted Space keypress can have an empty keydown; confirm native checkbox behavior in the browser suite.
 - [Drift comparison usability](drift-comparison.md) — preserve actionable masked setting names separately from the evidence used for inbox continuity.
 - [Text search matching](text-search-matching.md) — half-typed Greek capitals miss the full name unless final sigma is folded; database lowercasing can skip non-Latin letters.
-- [Browser suite under load](browser-suite-load.md) — run it alone in the background; repeat timeouts alone; check split parts for gaps; only Chromium here; new reply fields break its mocks.
+- [Browser suite under load](browser-suite-load.md) — run it alone in the background; repeat timeouts alone on a warmed server; check split parts for gaps; only Chromium here; new reply fields break its mocks.
 - [Access grants outlive devices](access-grants.md) — permissions can stay on an account whose devices were all deleted; check the device list for empty states.
 - [Saved target queries](saved-target-queries.md) — one removed ID makes a schedule skip every device; match records first, then count one page, or large histories time out.
