@@ -351,7 +351,7 @@ export default function Drift() {
                                 ) : r.inSync ? (
                                   <Badge
                                     variant="outline"
-                                    className="text-emerald-400 [.light_&]:text-emerald-800 border-emerald-500/30 bg-emerald-500/10"
+                                    className="whitespace-nowrap text-emerald-400 [.light_&]:text-emerald-800 border-emerald-500/30 bg-emerald-500/10"
                                   >
                                     In Sync
                                   </Badge>
@@ -383,6 +383,14 @@ export default function Drift() {
                               </td>
                               <td className="px-4 py-3 text-muted-foreground text-xs">
                                 {formatDate(r.checkedAt)}
+                                {/* A server that does not send the field yet has not said that the start is missing. */}
+                                {!r.inSync && r.driftStartedAt !== undefined && (
+                                  <div className="mt-1 text-foreground">
+                                    {r.driftStartedAt
+                                      ? `Drift started ${formatDate(r.driftStartedAt)}`
+                                      : "Drift start not recorded"}
+                                  </div>
+                                )}
                               </td>
                               <td className="px-4 py-3 text-right">
                                 {!r.inSync && r.diff && (
@@ -401,6 +409,12 @@ export default function Drift() {
                         </tbody>
                       </table>
                     </div>
+                    {results.some((r) => !r.inSync && r.driftStartedAt !== undefined) && (
+                      <p className="text-xs text-muted-foreground mt-3">
+                        The start is the first check that found the current difference. It is set again when the
+                        difference or the baseline changes.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

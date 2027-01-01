@@ -14,6 +14,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Configuration Drift shows when each difference was first found
+
+- Each device that differs in **Maintenance → Configuration Drift** now shows **Drift started** with its time under **Last Checked**. Before, the page showed only the latest check, so the start that the dashboard lists was lost when you opened a row.
+- It is the same saved start as in **Dashboard → Needs Attention → Configuration drift**. Checking the same difference again does not move it.
+- A difference found before starts were saved says **Drift start not recorded**. The time of the check is never used instead. Devices that match the baseline show no start.
+- Update the API and web app together. Until the API is updated, the page shows no starts. No database changes beyond the column described below.
+
 ### Removed devices no longer stay in Configuration drift
 
 - **Dashboard → Needs Attention → Configuration drift**, its count and the alert inbox now include only devices that still exist and are still in the baseline's group, also through child groups and Smart Groups. Before, a device that was deleted or that left the group kept its last difference there. No check could clear it, so it slowly rose to the top of the list.

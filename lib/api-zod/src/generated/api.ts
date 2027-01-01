@@ -5772,6 +5772,12 @@ export const GetBaselineEvidenceResponse = zod.object({
       addedLines: zod.number(),
       removedLines: zod.number(),
       diff: zod.string().nullish(),
+      driftStartedAt: zod
+        .date()
+        .nullish()
+        .describe(
+          "First check that found this difference. Null when the device matches the baseline or no start was recorded",
+        ),
       checkedAt: zod.date(),
     }),
   ),
@@ -5895,6 +5901,12 @@ export const CheckGoldenConfigResponse = zod.object({
       addedLines: zod.number(),
       removedLines: zod.number(),
       diff: zod.string().nullish(),
+      driftStartedAt: zod
+        .date()
+        .nullish()
+        .describe(
+          "First check that found this difference. Null when the device matches the baseline or no start was recorded",
+        ),
       checkedAt: zod.date(),
     }),
   ),
@@ -5924,6 +5936,12 @@ export const GetGoldenConfigResultsResponseItem = zod.object({
   addedLines: zod.number(),
   removedLines: zod.number(),
   diff: zod.string().nullish(),
+  driftStartedAt: zod
+    .date()
+    .nullish()
+    .describe(
+      "First check that found this difference. Null when the device matches the baseline or no start was recorded",
+    ),
   checkedAt: zod.date(),
 });
 export const GetGoldenConfigResultsResponse = zod.array(

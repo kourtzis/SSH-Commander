@@ -79,6 +79,8 @@ it.skipIf(!process.env.BASELINES_TEST_DB)(
       compliancePolicies: policies,
       auditLogTable: audit,
       accessRules,
+      encryptSecret,
+      decryptSecret,
     } = await import("@workspace/db");
     // Rehearse Docker upgrades in a separate schema with pre-release rows.
     const entry = await readFile(new URL("../../../docker-entrypoint.sh", import.meta.url), "utf8");
@@ -204,7 +206,11 @@ it.skipIf(!process.env.BASELINES_TEST_DB)(
       await call("", "GET", undefined, 403);
       actor = regular.id;
       expect((await call(""))[0]).toMatchObject({ revision: 1, inSyncCount: 0, driftedCount: 0 });
-      expect((await call(root + "/results"))[0]).toMatchObject({ baselineRevision: null, diff: null });
+      expect((await call(root + "/results"))[0]).toMatchObject({
+        baselineRevision: null,
+        diff: null,
+        driftStartedAt: null,
+      });
       for (const path of [past, evidence + "0", "/comparison"]) await call(path, "GET", undefined, 403);
       await call("/preview", "POST", draft, 403);
       await call(root, "PUT", draft, 403);
@@ -234,8 +240,22 @@ it.skipIf(!process.env.BASELINES_TEST_DB)(
       expect((await call(root + "/check", "POST")).results[0]).toMatchObject({
         baselineRevision: 1,
         inSync: true,
+        driftStartedAt: null,
       });
-      expect((await call(evidence + "0")).items[0]).toMatchObject({ baselineRevision: null, inSync: false });
+      // Entries archived before starts were saved do not have the field at all.
+      const [legacy] = await db.select().from(archive).where(eq(archive.bucket, 0));
+      const { incidentStartedAt, ...entry } = JSON.parse(decryptSecret(legacy.result)!);
+      expect(incidentStartedAt).toBeNull();
+      await db
+        .update(archive)
+        .set({ result: encryptSecret(JSON.stringify(entry))! })
+        .where(eq(archive.id, legacy.id));
+      expect((await call(evidence + "0")).items[0]).toMatchObject({
+        baselineRevision: null,
+        inSync: false,
+        driftStartedAt: null,
+        checkedAt: entry.checkedAt,
+      });
       const attempts = await Promise.all([1, 2].map(() => call(root, "PUT", draft, [200, 409])));
       expect(attempts.filter((x) => x.revision === 2)).toHaveLength(1);
       expect(attempts.filter((x) => x.error)).toHaveLength(1);
@@ -245,7 +265,7 @@ it.skipIf(!process.env.BASELINES_TEST_DB)(
       expect((await service.results(access, true))[0].status).toBe("compliant");
       await expect(runDriftCheckForGolden(base)).rejects.toThrow("Baseline changed");
       expect(await call(root + "/results")).toEqual([]);
-      const checked = (await call(root + "/check", "POST")).results[0];
+      let checked = (await call(root + "/check", "POST")).results[0];
       expect(checked).toMatchObject({ baselineRevision: 2, inSync: false });
       expect(checked.diff).toContain("@@");
       expect(checked.diff).toContain("/ip firewall filter");
@@ -254,6 +274,17 @@ it.skipIf(!process.env.BASELINES_TEST_DB)(
       expect(checked.diff).toContain("+ add comment=[hidden]");
       expect((await call(root + "/results"))[0].diff).toEqual(checked.diff);
       expect(notify).toHaveBeenCalledTimes(1);
+      const verdict = eq(results.goldenConfigId, base.id);
+      const [found] = await db.select().from(results).where(verdict);
+      expect(checked.driftStartedAt).toBe(found.incidentStartedAt!.toISOString());
+      // A recheck returns the saved start, or null without one, and never its own time.
+      for (const start of [null, new Date("2026-01-05T08:30:00.000Z")]) {
+        await db.update(results).set({ incidentStartedAt: start }).where(verdict);
+        checked = (await call(root + "/check", "POST")).results[0];
+        expect(checked).toMatchObject({ inSync: false, driftStartedAt: start && start.toISOString() });
+        expect(Date.parse(checked.checkedAt)).toBeGreaterThan(+found.checkedAt);
+        expect(await call(root + "/results")).toEqual([checked]);
+      }
       const comparison = `/comparison?baselineId=${base.id}&from=1&to=2`;
       expect((await call(comparison)).sections).toEqual([
         { label: "/ip firewall filter", before: 2, after: 2 },

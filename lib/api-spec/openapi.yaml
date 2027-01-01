@@ -5212,6 +5212,7 @@ components:
         addedLines: { type: integer }
         removedLines: { type: integer }
         diff: { type: ["string", "null"] }
+        driftStartedAt: { type: ["string", "null"], format: date-time, description: First check that found this difference. Null when the device matches the baseline or no start was recorded }
         checkedAt: { type: string, format: date-time }
       required: [id, goldenConfigId, routerId, routerName, baselineRevision, inSync, addedLines, removedLines, checkedAt]
     DriftCheckResponse:

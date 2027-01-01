@@ -2762,6 +2762,11 @@ export interface DriftResult {
   removedLines: number;
   /** @nullable */
   diff?: string | null;
+  /**
+   * First check that found this difference. Null when the device matches the baseline or no start was recorded
+   * @nullable
+   */
+  driftStartedAt?: string | null;
   checkedAt: string;
 }
 

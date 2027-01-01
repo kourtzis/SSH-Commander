@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthContext } from "../src/contexts/auth-context";
 import Drift from "../src/pages/drift";
+import { formatDate } from "../src/lib/utils";
 
 const when = "2026-12-29T12:30:12.000Z";
 const config = {
@@ -62,7 +63,7 @@ function input(id: string, value: string) {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value")!.set!.call(element, value);
   element.dispatchEvent(new Event(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
 }
-function render(role = "admin", conflict = false) {
+function render(role = "admin", conflict = false, results?: object[]) {
   history.replaceState(null, "", "/drift?baseline=9");
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let current: any = config;
@@ -82,6 +83,7 @@ function render(role = "admin", conflict = false) {
     if (path.includes("/history")) return Response.json({ hasMore: false, items: [saved] });
     if (path.includes("/comparison")) return Response.json({ ...preview, from: 1, to: 2 });
     if (path.includes("/evidence")) return Response.json({ hasMore: false, items: [finding] });
+    if (results && path.endsWith("/results")) return Response.json(results);
     if (path.endsWith("/results"))
       return Response.json(
         current?.revision === 2
@@ -155,6 +157,38 @@ it("shows the changed device section and masked settings without a live lookup",
   expect(text()).toContain("- add action=[hidden]");
   expect(text()).toContain("+ add action=[hidden]");
   expect(requests.every((r) => r.method === "GET" && !r.path.includes("/backups"))).toBe(true);
+});
+
+it("shows when each difference was first found and never uses the check time as a start", async () => {
+  const note = "The start is the first check that found the current difference.";
+  const startedAt = "2026-11-03T08:15:00.000Z";
+  const differs = { ...finding, baselineRevision: 2, inSync: false, addedLines: 1, removedLines: 1 };
+  render("operator", false, [
+    { ...differs, id: 1, routerName: "Started", driftStartedAt: startedAt },
+    { ...differs, id: 2, routerName: "Unknown", driftStartedAt: null },
+    { ...differs, id: 3, routerName: "Old check", baselineRevision: null, driftStartedAt: null },
+    { ...finding, id: 4, routerName: "Matches", baselineRevision: 2, driftStartedAt: null },
+  ]);
+  await wait(() => expect(text()).toContain("Matches"));
+  const times = () => {
+    const at = [...document.querySelectorAll("thead th")].findIndex((h) => h.textContent === "Last Checked");
+    return [...document.querySelectorAll("tbody tr")].map((row) => row.children[at].textContent);
+  };
+  const checked = formatDate(when);
+  expect(times()).toEqual([
+    `${checked}Drift started ${formatDate(startedAt)}`,
+    `${checked}Drift start not recorded`,
+    `${checked}Drift start not recorded`,
+    checked,
+  ]);
+  expect(text()).toContain(note);
+  // An API that is not updated yet has not said whether a start was saved.
+  root.unmount();
+  document.body.replaceChildren();
+  render("operator", false, [{ ...differs, routerName: "Older API" }]);
+  await wait(() => expect(text()).toContain("Older API"));
+  expect(times()).toEqual([checked]);
+  expect(text()).not.toContain(note);
 });
 
 it("previews before save, leaves untouched rules out, and refreshes the revision on success", async () => {

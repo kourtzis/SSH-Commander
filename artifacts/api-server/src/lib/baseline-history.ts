@@ -41,6 +41,9 @@ export function publicResult(r: DriftResultRow) {
     inSync: r.inSync,
     addedLines: r.addedLines,
     removedLines: r.removedLines,
+    // Null when no start was saved, which includes history entries from before
+    // the column existed. Never use checkedAt instead.
+    driftStartedAt: !r.inSync && r.incidentStartedAt ? new Date(r.incidentStartedAt) : null,
     checkedAt: new Date(r.checkedAt),
     diff: safePatch(r.diff, r.sectionHints),
   };
