@@ -29,3 +29,9 @@ If the suite is run in parts, keep one split for the whole run and compare the `
 **Why:** on 2026-12-31, repeating unfinished thirds as ninths left 23 tests unrun, although every part reported success.
 
 **How to apply:** if unit or browser tests time out on unrelated pages, look at the steal value in `top`, because other machines can take the processor time. Then repeat them with two workers. The minute-by-minute scheduler calendar test is the first server test to exceed its 5-second limit.
+
+If two workers are still not enough, repeat only the failed files with one worker and nothing beside them.
+
+**Why:** on 2027-01-01, with 20 to 30 percent steal, a two-worker run of the web unit tests took 22 minutes and 40 tests failed on unrelated pages. With one worker, 87 of the 88 tests in those files passed in 6 minutes.
+
+**How to apply:** read the exit line that the test command writes itself. A background task that ends with a log command reports success even when tests failed.

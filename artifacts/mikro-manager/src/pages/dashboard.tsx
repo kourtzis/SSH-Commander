@@ -23,7 +23,7 @@ import {
   ArrowUpCircle,
 } from "lucide-react";
 import { Link } from "wouter";
-import { issues, RecordLink, selectStyle } from "@/components/fleet/health-lists";
+import { issues, LateChecks, RecordLink, selectStyle } from "@/components/fleet/health-lists";
 import { Trends } from "@/components/fleet/health-trends";
 import { FirstSetupChecklist } from "@/components/fleet/first-setup";
 import { OperatorGuide } from "@/components/fleet/operator-guide";
@@ -159,6 +159,7 @@ export default function Dashboard() {
             Open inbox
           </Link>
         </div>
+        <LateChecks lastCheckAt={data.lastCheckAt} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           {(Object.keys(issues) as Array<keyof typeof issues>).map((kind) => {
             const Icon = icons[kind],

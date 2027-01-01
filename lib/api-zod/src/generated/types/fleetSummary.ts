@@ -18,6 +18,8 @@ export interface FleetSummary {
   active: number;
   protectedDevices: number;
   knownFirmware: number;
+  /** Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices */
+  lastCheckAt?: string | null;
   counts: IssueCounts;
   trend: FleetDay[];
   activity: FleetRecord[];

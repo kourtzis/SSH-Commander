@@ -3676,6 +3676,7 @@ components:
         serverTime: { type: string }
         snoozed: { type: integer }
         nextReturnAt: { type: string, nullable: true }
+        lastCheckAt: { type: string, nullable: true, description: Only in the outages issue list. Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices }
     InboxSnoozeRequest:
       type: object
       required: [viewerId, key, occurrence, minutes]
@@ -3717,6 +3718,7 @@ components:
         active: { type: integer }
         protectedDevices: { type: integer }
         knownFirmware: { type: integer }
+        lastCheckAt: { type: string, nullable: true, description: Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices }
         counts: { $ref: "#/components/schemas/IssueCounts" }
         trend: { type: array, items: { $ref: "#/components/schemas/FleetDay" } }
         activity: { type: array, items: { $ref: "#/components/schemas/FleetRecord" } }

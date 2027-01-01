@@ -47,6 +47,10 @@ at runtime; plain stdout JSON is also the correct behaviour for a container
 
 **How to apply:** Start an isolated test-only PostgreSQL instance and stop it in the same bounded shell run, including failure paths (an EXIT trap). Confirm it exited before closing a milestone. Never stop the application's database to clear an Agent status.
 
+Most database suites accept only a socket folder named after the suite, such as `/tmp/snooze.` and random letters. One server can serve several suites: give `postgres -k` a comma-separated list of those folders, and push the schema once, then copy it with `createdb -T`.
+
+**Why:** a suite with another folder name stops at its safety check, before it tests anything. That looks like a failure of the change.
+
 Before starting a throwaway app server beside it, confirm its port is free and that a known test account can sign in.
 
 **Why:** Ports outside the configured workflow ports can already forward to the project's development API. A disposable server then fails to bind quietly, and the script talks to the real development data.

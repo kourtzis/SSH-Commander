@@ -14,6 +14,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### The dashboard says when device checks have stopped
+
+- **Dashboard → Needs Attention** and its **Outages** page now say **Device checks are late or have stopped**, with the time of the last one, when the newest check of any device is more than 15 minutes old. Before, a device that went offline after the checks stopped never appeared, so the dashboard could show 0 Outages as if everything were fine.
+- If devices exist but no check was ever recorded, both pages say that it is not known which devices are offline. A new fleet shows this until its first check, normally within 5 minutes.
+- Nothing is shown while checks run normally or when there are no devices. This is the same limit that marks a single device as *Not checked in the last 15 minutes*. Counts, order, permissions and the alert inbox are unchanged.
+- Update the API and web app together. Until the API is updated, neither message appears. No database changes.
+
 ### Configuration Drift shows when each difference was first found
 
 - Each device that differs in **Maintenance → Configuration Drift** now shows **Drift started** with its time under **Last Checked**. Before, the page showed only the latest check, so the start that the dashboard lists was lost when you opened a row.

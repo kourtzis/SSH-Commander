@@ -1828,6 +1828,12 @@ export const GetFleetSummaryResponse = zod.object({
   active: zod.number(),
   protectedDevices: zod.number(),
   knownFirmware: zod.number(),
+  lastCheckAt: zod
+    .string()
+    .nullish()
+    .describe(
+      "Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices",
+    ),
   counts: zod.object({
     prompts: zod.number(),
     outages: zod.number(),
@@ -2029,6 +2035,12 @@ export const ListFleetIssuesResponse = zod.object({
   serverTime: zod.string().optional(),
   snoozed: zod.number().optional(),
   nextReturnAt: zod.string().nullish(),
+  lastCheckAt: zod
+    .string()
+    .nullish()
+    .describe(
+      "Only in the outages issue list. Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices",
+    ),
 });
 
 export const listFleetInboxQueryOffsetMin = 0;
@@ -2098,6 +2110,12 @@ export const ListFleetInboxResponse = zod.object({
   serverTime: zod.string().optional(),
   snoozed: zod.number().optional(),
   nextReturnAt: zod.string().nullish(),
+  lastCheckAt: zod
+    .string()
+    .nullish()
+    .describe(
+      "Only in the outages issue list. Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices",
+    ),
 });
 
 /**

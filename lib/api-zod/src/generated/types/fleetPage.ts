@@ -15,4 +15,6 @@ export interface FleetPage {
   serverTime?: string;
   snoozed?: number;
   nextReturnAt?: string | null;
+  /** Only in the outages issue list. Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices */
+  lastCheckAt?: string | null;
 }

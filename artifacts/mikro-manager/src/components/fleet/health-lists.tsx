@@ -113,6 +113,21 @@ export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void 
     </Link>
   );
 }
+// Outages come from saved checks, so a short list proves nothing once checks stop. A
+// missing time means that there are no devices, or that the server does not send it yet.
+export function LateChecks({ lastCheckAt }: { lastCheckAt?: string | null }) {
+  if (lastCheckAt === undefined || (lastCheckAt && !isStaleCheck(lastCheckAt))) return null;
+  return (
+    <p
+      role="status"
+      className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm break-words"
+    >
+      {lastCheckAt
+        ? `Device checks are late or have stopped. The last one was ${formatDate(lastCheckAt)}. A device that went offline after that is not in Outages.`
+        : "No device check is recorded yet, so it is not known which devices are offline. Checks normally run every 5 minutes."}
+    </p>
+  );
+}
 function Paging({ total, offset, change }: { total: number; offset: number; change: (n: number) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
@@ -156,6 +171,7 @@ export function AttentionList() {
           <p className="text-muted-foreground">
             {info[request.kind]} {kind === "failures" && `Last ${days} UTC days.`}
           </p>
+          {!isError && <LateChecks lastCheckAt={data?.lastCheckAt} />}
           <div className="rounded-xl border bg-card/60 p-4 divide-y">
             {isError ? (
               <p role="alert">Cannot load this list.</p>

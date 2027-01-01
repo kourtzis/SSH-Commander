@@ -236,9 +236,24 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       const large = await fleetPage(a, false, { kind: "backups" });
       expect(large.total).toBeGreaterThan(1500);
       expect(large.items).toHaveLength(25);
+      // The newest saved check, on the dashboard and the Outages page alike. Undefined
+      // means that the field is left out, null that no check was ever saved.
+      const expectLastCheck = async (at: Date | null | undefined) => {
+        for (const user of [a, admin]) {
+          actor = user.id;
+          for (const path of ["summary", "issues?kind=outages&days=7", "issues?kind=outages&days=7&offset=25"]) {
+            const { lastCheckAt } = (await (await api(path)).json()) as { lastCheckAt?: string | null };
+            expect(lastCheckAt && new Date(lastCheckAt), path).toEqual(at);
+            // Every browser can read this form. PostgreSQL's own text form is not ISO.
+            if (at) expect(lastCheckAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+          }
+        }
+      };
+      await expectLastCheck(now);
       // Overdue backups: the longest wait first, before paging. Names and IDs run
       // against the times, and every device is saved in the opposite order.
       await db.execute(sql`delete from routers`);
+      await expectLastCheck(undefined);
       const day = 86400000;
       const add = async (names: string[], createdAt: Date) =>
         (
@@ -252,6 +267,10 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       // Added before every capture, and after every capture. Neither is a backup.
       const early = await add(numbered("Never A", 15), new Date(+now - 900 * day));
       const recent = await add(numbered("Never B", 15), now);
+      await expectLastCheck(null);
+      // A daily row from before check times were saved does not say when it was.
+      await db.insert(reach).values({ routerId: early[0].id, day: "2026-01-01", totalChecks: 3, successCount: 3 });
+      await expectLastCheck(null);
       const [z, y] = await add(["y", "z"], now);
       const tied = await add(numbered("Tied", 26), now);
       // Only the ID separates two names that differ by letter case.
@@ -355,6 +374,15 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
         expect(rows.every((i) => i.detail === "Last check unreachable: 192.0.2.9")).toBe(true);
         expect((await summary(user)).counts.outages).toBe(58);
       }
+      // The newest check counts although its device answered and is not in the list.
+      await expectLastCheck(now);
+      await db.delete(reach).where(eq(reach.routerId, recovered.id));
+      await expectLastCheck(checked.at(-1)!);
+      for (const other of [
+        await fleetPage(a, true, { kind: "outages" }),
+        await fleetPage(a, false, { kind: "backups" }),
+      ])
+        expect(other).not.toHaveProperty("lastCheckAt");
       // The inbox keeps the latest check first and is not told the start.
       const outageInbox = await fleetPage(admin, true, { kind: "outages" });
       expect(outageInbox.total).toBe(58);

@@ -20,6 +20,18 @@ const cutoff = (days: number) =>
   sql`((now() at time zone 'UTC')::date - (${days}::integer - 1))::timestamp at time zone 'UTC'`;
 const recentReach = sql`select distinct on (router_id) router_id, last_reachable, last_checked_at from device_reachability where last_checked_at is not null order by router_id,last_checked_at desc`;
 
+// Issue lists only know devices that were checked, so an empty one proves nothing
+// once checks stop. This is the newest saved check of any device, whatever its result.
+// Null means that no check was ever saved. Without devices there is no row, and the
+// undefined result leaves the field out, because there is nothing to check.
+async function lastCheck() {
+  const { rows } = await db.execute<{ at: string | null }>(
+    sql`select to_json(max(a.last_checked_at)) as at
+      from routers r left join device_reachability a on a.router_id=r.id having count(*)>0`,
+  );
+  return rows[0]?.at;
+}
+
 // Checks only cover current group members, and results outlive the membership
 // and the device. Without this, a device that was removed would keep its last
 // difference here forever. Resolve groups exactly as the Drift page and the
@@ -195,12 +207,14 @@ export async function fleetPage(
     serverTime?: string;
     snoozed?: number;
     nextReturnAt?: string | null;
+    lastCheckAt?: string | null;
   }>(sql`with records as (${source}),filtered as (
     select * from records where ${bucket} and ${state} and ${kind ? sql`kind=${kind}` : sql`true`})
  select ${metadata} (select count(*)::int from filtered) as total,
  (select count(*)::int from records where ${active} and not seen) as unread,
  coalesce((select json_agg(p) from (select * from filtered order by ${order}
    limit 25 offset ${offset}) p),'[]') as items`);
+  if (outages) page.lastCheckAt = await lastCheck();
   return page;
 }
 export async function receipt(u: Viewer, { key, action, occurrence }: InboxAction) {
@@ -260,7 +274,7 @@ export async function summary(u: Viewer): Promise<FleetSummary> {
     days = preferences.days;
   const show = (key: string) => preferences.widgets.includes(key);
   const members = await driftMembers();
-  const [totals, issueCounts, trend, activity, frequent, upcoming] = await Promise.all([
+  const [totals, issueCounts, lastCheckAt, trend, activity, frequent, upcoming] = await Promise.all([
     db.execute<
       Record<string, number>
     >(sql`select count(*)::int as devices,count(*) filter(where nullif(trim(r.os_version),'') is not null)::int as firmware,
@@ -270,6 +284,7 @@ export async function summary(u: Viewer): Promise<FleetSummary> {
     db.execute<{ kind: (typeof kinds)[number]; n: number }>(
       sql`select kind,count(*)::int n from (${issues(u, days, members)}) i group by kind`,
     ),
+    lastCheck(),
     show("trends")
       ? db.execute<
           FleetDay & Record<string, unknown>
@@ -307,6 +322,7 @@ export async function summary(u: Viewer): Promise<FleetSummary> {
     active,
     knownFirmware: firmware,
     protectedDevices,
+    lastCheckAt,
     trend: trend.rows,
     activity,
     frequent,
