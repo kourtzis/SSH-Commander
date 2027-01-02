@@ -1413,6 +1413,68 @@ test("backup coverage: selected devices start only after the question is accepte
   expect(api.writes).toEqual([]);
 });
 
+test("run backup: chosen devices with an open backup are named before the start", async ({ page }) => {
+  const api = createTransport();
+  await signIn(page, api, "requester");
+  const long = "Harbour-office-core-switch-with-a-very-long-inventory-name-on-the-second-floor";
+  const devices = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: i ? `Site ${i + 1}` : long, ipAddress: `192.0.2.${i + 1}` }));
+  await page.route("**/api/routers", (route) => route.fulfill({ json: devices }));
+  await page.route("**/api/groups", (route) => route.fulfill({ json: [{ id: 5, name: "Branches" }] }));
+  await page.route("**/api/backups?**", (route) => route.fulfill({ json: { total: 0, items: [] } }));
+  let readable = false;
+  await page.route("**/api/backups/open", (route) =>
+    readable
+      ? route.fulfill({
+          json: {
+            complete: true,
+            items: devices.slice(0, 8).map(({ id, name }) => ({
+              id, name, openBackup: id === 1 ? "waiting" : "running", groupIds: id === 1 ? [] : [5],
+            })),
+          },
+        })
+      : route.fulfill({ status: 503, json: { error: "Backup queue unavailable. Try again." } }),
+  );
+  const runs: unknown[] = [];
+  await page.route("**/api/backups/run", (route) => {
+    runs.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { message: "Accepted", targeted: 8 } });
+  });
+  await page.goto("/backups");
+  await button(page, "Run Backup").click();
+  const dialog = page.getByRole("dialog");
+  const start = dialog.getByRole("button", { name: "Start Backup" });
+  const fits = async () => {
+    for (const box of [dialog, ...(await dialog.getByRole("list").all())])
+      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  };
+  await expect(start).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: long }).press("Space");
+  await expect(dialog.getByRole("status")).toContainText("We can’t tell if this device already has a backup waiting or running.");
+  await expect(start).toBeEnabled();
+  await fits();
+
+  readable = true;
+  await dialog.getByRole("button", { name: "Check again" }).press("Enter");
+  await expect(dialog.getByRole("status")).toHaveText(
+    "This device already has a backup waiting or running. If you start, it gets another one.",
+  );
+  await dialog.getByRole("checkbox", { name: "Branches" }).press("Space");
+  await expect(dialog.getByRole("status")).toContainText("8 of these devices already have a backup waiting or running.");
+  const open = dialog.getByRole("list", { name: "Devices with a backup waiting or running" }).getByRole("listitem");
+  await expect(open).toHaveCount(8);
+  await expect(open.nth(0)).toHaveText(`${long}Backup waiting`);
+  await expect(open.nth(1)).toHaveText("Site 2Backup running");
+  await fits();
+  // The button is still reachable under the list, and it sends every target.
+  await start.scrollIntoViewIfNeeded();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  expect(runs).toEqual([]);
+  await start.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  expect(runs).toEqual([{ routerIds: [1], groupIds: [5] }]);
+  expect(api.writes).toEqual([]);
+});
+
 test("backup history: pages, versions and a comparison keep their place", async ({ page }) => {
   const api = createTransport();
   await signIn(page, api, "requester");

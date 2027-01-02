@@ -88,6 +88,10 @@ function serve(size = 130) {
     // Each request to start backups, and how to answer the next one.
     runs: [] as unknown[],
     run: null as Response | Promise<Response> | "lost" | null,
+    // The queue as the server would list it, or any other answer to that read.
+    queue: [] as { id: number; name: string; openBackup: string; groupIds: number[] }[],
+    queueReply: null as (() => Response | Promise<Response>) | null,
+    queueReads: 0,
   };
   vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
     const url = new URL(path, location.origin);
@@ -120,6 +124,10 @@ function serve(size = 130) {
       );
       const offset = Number(p.get("offset"));
       return Response.json({ total: found.length, items: found.slice(offset, offset + Number(p.get("limit"))) });
+    }
+    if (url.pathname === "/api/backups/open") {
+      state.queueReads++;
+      return state.queueReply?.() ?? Response.json({ complete: true, items: state.queue });
     }
     if (url.pathname === "/api/backups/diff") {
       const [from, to] = [url.searchParams.get("fromId"), url.searchParams.get("toId")].map(Number);
@@ -634,4 +642,169 @@ it("sends one request for a double click, even while the window fades out", asyn
   start.click();
   await new Promise((done) => setTimeout(done, 50));
   expect(state.runs).toHaveLength(2);
+});
+
+const checking = "Checking for backups that are waiting or running…";
+const cannotTell =
+  "We can’t tell if this device already has a backup waiting or running. You can still start, but it may get another one.";
+const openList = () =>
+  [...(dialog()?.querySelectorAll('[aria-label="Devices with a backup waiting or running"] li') ?? [])].map((n) => n.textContent);
+function choose(name: string) {
+  const option = [...dialog()!.querySelectorAll("label")].find((l) => l.textContent!.startsWith(name));
+  option!.querySelector("button")!.click();
+}
+
+it("points out chosen devices that already have a backup waiting or running, also through a group", async () => {
+  const state = serve();
+  state.routers.push({ id: 3, name: "North", ipAddress: "192.0.2.3" }, { id: 4, name: "South", ipAddress: "192.0.2.4" });
+  state.queue = [
+    { id: 1, name: "East", openBackup: "waiting", groupIds: [] },
+    { id: 3, name: "North", openBackup: "running", groupIds: [5, 6] },
+    { id: 4, name: "South", openBackup: "waiting", groupIds: [6] },
+  ];
+  history.replaceState(null, "", "/backups");
+  render();
+  await wait(() => expect(rows()).toBe(50));
+  // Nothing is read before the window opens, and nothing is said without targets.
+  expect(state.queueReads).toBe(0);
+  await openRun();
+  await wait(() => expect(state.queueReads).toBe(1));
+  expect(dialog()!.textContent).not.toMatch(/waiting|running/);
+
+  // One waiting device.
+  choose("East");
+  await wait(() => expect(openList()).toEqual(["EastBackup waiting"]));
+  expect(dialog()!.querySelector('[role="status"]')!.textContent).toBe(
+    "This device already has a backup waiting or running. If you start, it gets another one.",
+  );
+  // A device without one is not named.
+  choose("West");
+  await wait(() =>
+    expect(dialog()!.textContent).toContain(
+      "1 of these devices already has a backup waiting or running. If you start, it gets another one.",
+    ),
+  );
+  expect(openList()).toEqual(["EastBackup waiting"]);
+  // The running one was not chosen itself: it comes from the group.
+  choose("Branches");
+  await wait(() => expect(openList()).toEqual(["EastBackup waiting", "NorthBackup running"]));
+  const both = "2 of these devices already have a backup waiting or running. If you start, they get another one.";
+  expect(dialog()!.textContent).toContain(both);
+  // A device chosen both ways is named once.
+  choose("North");
+  await wait(() => expect(dialog()!.textContent).toContain("Selected devices (3)"));
+  expect(openList()).toHaveLength(2);
+  choose("North");
+  await wait(() => expect(dialog()!.textContent).toContain("Selected devices (2)"));
+  // Choosing targets sends nothing, and the warning skips no target.
+  expect(state.queueReads).toBe(1);
+  expect(state.runs).toEqual([]);
+  expect(button("Start Backup").disabled).toBe(false);
+  state.run = started(3);
+  button("Start Backup").click();
+  await wait(() => expect(dialog()).toBeNull());
+  expect(state.runs).toEqual([{ routerIds: [1, 2], groupIds: [5] }]);
+
+  // After a lost reply, the next opening reads the queue again.
+  state.queue = [];
+  await openRun("West");
+  await wait(() => expect(state.queueReads).toBe(2));
+  await wait(() => expect(dialog()!.textContent).not.toContain(checking));
+  expect(dialog()!.textContent).not.toMatch(/already|can’t tell/);
+  let lose = () => {};
+  state.run = new Promise((_, reject) => (lose = () => reject(new TypeError("Failed to fetch"))));
+  button("Start Backup").click();
+  await wait(() => expect(button("Start Backup").disabled).toBe(true));
+  state.queue = [{ id: 2, name: "West", openBackup: "waiting", groupIds: [] }];
+  // Its own request is not pointed out as an earlier one while it is still out.
+  window.dispatchEvent(new Event("visibilitychange"));
+  await new Promise((done) => setTimeout(done, 50));
+  expect(state.queueReads).toBe(2);
+  expect(openList()).toEqual([]);
+  lose();
+  await wait(() => expect(dialog()).toBeNull());
+  await openRun("West");
+  await wait(() => expect(openList()).toEqual(["WestBackup waiting"]));
+  expect(dialog()!.textContent).toContain(unknown);
+  expect(state.queueReads).toBe(3);
+  expect(state.writes).toEqual([]);
+}, 20000);
+
+it("says when the queue could not be read, never that nothing is waiting, and still lets the backup start", async () => {
+  const state = serve();
+  state.queue = [{ id: 1, name: "East", openBackup: "running", groupIds: [] }];
+  let answer!: (reply: Response) => void;
+  state.queueReply = () => new Promise((done) => (answer = done));
+  history.replaceState({ actorId: 7, deviceTargets: [1] }, "", "/backups");
+  render();
+  await wait(() => expect(dialog()?.textContent).toContain(checking));
+  expect(button("Start Backup").disabled).toBe(false);
+  answer(Response.json({ error: "private" }, { status: 503 }));
+  await wait(() => expect(dialog()!.textContent).toContain(cannotTell));
+  expect(dialog()!.textContent).not.toMatch(/Checking|private/);
+  // A dropped connection, an older server and incomplete lists say the same.
+  for (const reply of [
+    () => Promise.reject(new TypeError("Failed to fetch")),
+    () => Response.json({ error: "Invalid id" }, { status: 400 }),
+    () => Response.json({ items: [] }),
+    () => Response.json({ complete: false, items: [] }),
+    () => Response.json({ complete: true, items: [{ id: 1, name: "East" }] }),
+    () => new Response("<p>Sign in to this network</p>", { headers: { "Content-Type": "text/html" } }),
+  ]) {
+    state.queueReply = reply;
+    const reads = state.queueReads;
+    button("Check again").click();
+    await wait(() => expect(state.queueReads).toBe(reads + 1));
+    await wait(() => expect(client.isFetching()).toBe(0));
+    await wait(() => expect(find("Check again")?.disabled).toBe(false));
+    expect(dialog()!.textContent).toContain(cannotTell);
+    expect(openList()).toEqual([]);
+  }
+  state.queueReply = null;
+  button("Check again").click();
+  await wait(() => expect(openList()).toEqual(["EastBackup running"]));
+  expect(dialog()!.textContent).not.toContain("can’t tell");
+
+  // A later read that fails takes back what the earlier one said.
+  state.queueReply = () => Response.json({ error: "private" }, { status: 503 });
+  window.dispatchEvent(new Event("visibilitychange"));
+  await wait(() => expect(dialog()!.textContent).toContain(cannotTell));
+  expect(openList()).toEqual([]);
+  choose("Branches");
+  await wait(() =>
+    expect(dialog()!.textContent).toContain(
+      "We can’t tell if these devices already have a backup waiting or running. You can still start, but they may get another one.",
+    ),
+  );
+  expect(button("Start Backup").disabled).toBe(false);
+  button("Start Backup").click();
+  await wait(() => expect(dialog()).toBeNull());
+  expect(state.runs).toEqual([{ routerIds: [1], groupIds: [5] }]);
+  expect(state.writes).toEqual([]);
+}, 20000);
+
+it("follows the queue while the window stays open", async () => {
+  const state = serve();
+  history.replaceState({ actorId: 7, deviceTargets: [1] }, "", "/backups");
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    render();
+    await wait(() => expect(state.queueReads).toBe(1));
+    await wait(() => expect(dialog()!.textContent).not.toContain(checking));
+    expect(dialog()!.textContent).not.toMatch(/already|can’t tell/);
+    // Someone else starts one. It is still there when this read is answered.
+    state.queue = [{ id: 1, name: "East", openBackup: "waiting", groupIds: [] }];
+    vi.advanceTimersByTime(15_000);
+    await wait(() => expect(openList()).toEqual(["EastBackup waiting"]));
+    state.queue = [];
+    vi.advanceTimersByTime(15_000);
+    await wait(() => expect(openList()).toEqual([]));
+    expect(dialog()!.textContent).not.toMatch(/already|can’t tell/);
+    button("Cancel").click();
+    await wait(() => expect(dialog()).toBeNull());
+    vi.advanceTimersByTime(60_000);
+    expect(state.queueReads).toBe(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });

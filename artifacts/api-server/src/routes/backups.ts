@@ -18,7 +18,7 @@ import { getBackupSchedule, setSetting, BACKUP_SCHEDULE_KEY } from "../lib/app-s
 import { logAudit } from "../lib/audit.js";
 import { z } from "zod/v4";
 import rateLimit from "express-rate-limit";
-import { backupCoverage } from "../lib/backup-coverage.js";
+import { backupCoverage, openBackupList } from "../lib/backup-coverage.js";
 import { childLogger } from "../lib/logger.js";
 
 const router: IRouter = Router();
@@ -34,12 +34,15 @@ const coverageQuery = z.strictObject({
   }).default("UTC"),
 });
 
+// Each fleet-wide read has its own limit per account.
+const readLimit = (error: string) => rateLimit({
+  limit: 45, windowMs: 60_000, keyGenerator: async req => String((await getCurrentUser(req))?.id ?? "guest"),
+  message: {error},
+});
+
 // Like history and individual backups, this fleet-wide read is behind
 // scopedGuard. Do not expose aggregate counts to restricted identities.
-router.get("/backups/coverage", rateLimit({
-  limit: 45, windowMs: 60_000, keyGenerator: async req => String((await getCurrentUser(req))?.id ?? "guest"),
-  message: {error:"Wait a minute before refreshing backup coverage."},
-}), async (req,res) => {
+router.get("/backups/coverage", readLimit("Wait a minute before refreshing backup coverage."), async (req,res) => {
   requireAuth(req);
   res.set("Cache-Control","private, no-store");
   const parsed = coverageQuery.safeParse(req.query);
@@ -54,6 +57,19 @@ router.get("/backups/coverage", rateLimit({
   } catch {
     log.warn("Could not read a complete backup coverage snapshot");
     res.status(503).json({error:"Backup coverage unavailable. Try again."});
+  }
+});
+
+// The same fleet-wide read for the Run Backup window, which has no page of
+// devices. An unreadable queue is an error, never an empty list.
+router.get("/backups/open", readLimit("Wait a minute before checking the backup queue again."), async (req,res) => {
+  requireAuth(req);
+  res.set("Cache-Control","private, no-store");
+  try {
+    res.json(await openBackupList());
+  } catch {
+    log.warn("Could not read which devices have a backup waiting or running");
+    res.status(503).json({error:"Backup queue unavailable. Try again."});
   }
 });
 

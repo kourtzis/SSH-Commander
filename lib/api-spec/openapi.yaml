@@ -2140,6 +2140,22 @@ paths:
         "404": { description: Group no longer available }
         "429": { description: Rate limit reached }
         "503": { description: Could not read complete coverage }
+  /backups/open:
+    get:
+      operationId: getOpenBackups
+      tags: [backups]
+      summary: List the devices that already have a backup waiting or running
+      description: Reads saved queue records, devices and group membership in one snapshot. It starts nothing and contacts no device. Devices are listed by name. An empty list means that no current device has a backup in the queue. A queue that cannot be read is an error.
+      responses:
+        "200":
+          description: Every current device with a backup waiting or running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenBackupList" }
+        "401": { description: Authentication required }
+        "403": { description: Whole-fleet backup access required }
+        "429": { description: Rate limit reached }
+        "503": { description: Could not read the complete list }
   /backups/run:
     post:
       tags: [backups]
@@ -5047,6 +5063,25 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/BackupCoverageDevice" }
+    OpenBackupDevice:
+      type: object
+      required: [id, name, openBackup, groupIds]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        openBackup: { type: string, enum: [waiting, running], description: The same state as in Coverage. Running wins if another one is waiting }
+        groupIds:
+          type: array
+          description: "Every group whose backup includes this device, also through nested and Smart Groups"
+          items: { type: integer }
+    OpenBackupList:
+      type: object
+      required: [complete, items]
+      properties:
+        complete: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OpenBackupDevice" }
     BackupPage:
       type: object
       properties:

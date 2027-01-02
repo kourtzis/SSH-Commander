@@ -6338,6 +6338,30 @@ export const GetBackupCoverageResponse = zod.object({
 });
 
 /**
+ * Reads saved queue records, devices and group membership in one snapshot. It starts nothing and contacts no device. Devices are listed by name. An empty list means that no current device has a backup in the queue. A queue that cannot be read is an error.
+ * @summary List the devices that already have a backup waiting or running
+ */
+export const GetOpenBackupsResponse = zod.object({
+  complete: zod.boolean(),
+  items: zod.array(
+    zod.object({
+      id: zod.int(),
+      name: zod.string(),
+      openBackup: zod
+        .enum(["waiting", "running"])
+        .describe(
+          "The same state as in Coverage. Running wins if another one is waiting",
+        ),
+      groupIds: zod
+        .array(zod.int())
+        .describe(
+          "Every group whose backup includes this device, also through nested and Smart Groups",
+        ),
+    }),
+  ),
+});
+
+/**
  * @summary Run config backups now for selected routers/groups
  */
 export const RunBackupsBody = zod.object({

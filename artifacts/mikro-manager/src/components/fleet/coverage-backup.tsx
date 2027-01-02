@@ -103,7 +103,7 @@ type CoverageBackup = ReturnType<typeof useCoverageBackup>;
 
 // Says nothing for a device without an open backup. That is not proof that the
 // last one worked, or that none was added after the list was read.
-export function OpenBackup({ device }: { device: Target }) {
+export function OpenBackup({ device }: { device: Pick<Target, "openBackup"> }) {
   if (device.openBackup === "none") return null;
   const running = device.openBackup === "running";
   const Icon = running ? CirclePlay : Clock;
@@ -111,6 +111,16 @@ export function OpenBackup({ device }: { device: Target }) {
     <p className="flex items-center gap-1.5 text-xs font-medium text-blue-400 [.light_&]:text-blue-800">
       <Icon aria-hidden className="size-3.5 shrink-0" />
       {running ? "Backup running" : "Backup waiting"}
+    </p>
+  );
+}
+
+// Coverage and Run Backup say the same before another backup starts.
+export function OpenBackupWarning({ open, only }: { open: number; only: boolean }) {
+  return (
+    <p className="rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-foreground">
+      {only ? "This device" : `${open} of these devices`} already {open === 1 ? "has" : "have"} a backup waiting
+      or running. If you start, {open === 1 ? "it gets" : "they get"} another one.
     </p>
   );
 }
@@ -236,13 +246,7 @@ export function BackupRequest({ backup, onDismiss }: { backup: CoverageBackup; o
                   SSH Commander will contact {review.length === 1 ? "this device" : "each of these devices"}{" "}
                   and save its configuration. Nothing starts until you confirm.
                 </p>
-                {open > 0 && (
-                  <p className="rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2 text-foreground">
-                    {review.length === 1 ? "This device" : `${open} of these devices`} already{" "}
-                    {open === 1 ? "has" : "have"} a backup waiting or running. If you start,{" "}
-                    {open === 1 ? "it gets" : "they get"} another one.
-                  </p>
-                )}
+                {open > 0 && <OpenBackupWarning open={open} only={review.length === 1} />}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>

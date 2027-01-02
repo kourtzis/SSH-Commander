@@ -26,6 +26,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { useConfirm } from "@/components/confirm-dialog";
 import { FilterSortBar } from "@/components/filter-sort-bar";
 import { TargetSelector } from "@/components/fleet/target-selector";
+import { RunBackupCheck } from "@/components/fleet/run-backup-check";
 import { DiffViewer } from "@/components/fleet/diff-viewer";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -653,11 +654,18 @@ function BackupHistory({ scope, viewerId }: { scope: string; viewerId: number })
               Review the targets. Start Backup will fetch their configuration exports immediately.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-4">
+          <div className="min-w-0 space-y-4 py-4">
             <TargetSelector 
               selectedRouterIds={runRouterIds}
               selectedGroupIds={runGroupIds}
               onChange={(r, g) => { setRunRouterIds(r); setRunGroupIds(g); }}
+            />
+            <RunBackupCheck
+              scope={scope}
+              routerIds={runRouterIds}
+              groupIds={runGroupIds}
+              // Its own request must not be pointed out as an earlier one.
+              active={isRunOpen && !backup.sending}
             />
           </div>
           {isRunOpen && problem}

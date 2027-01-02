@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import { sql } from "drizzle-orm";
-import type { BackupCoveragePage } from "@workspace/api-zod";
+import type { BackupCoveragePage, OpenBackupDevice } from "@workspace/api-zod";
 
 const run = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/operations/queue.js", async (original) => ({
@@ -41,6 +41,7 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
     const { summary, fleetPage } = await import("../src/lib/fleet-insights.js");
     const { coverageEvidence } = await import("../src/lib/backup-freshness.js");
     const { backupCoverage } = await import("../src/lib/backup-coverage.js");
+    const { resolveRouterIds } = await import("../src/lib/resolve-routers.js");
     const app = express();
     let who: number | undefined;
     app.use((req, _res, next) => {
@@ -59,7 +60,7 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       });
       expect(res.status).toBe(status);
       const data = await res.json();
-      if (path.startsWith("/coverage")) {
+      if (/^\/(coverage|open)/.test(path)) {
         expect(JSON.stringify(data)).not.toMatch(
           /private-fixture|removed device|routerIp|content|errorMessage|sshUsername|smartRules|config_backups|work_queue|runKey|endpoint|worker|heartbeat|"note"/i,
         );
@@ -80,9 +81,11 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
         )
         .returning();
       await get("/coverage", 401);
+      await get("/open", 401);
       who = admin.id;
       expect((await backupCoverage({ group: "all", status: "all", page: 1, zone: "UTC" }))?.items).toEqual([]);
       expect((await coverage()).overall.total).toBe(0);
+      expect(await get("/open")).toEqual({ complete: true, items: [] });
       const fleet = await db
         .insert(devices)
         .values(
@@ -144,7 +147,7 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
           grants: [{ type: "device", id: a.id, operations: ["view", "health"] }],
         });
       who = scoped.id;
-      for (const path of ["/coverage", "/coverage?group=ungrouped", `?routerId=${a.id}`, `/${saved.id}`])
+      for (const path of ["/coverage", "/open", "/coverage?group=ungrouped", `?routerId=${a.id}`, `/${saved.id}`])
         await get(path, 403);
       who = legacy.id;
       const first = await coverage();
@@ -250,6 +253,33 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       expect(await open("?page=2")).toEqual({ [fleet[27].id]: "running" });
       expect(await open(`?group=${child.id}`)).toEqual({ [a.id]: "waiting", [c.id]: "waiting" });
       expect(await open("?status=overdue")).toEqual({ [b.id]: "waiting" });
+      // Run Backup reads the same states for the whole fleet, in the same order,
+      // with every group that would include the device in a run.
+      const list = async (): Promise<OpenBackupDevice[]> => {
+        const { complete, items } = await get("/open");
+        expect(complete).toBe(true);
+        return items.map((i: OpenBackupDevice) => ({ ...i, groupIds: i.groupIds.sort((x, y) => x - y) }));
+      };
+      const openNow = await list();
+      const memberOf: Record<number, number[]> = {
+        [a.id]: [parent.id, child.id, smart.id],
+        [b.id]: [parent.id, smart.id],
+        [c.id]: [parent.id, child.id],
+      };
+      expect(openNow).toEqual(
+        [0, 1, 2, 3, 4, 10, 11, 27].map((i) => ({
+          id: fleet[i].id,
+          name: fleet[i].name,
+          openBackup: states[fleet[i].id] ?? "running",
+          groupIds: memberOf[fleet[i].id] ?? [],
+        })),
+      );
+      for (const group of [parent, child, smart]) {
+        const targets = await resolveRouterIds([], [group.id]);
+        expect(openNow.filter((i) => i.groupIds.includes(group.id)).map((i) => i.id), group.name).toEqual(
+          targets.filter((id) => openNow.some((i) => i.id === id)).sort((x, y) => x - y),
+        );
+      }
       // Only the state is returned, and it changes no count, order or filter.
       const queued = await coverage();
       expect(queued).toEqual({
@@ -273,19 +303,22 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       ] as const) {
         await move(state);
         expect((await open())[a.id], state).toBe(expected);
+        expect((await list()).find((i) => i.id === a.id)?.openBackup, state).toBe(expected);
       }
       // The running one ends, and the two behind it are still waiting.
       await move("completed", sql`router_id=${fleet[4].id} and state='active'`);
       expect((await open())[fleet[4].id]).toBe("waiting");
       who = scoped.id;
-      expect(await get("/coverage", 403)).toEqual({ error: "denied" });
+      for (const path of ["/coverage", "/open"]) expect(await get(path, 403)).toEqual({ error: "denied" });
       who = watcher.id;
       // A queue that cannot be read must not look like an empty one.
       await db.execute(sql`alter table work_queue rename to unavailable_queue`);
       await get("/coverage", 503);
+      expect(await get("/open", 503)).not.toHaveProperty("items");
       await db.execute(sql`alter table unavailable_queue rename to work_queue`);
       await db.delete(queue);
       expect(await open()).toEqual({});
+      expect(await list()).toEqual([]);
       who = legacy.id;
       // Repeated failures. PostgreSQL places the attempts at exact local times,
       // so it checks the day boundaries that the API works out for itself.
@@ -611,6 +644,7 @@ it.skipIf(!process.env.COVERAGE_TEST_DB)(
       expect((await get(`?routerId=${target.id}&limit=50`)).total).toBe(100);
       await db.insert(groups).values({ name: "Invalid rule", smartRules: { rules: [] } });
       await get("/coverage", 503);
+      expect(await get("/open", 503)).not.toHaveProperty("items");
       await db.execute(sql`alter table config_backups rename to unavailable_history`);
       await get("/coverage", 503);
       expect(await get("?q=site", 500)).not.toHaveProperty("items");

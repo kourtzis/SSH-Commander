@@ -155,9 +155,12 @@ Open **Fleet → Firmware inventory** or follow **Firmware inventory** from Upgr
 
 Choose **Run Backup**, select devices or groups, then **Start Backup**. **Backup Started** means that the server accepted the request, not that the backups worked. They run in the background and can wait in the queue. History lists an attempt when it has finished.
 
+- Before you start, the window names the chosen devices that already have a backup waiting or running, including devices from a chosen group. The labels mean the same as [in Coverage](#back-up-devices-from-coverage). It is only a warning: if you start, every chosen device is backed up, and these get another one.
+- The window reads the queue when it opens and every 15 seconds while it stays open. This starts nothing and contacts no device.
+- **We can’t tell if these devices already have a backup waiting or running** means that the queue could not be read. It does not mean that nothing is waiting. Choose **Check again**, or start anyway.
 - **No backup was started** means the server refused the request, for example because a selected device was deleted or a group has no devices. The window stays open with your targets, so you can correct them and start again.
 - **We can’t tell if these backups started** means no confirmation came back. The window closes, and the message stays above the list until you dismiss it, start another backup, reload the page or sign out. The page never sends the request again by itself, and a reload does not open the window again.
-- Before you start them again, choose **Refresh** and look for a later attempt for each device. If its configuration has not changed, there is no new record. Instead, **Last confirmed** on an older record shows a later time. Then look in [Coverage](#configuration-backup-coverage) for **Backup waiting** or **Backup running**. A second request backs up the same devices twice.
+- Before you start them again, choose **Refresh** and look for a later attempt for each device. If its configuration has not changed, there is no new record. Instead, **Last confirmed** on an older record shows a later time. Then look in [Coverage](#configuration-backup-coverage) for **Backup waiting** or **Backup running**, or choose the same targets in **Run Backup** and read its warning. A second request backs up the same devices twice.
 
 ### Configuration backup coverage
 
@@ -1245,6 +1248,7 @@ pnpm --filter @workspace/api-spec run codegen
 | `GET` | `/api/routers/uptime` | Bulk current uptime % + sparkline series for every device |
 | `GET` | `/api/backups?limit=50&offset=0` | Retained backup records without their content, newest first and then by ID. Optional `routerId`, `kind` (`manual`, `scheduled`, `pre_upgrade`) and `q`, literal text of up to 100 characters to find in the saved device name or address, or one complete record number (`42` or `#42`). `total` counts every match, so an empty `items` with a larger `total` means the offset is past the end. `limit` is at most 500 and defaults to 50 |
 | `GET` | `/api/backups/coverage` | Whole-fleet configuration backup totals and 25 matching devices per page. Optional `group` (`all`, `ungrouped` or group ID), `status` (`all`, `current`, `overdue`, `never`, `failed`, `repeated`), `page` (starts at 1) and IANA `zone` (defaults to UTC). `failedAttempts` and `failedDays` count saved failures between `days.first` and `days.last` in that zone. `openBackup` says if the queue holds a backup for the device (`waiting` or `running`) or not (`none`). Sorted by name, except for `overdue` (oldest `lastSuccessAt`, then name) and `repeated` (most `failedDays`, then most `failedAttempts`, then name) |
+| `GET` | `/api/backups/open` | Every current device with a backup in the queue, by name: `openBackup` (`waiting` or `running`) and `groupIds`, which includes nested and Smart Groups. Same whole-fleet permission as Coverage. Returns 503 if the list cannot be read completely |
 | `GET` | `/api/routers/:id/uptime?days=N` | Per-device daily uptime history |
 | `GET` | `/api/routers/:id/terminal` | Per-device terminal SSE stream (gated by `canTerminal`) |
 | `POST` | `/api/routers/:id/terminal/input` | Send input to per-device terminal (4 KiB cap) |

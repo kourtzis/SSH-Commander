@@ -148,6 +148,7 @@ import type {
   MessageResponse,
   MonitorSettings,
   NotificationChannel,
+  OpenBackupList,
   OperationsAction,
   OperationsHealth,
   OperationsPage,
@@ -15806,6 +15807,192 @@ export function useGetBackupCoverage<
     queryKey: DataTag<
       QueryKey,
       Awaited<ReturnType<typeof getBackupCoverage>>,
+      TError
+    >;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetOpenBackupsUrl = () => {
+  return `/api/backups/open`;
+};
+
+/**
+ * Reads saved queue records, devices and group membership in one snapshot. It starts nothing and contacts no device. Devices are listed by name. An empty list means that no current device has a backup in the queue. A queue that cannot be read is an error.
+ * @summary List the devices that already have a backup waiting or running
+ */
+export const getOpenBackups = async (
+  options?: Parameters<typeof customFetch>[1],
+): Promise<OpenBackupList> => {
+  return customFetch<OpenBackupList>(getGetOpenBackupsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetOpenBackupsQueryKey = () => {
+  const queryKey = [`/api/backups/open`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getOpenBackups>>,
+    ErrorType<void>
+  >;
+};
+
+export const getGetOpenBackupsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOpenBackups>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getOpenBackups>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetOpenBackupsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOpenBackups>>> = ({
+    signal,
+  }) => getOpenBackups({ signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    notifyOnChangeProps: "all",
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOpenBackups>>,
+    TError,
+    TData
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getOpenBackups>>,
+      TError
+    >;
+  };
+};
+
+export type GetOpenBackupsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOpenBackups>>
+>;
+export type GetOpenBackupsQueryError = ErrorType<void>;
+
+/**
+ * Reads saved queue records, devices and group membership in one snapshot. It starts nothing and contacts no device. Devices are listed by name. An empty list means that no current device has a backup in the queue. A queue that cannot be read is an error.
+ * @summary List the devices that already have a backup waiting or running
+ */
+export function useGetOpenBackups<
+  TData = Awaited<ReturnType<typeof getOpenBackups>>,
+  TError = ErrorType<void>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOpenBackups>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOpenBackups>>,
+          TError,
+          Awaited<ReturnType<typeof getOpenBackups>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getOpenBackups>>,
+    TError
+  >;
+};
+/**
+ * Reads saved queue records, devices and group membership in one snapshot. It starts nothing and contacts no device. Devices are listed by name. An empty list means that no current device has a backup in the queue. A queue that cannot be read is an error.
+ * @summary List the devices that already have a backup waiting or running
+ */
+export function useGetOpenBackups<
+  TData = Awaited<ReturnType<typeof getOpenBackups>>,
+  TError = ErrorType<void>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOpenBackups>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOpenBackups>>,
+          TError,
+          Awaited<ReturnType<typeof getOpenBackups>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getOpenBackups>>,
+    TError
+  >;
+};
+/**
+ * Reads saved queue records, devices and group membership in one snapshot. It starts nothing and contacts no device. Devices are listed by name. An empty list means that no current device has a backup in the queue. A queue that cannot be read is an error.
+ * @summary List the devices that already have a backup waiting or running
+ */
+export function useGetOpenBackups<
+  TData = Awaited<ReturnType<typeof getOpenBackups>>,
+  TError = ErrorType<void>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOpenBackups>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getOpenBackups>>,
+    TError
+  >;
+};
+/**
+ * Reads saved queue records, devices and group membership in one snapshot. It starts nothing and contacts no device. Devices are listed by name. An empty list means that no current device has a backup in the queue. A queue that cannot be read is an error.
+ * @summary List the devices that already have a backup waiting or running
+ */
+export function useGetOpenBackups<
+  TData = Awaited<ReturnType<typeof getOpenBackups>>,
+  TError = ErrorType<void>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOpenBackups>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getOpenBackups>>,
+    TError
+  >;
+} {
+  const queryOptions = getGetOpenBackupsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getOpenBackups>>,
       TError
     >;
   };

@@ -49,6 +49,8 @@ The topology Back checks open a device and return, then confirm the filters, vie
 
 The Coverage backup check selects devices by keyboard, cancels the question once, then accepts it. Two devices already have a backup waiting or running, and the list and the question must both say so. Exactly one simulated request may be sent. A second request loses its reply, and **Refresh** must not send it again. Filter with `runbooks.spec.ts -g "backup coverage"`.
 
+The Run Backup check first refuses the queue read, and the window must say that it can't tell. After **Check again**, it must name one chosen device and seven from a group, fit the screen and still send every target once. Filter with `runbooks.spec.ts -g "run backup"`.
+
 The operator guide checks sign in as limited and full operators. They reduce, remove and return access while the guide is open, then sign out and let two other people use the same browser. Each must see only their own pages. Filter with `runbooks.spec.ts -g "operator guide"`.
 
 The setup check opens Devices from the menu and from the setup checklist. Only the second visit offers a way back, which must focus the updated checklist or its button when hidden. It also starts a job from there and confirms that unsaved edits still ask before leaving. Filter with `runbooks.spec.ts -g "setup:"`.

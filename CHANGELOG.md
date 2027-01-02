@@ -14,6 +14,14 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Run Backup points out devices that already have a backup waiting or running
+
+- Before you start, **Run Backup** in **Backups → History** now [names the chosen devices that already have a backup](README.md#run-a-backup-from-history) waiting or running, in the same words as Coverage. Devices that come from a chosen group are included, also through nested and Smart Groups. Before, you had to open Coverage to find out.
+- It is only a warning. You can still start, and no device is skipped.
+- If the queue cannot be read, the window says that it can’t tell, and offers **Check again**. It never suggests that nothing is waiting.
+- The window reads the queue when it opens and every 15 seconds while it stays open. Reading starts nothing and contacts no device.
+- New `GET /api/backups/open` lists the devices with a backup waiting or running and the groups each one is in. It needs the same whole-fleet permission as Coverage. Update the API and web app together. Until the API is updated, the window says that it can’t tell. No database changes.
+
 ### Run Backup says when it is not known whether the backups started
 
 - When no confirmation comes back, **Run Backup** in **Backups → History** now closes and the page says [**We can’t tell if these backups started**](README.md#run-a-backup-from-history), with the time and the targets. Before, the window stayed open with a plain error, so pressing the button again could back up the same devices twice.

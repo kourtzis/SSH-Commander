@@ -2701,6 +2701,31 @@ export interface BackupCoveragePage {
   items: BackupCoverageDevice[];
 }
 
+/**
+ * The same state as in Coverage. Running wins if another one is waiting
+ */
+export type OpenBackupDeviceOpenBackup =
+  (typeof OpenBackupDeviceOpenBackup)[keyof typeof OpenBackupDeviceOpenBackup];
+
+export const OpenBackupDeviceOpenBackup = {
+  waiting: "waiting",
+  running: "running",
+} as const;
+
+export interface OpenBackupDevice {
+  id: number;
+  name: string;
+  /** The same state as in Coverage. Running wins if another one is waiting */
+  openBackup: OpenBackupDeviceOpenBackup;
+  /** Every group whose backup includes this device, also through nested and Smart Groups */
+  groupIds: number[];
+}
+
+export interface OpenBackupList {
+  complete: boolean;
+  items: OpenBackupDevice[];
+}
+
 export interface BackupPage {
   items: ConfigBackupMeta[];
   total: number;
