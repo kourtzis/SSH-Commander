@@ -738,7 +738,9 @@ it("says when the queue could not be read, never that nothing is waiting, and st
   history.replaceState({ actorId: 7, deviceTargets: [1] }, "", "/backups");
   render();
   await wait(() => expect(dialog()?.textContent).toContain(checking));
-  expect(button("Start Backup").disabled).toBe(false);
+  // The button waits for the device list, never for the queue.
+  await wait(() => expect(button("Start Backup").disabled).toBe(false));
+  expect(dialog()!.textContent).toContain(checking);
   answer(Response.json({ error: "private" }, { status: 503 }));
   await wait(() => expect(dialog()!.textContent).toContain(cannotTell));
   expect(dialog()!.textContent).not.toMatch(/Checking|private/);

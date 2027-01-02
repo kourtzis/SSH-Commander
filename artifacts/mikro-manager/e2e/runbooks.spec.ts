@@ -1475,6 +1475,59 @@ test("run backup: chosen devices with an open backup are named before the start"
   expect(api.writes).toEqual([]);
 });
 
+test("upgrade start: a lost confirmation is never an invitation to start it again", async ({ page }) => {
+  const api = createTransport();
+  await signIn(page, api, "reviewer");
+  const long = "Harbour-office-core-switch-with-a-very-long-inventory-name-on-the-second-floor";
+  const devices = [long, "Site 2"].map((name, i) => ({ id: i + 1, name, ipAddress: `192.0.2.${i + 1}` }));
+  await page.route("**/api/routers", (route) => route.fulfill({ json: devices }));
+  await page.route("**/api/groups", (route) => route.fulfill({ json: [{ id: 5, name: "Branches" }] }));
+  const sent: unknown[] = [];
+  const runs: unknown[] = [];
+  await page.route("**/api/upgrades", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: runs });
+    sent.push(route.request().postDataJSON());
+    if (sent.length === 1) return route.fulfill({ status: 409, json: { error: "private" } });
+    // Accepted, but the connection drops before the reply arrives.
+    runs.push({
+      id: 9, name: "Started after all", status: "running", preBackup: true, totalTasks: 2, completedTasks: 0,
+      failedTasks: 0, createdAt: new Date().toISOString(),
+    });
+    return route.abort("connectionreset");
+  });
+  await page.goto("/upgrades");
+  // As if both devices were chosen on the Devices page.
+  await page.evaluate(() => history.replaceState({ actorId: 2, deviceTargets: [1, 2] }, ""));
+  await page.reload();
+  const dialog = page.getByRole("dialog");
+  const start = dialog.getByRole("button", { name: "Confirm & Start Upgrades" });
+  await start.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("No upgrade was started");
+  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByText("Selected devices (2)")).toBeVisible();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+
+  await start.dblclick();
+  await expect(dialog).toHaveCount(0);
+  const main = page.getByRole("main");
+  const notice = main.getByRole("alert");
+  await expect(notice).toContainText("We can’t tell if this upgrade started");
+  await expect(notice).toContainText(`${long}, Site 2`);
+  await expect(notice).toBeFocused();
+  await expect(notice.getByRole("link", { name: "Approvals & compliance" })).toHaveAttribute("href", "/governance");
+  await expect(main.getByText("Started after all")).toBeVisible();
+  await fitsPage(page);
+  const body = { routerIds: [1, 2], groupIds: [], preBackup: true };
+  expect(sent).toEqual([body, body]);
+
+  await page.reload();
+  await expect(main.getByText("Started after all")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+  expect(api.writes).toEqual([]);
+});
+
 test("backup history: pages, versions and a comparison keep their place", async ({ page }) => {
   const api = createTransport();
   await signIn(page, api, "requester");

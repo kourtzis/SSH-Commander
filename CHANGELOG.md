@@ -14,6 +14,16 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Starting a firmware upgrade says when it is not known whether it started
+
+- When no confirmation comes back, the start window in **Maintenance → Upgrades** now closes and the page says [**We can’t tell if this upgrade started**](README.md#start-a-firmware-upgrade), with the time and the targets. Before, the window stayed open with a plain error, so pressing the button again could start a second run for the same devices.
+- The message asks you to check **Runs** before you start it again, and **Approvals & compliance** if upgrades need approval. It stays until you dismiss it or start another upgrade. Nothing is sent again by itself.
+- A refused request now says **No upgrade was started** and why. The window stays open with your targets, and marks any that were deleted.
+- A double click sends one request, also while the window is closing.
+- After a request from a device's **Plan upgrade** button, a reload or browser Back no longer opens the window again with the same devices selected.
+- If the list of runs cannot be loaded, the page says so. Before, it could say that there were no upgrade runs.
+- The rule for a refused or unknown request is the one that Run Backup and Coverage use. No API or database changes.
+
 ### Run Backup points out devices that already have a backup waiting or running
 
 - Before you start, **Run Backup** in **Backups → History** now [names the chosen devices that already have a backup](README.md#run-a-backup-from-history) waiting or running, in the same words as Coverage. Devices that come from a chosen group are included, also through nested and Smart Groups. Before, you had to open Coverage to find out.

@@ -51,6 +51,8 @@ The Coverage backup check selects devices by keyboard, cancels the question once
 
 The Run Backup check first refuses the queue read, and the window must say that it can't tell. After **Check again**, it must name one chosen device and seven from a group, fit the screen and still send every target once. Filter with `runbooks.spec.ts -g "run backup"`.
 
+The upgrade check starts with two devices chosen on another page. The first start is refused and must keep them. The second is accepted, but its reply is lost after a double click. The page must say that it can't tell, list the run that did start and send nothing more, also after a reload. Filter with `runbooks.spec.ts -g "upgrade start"`.
+
 The operator guide checks sign in as limited and full operators. They reduce, remove and return access while the guide is open, then sign out and let two other people use the same browser. Each must see only their own pages. Filter with `runbooks.spec.ts -g "operator guide"`.
 
 The setup check opens Devices from the menu and from the setup checklist. Only the second visit offers a way back, which must focus the updated checklist or its button when hidden. It also starts a job from there and confirms that unsaved edits still ask before leaving. Filter with `runbooks.spec.ts -g "setup:"`.

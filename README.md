@@ -139,6 +139,15 @@ Open **Fleet → Firmware inventory** or follow **Firmware inventory** from Upgr
 - Choose a device count to see its exact device list. The observation date is the last saved device identification time, shown locally, not an installation date. If it is absent the list says **Observation date unavailable**. Open a device by name, or choose **Back to breakdown** to recover the group, filters and page. Your browser's Back button returns from a device to the same list. If the matching device set changes, reopen the count from the refreshed breakdown.
 - Both lists show up to 25 rows per page. The read stops instead of returning partial results above 50,000 inventory devices, 1,000 groups, 200,000 direct or nesting links combined, 2 million Smart Group–device pairs or 2 million membership traversal steps. Each query has a six-second limit; each account can make 45 inventory requests per minute.
 
+### Start a firmware upgrade
+
+As an administrator, open **Maintenance → Upgrades → Start Upgrade Run**, or choose **Plan upgrade** for devices you have selected. Check the targets, then choose **Confirm & Start Upgrades**. Devices may reboot. If upgrades need approval, the button says **Request approval**, and nothing starts until another administrator approves and you release it.
+
+- **No upgrade was started** means the server refused the request, for example because a selected device was deleted or a group has no devices. The window stays open with your targets, so you can correct them and start again.
+- **We can’t tell if this upgrade started** means no confirmation came back. The window closes, and the message stays above the runs until you dismiss it, start another upgrade, reload the page or sign out. The page never sends the request again by itself, and a reload does not open the window again.
+- Before you start it again, choose **Refresh runs** and look for a run created at about the time in the message. If upgrades need approval, also look for a new request in **Approvals & compliance**. A second request creates a second run for the same devices.
+- **Could not load upgrade runs** and **Could not refresh this list** do not mean that no run was started. Choose **Retry**.
+
 ### Configuration backup history
 
 **Maintenance → Backups → History** lists every retained version and failed attempt, newest first, 50 per page, with the exact total. Use **Filters** to choose a device or kind. Browsing only reads saved records; it never contacts a device or starts a backup.

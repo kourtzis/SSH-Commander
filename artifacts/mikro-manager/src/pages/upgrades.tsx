@@ -1,15 +1,17 @@
 import { Link } from "wouter";
 import { recordParam, useDeviceTargets } from "@/components/fleet/device-actions";
-import { useState, useMemo } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import {
   useListRouters,
   useListUpgradeRuns,
-  useCreateUpgradeRun,
   useGetUpgradeRun,
   useCancelUpgradeRun,
   useDeleteUpgradeRun,
+  getListGroupsQueryKey,
+  getListRoutersQueryKey,
   getListUpgradeRunsQueryKey,
-  getGetUpgradeRunQueryKey
+  getGetUpgradeRunQueryKey,
+  type RouterGroup
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
@@ -22,6 +24,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { unconfirmed } from "@/hooks/use-single-request";
+import { refusedTitle, unknownTitle, useUpgradeRequest } from "@/hooks/use-upgrade-request";
 import { useToast } from "@/hooks/use-toast";
 import { 
   Rocket, Plus, Play, StopCircle, Trash2, CheckCircle2, 
@@ -35,11 +39,29 @@ export default function Upgrades() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
 
-  const { data: runs = [], isLoading: isRunsLoading } = useListUpgradeRuns();
-  
+  const runList = useListUpgradeRuns();
+  const { data: runs = [], isLoading: isRunsLoading } = runList;
+
   const fromDevices = useDeviceTargets();
   const [selectedRunId, setSelectedRunId] = useState(() => recordParam("run"));
-  const [draft, setDraft] = useState<number[] | null>(user?.role === "admin" && fromDevices.length ? fromDevices : null);
+  // Each opening is a new window. A closed one stays until then, to fade out.
+  const [draft, setDraft] = useState<{ key: number; ids: number[]; open: boolean } | null>(
+    user?.role === "admin" && fromDevices.length ? { key: 0, ids: fromDevices, open: true } : null,
+  );
+  const request = useUpgradeRequest(user?.id ?? 0);
+  const notice = useRef<HTMLDivElement>(null);
+  const runsHeading = useRef<HTMLHeadingElement>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  // A refusal is settled when its window closes or another one opens. An
+  // unknown outcome stays until it is dismissed.
+  function settleRefusal() {
+    if (request.run?.status === "refused") request.dismiss();
+  }
+  const closeDraft = (key: number) => setDraft((d) => (d?.key === key ? { ...d, open: false } : d));
 
   const { data: selectedRun, isLoading: isRunLoading } = useGetUpgradeRun(selectedRunId || 0, {
     query: { 
@@ -101,6 +123,36 @@ export default function Upgrades() {
     }
   };
 
+  // In the window while it is open, because the page behind it is covered.
+  const { run: sent } = request;
+  const problem = (sent?.status === "refused" || sent?.status === "unknown") && (
+    <div
+      ref={notice}
+      tabIndex={-1}
+      role="alert"
+      className="space-y-2 rounded-xl border border-amber-500/60 bg-amber-500/10 p-4 text-sm [overflow-wrap:anywhere]"
+    >
+      <p className="font-semibold">{sent.status === "refused" ? refusedTitle : unknownTitle}</p>
+      <p>
+        {sent.status === "refused" ? sent.reason : (
+          <>
+            {unconfirmed(sent)} Before you start it again, check Runs for a new run. If upgrades need approval, also
+            check <Link href="/governance" className="underline">Approvals & compliance</Link> for a new request.
+          </>
+        )}
+      </p>
+      <p className="max-h-28 overflow-y-auto text-muted-foreground">{sent.names.join(", ")}</p>
+      {!draft?.open && (
+        <div className="flex flex-wrap gap-2">
+          {sent.status === "unknown" && (
+            <Button size="sm" variant="outline" disabled={runList.isFetching} onClick={() => void runList.refetch()}>Refresh runs</Button>
+          )}
+          <Button size="sm" variant="outline" onClick={() => { request.dismiss(); runsHeading.current?.focus(); }}>Dismiss</Button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="flex flex-col lg:h-[calc(100vh-6rem)] -m-2 sm:-m-4 md:-m-6 lg:-m-8">
       {/* Header */}
@@ -112,17 +164,19 @@ export default function Upgrades() {
           </h1>
           <p className="text-muted-foreground text-sm mt-1">Deploy RouterOS firmware updates across the fleet with pre-flight snapshots.</p>
         </div>
-        {user?.role === "admin" && <Button onClick={() => setDraft([])} className="gap-2">
+        {user?.role === "admin" && <Button onClick={() => { settleRefusal(); setDraft((d) => ({ key: (d?.key ?? 0) + 1, ids: [], open: true })); }} className="gap-2">
           <Plus className="w-4 h-4" /> Start Upgrade Run
         </Button>}
       </div>
+
+      {!draft?.open && problem && <div className="flex-none px-6 pt-4">{problem}</div>}
 
       <div className="flex flex-1 min-h-0">
         <div className="w-full flex flex-col lg:flex-row">
           <div className="w-full max-lg:max-h-72 lg:w-1/3 border-r border-border/50 flex flex-col bg-card/10">
             <div className="p-4 border-b border-border/50">
               <div className="flex flex-wrap gap-2 items-center justify-between">
-                <h2 className="font-semibold">Runs</h2>
+                <h2 ref={runsHeading} tabIndex={-1} className="font-semibold">Runs</h2>
                 <Button asChild variant="outline" size="sm">
                   <Link href="/firmware">Firmware inventory</Link>
                 </Button>
@@ -130,9 +184,16 @@ export default function Upgrades() {
             </div>
               <div className="flex-1 min-h-0 mt-0 flex flex-col">
                 <div className="flex-1 overflow-y-auto">
+                  {/* A missing run must not look like one that never started. */}
+                  {runList.isError && (
+                    <div role="alert" className="flex flex-wrap items-center gap-3 p-4 text-sm">
+                      {runs.length ? "Could not refresh this list. A newer run may be missing." : "Could not load upgrade runs. This doesn't mean there are none."}
+                      <Button size="sm" variant="outline" disabled={runList.isFetching} onClick={() => void runList.refetch()}>Retry</Button>
+                    </div>
+                  )}
                   {isRunsLoading ? (
                     <div className="p-4 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-                  ) : runs.length === 0 ? (
+                  ) : runs.length === 0 ? !runList.isError && (
                   <div className="p-8 text-center text-muted-foreground text-sm">
                     No upgrade runs yet.
                   </div>
@@ -294,15 +355,38 @@ export default function Upgrades() {
         </div>
       </div>
 
-      {draft && user?.role === "admin" && <CreateRunModal initialIds={draft} onOpenChange={open => { if (!open) setDraft(null); }} />}
+      {draft && user?.role === "admin" && (
+        <CreateRunModal
+          key={draft.key}
+          initialIds={draft.ids}
+          open={draft.open}
+          request={request}
+          onCancel={() => { settleRefusal(); closeDraft(draft.key); }}
+          onSent={() => closeDraft(draft.key)}
+          onClosed={() => notice.current?.focus()}
+          isPageOpen={() => mounted.current}
+        >
+          {draft.open && problem}
+        </CreateRunModal>
+      )}
     </div>
   );
 }
 
-function CreateRunModal({ initialIds, onOpenChange }: { initialIds: number[], onOpenChange: (o: boolean) => void }) {
+function CreateRunModal({ initialIds, open, request, onCancel, onSent, onClosed, isPageOpen, children }: {
+  initialIds: number[];
+  open: boolean;
+  request: ReturnType<typeof useUpgradeRequest>;
+  onCancel: () => void;
+  onSent: () => void;
+  onClosed: () => void;
+  isPageOpen: () => boolean;
+  children: React.ReactNode;
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const createMut = useCreateUpgradeRun();
+  // This window has sent its request, and the server has not refused it.
+  const sent = useRef(false);
 
   const [name, setName] = useState("");
   const [routerIds, setRouterIds] = useState<number[]>(initialIds);
@@ -317,38 +401,59 @@ function CreateRunModal({ initialIds, onOpenChange }: { initialIds: number[], on
 
   const review=useAuth().user?.reviewUpgrades;
   const handleStart = async () => {
+    // The window can still be clicked while it fades out, after an answer or Cancel.
+    if (!open || sent.current || request.sending) return;
     if (routerIds.length === 0 && groupIds.length === 0) {
       toast({ title: "Select targets", description: "Choose at least one device or group to upgrade.", variant: "destructive" });
       return;
     }
 
-    try {
-      const response=await createMut.mutateAsync({
-        data: {
-          name: name.trim() || undefined,
-          routerIds,
-          groupIds,
-          preBackup
-        }
-      });
-      toast({ title: "reviewId" in response?"Submitted for approval. Open Approvals & compliance.":"Upgrade run started" });
+    sent.current = true;
+    // A reload or Back must not open this window again with the same devices.
+    window.history.replaceState({ ...window.history.state, deviceTargets: undefined }, "");
+    const runName = name.trim();
+    const groups = queryClient.getQueryData<RouterGroup[]>(getListGroupsQueryKey()) ?? [];
+    const result = await request.send(
+      [
+        ...(runName ? [`“${runName}”`] : []),
+        ...routerIds.map((id) => routers.find((r) => r.id === id)?.name ?? `Device #${id}`),
+        ...groupIds.map((id) => `${groups.find((g) => g.id === id)?.name ?? `#${id}`} (group)`),
+      ],
+      { name: runName || undefined, routerIds, groupIds, preBackup },
+    );
+    if (!result) return;
+    if (result.status === "refused") {
+      // Keep the targets. Reading both lists again marks the ones that are gone.
+      sent.current = false;
+      queryClient.invalidateQueries({ queryKey: getListRoutersQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey() });
+    } else {
+      onSent();
       queryClient.invalidateQueries({ queryKey: getListUpgradeRunsQueryKey() });
-      onOpenChange(false);
-    } catch (err: any) {
-      toast({ title: "Error starting run", description: err.message, variant: "destructive" });
+    }
+    if (result.status === "started") {
+      request.dismiss();
+      toast({ title: result.held ? "Submitted for approval. Open Approvals & compliance." : "Upgrade run started" });
+    } else if (!isPageOpen()) {
+      // The notice waits on the page, so tell an administrator who has moved on.
+      toast({
+        title: result.status === "refused" ? refusedTitle : unknownTitle,
+        description: result.reason ?? "Open Upgrades before you start it again.",
+        variant: "destructive",
+      });
     }
   };
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
+      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col" onCloseAutoFocus={onClosed}>
         <DialogHeader>
           <DialogTitle>Start Upgrade Run</DialogTitle>
           <DialogDescription>
             {review?'An independent administrator must approve before you can release this update.':'Review targets for an immediate RouterOS update.'} Devices may reboot during installation.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex-1 overflow-y-auto space-y-6 py-4 pr-1">
+        <div className="flex-1 min-h-40 overflow-y-auto space-y-6 py-4 pr-1">
           <div className="space-y-2">
             <Label>Run Name (Optional)</Label>
             <Input 
@@ -385,10 +490,11 @@ function CreateRunModal({ initialIds, onOpenChange }: { initialIds: number[], on
             </div>
           </div>
         </div>
+        {children}
         <DialogFooter className="pt-4">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleStart} disabled={createMut.isPending || missingTargets || (routerIds.length === 0 && groupIds.length === 0)}>
-            {createMut.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+          <Button variant="outline" onClick={onCancel}>Cancel</Button>
+          <Button onClick={handleStart} disabled={request.sending || missingTargets || (routerIds.length === 0 && groupIds.length === 0)}>
+            {request.sending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             {review?'Request approval':'Confirm & Start Upgrades'}
           </Button>
         </DialogFooter>
