@@ -75,7 +75,7 @@ export function DeviceHealthPanel({ id }: { id: number }) {
     data.history.find((x) => x.at === stamp) ??
     data.history.find((x) => x.metrics.length || x.interfaces.length) ??
     data.history[0];
-  const staleReach = isStaleCheck(data.lastCheckAt);
+  const staleReach = isStaleCheck(data.lastCheckAt, data.serverTime);
   return (
     <Card className="glass-panel p-5 space-y-5 min-w-0">
       <div className="flex flex-wrap justify-between items-center gap-2">

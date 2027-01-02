@@ -1967,6 +1967,12 @@ export const GetFleetSummaryResponse = zod.object({
     .describe(
       "Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices",
     ),
+  serverTime: zod
+    .string()
+    .optional()
+    .describe(
+      "Time of this reply on the server. Use it to tell how old lastCheckAt is",
+    ),
   counts: zod.object({
     prompts: zod.int(),
     outages: zod.int(),
@@ -2166,7 +2172,12 @@ export const ListFleetIssuesResponse = zod.object({
   total: zod.int(),
   unread: zod.int(),
   viewerId: zod.int().optional(),
-  serverTime: zod.string().optional(),
+  serverTime: zod
+    .string()
+    .optional()
+    .describe(
+      "Time of this reply on the server. Only in the inbox and the outages issue list",
+    ),
   snoozed: zod.int().optional(),
   nextReturnAt: zod.string().nullish(),
   lastCheckAt: zod
@@ -2242,7 +2253,12 @@ export const ListFleetInboxResponse = zod.object({
   total: zod.int(),
   unread: zod.int(),
   viewerId: zod.int().optional(),
-  serverTime: zod.string().optional(),
+  serverTime: zod
+    .string()
+    .optional()
+    .describe(
+      "Time of this reply on the server. Only in the inbox and the outages issue list",
+    ),
   snoozed: zod.int().optional(),
   nextReturnAt: zod.string().nullish(),
   lastCheckAt: zod
@@ -2322,6 +2338,12 @@ export const GetDeviceHealthResponse = zod.object({
   stale: zod.boolean(),
   status: zod.string(),
   lastCheckAt: zod.string().optional(),
+  serverTime: zod
+    .string()
+    .optional()
+    .describe(
+      "Time of this reply on the server. Use it to tell how old lastCheckAt is",
+    ),
   reachable: zod.boolean().optional(),
   nextAt: zod.string().optional(),
   outages: zod.array(
@@ -2750,6 +2772,12 @@ export const GetRouterOverviewResponse = zod.object({
   lastFingerprintAt: zod.string().nullable(),
   createdAt: zod.string(),
   lastCheckAt: zod.string().nullable(),
+  serverTime: zod
+    .string()
+    .optional()
+    .describe(
+      "Time of this reply on the server. Use it to tell how old lastCheckAt is",
+    ),
   driftedCount: zod.int().nullable(),
   reachable: zod.boolean().nullable(),
   activity: zod.array(

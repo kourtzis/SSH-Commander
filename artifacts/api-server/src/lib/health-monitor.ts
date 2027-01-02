@@ -208,6 +208,7 @@ export async function deviceHealth(id: number): Promise<DeviceHealth | null> {
         +good.at < Date.now() - 2 * settings.intervalMinutes * minutes ||
         good !== rows[0]),
     lastCheckAt: last?.lastCheckedAt?.toISOString(),
+    serverTime: new Date().toISOString(),
     reachable: last?.lastReachable ?? undefined,
     history,
     outages: incidents.map((x) => ({

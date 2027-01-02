@@ -137,7 +137,7 @@ export default function DeviceOverview() {
   const backup = data.activity.find((row) => row.kind === "backup");
   const drift = data.activity.filter((row) => row.kind === "drift");
   const changed = data.driftedCount;
-  const status = data.reachable == null ? "Unavailable" : `${isStaleCheck(data.lastCheckAt) ? "Stale · " : ""}${data.reachable ? "Reachable" : "Unreachable"}`;
+  const status = data.reachable == null ? "Unavailable" : `${isStaleCheck(data.lastCheckAt, data.serverTime) ? "Stale · " : ""}${data.reachable ? "Reachable" : "Unreachable"}`;
   const metrics = [
     {
       title: "Reachability",

@@ -3689,7 +3689,7 @@ components:
         total: { type: integer }
         unread: { type: integer }
         viewerId: { type: integer }
-        serverTime: { type: string }
+        serverTime: { type: string, description: Time of this reply on the server. Only in the inbox and the outages issue list }
         snoozed: { type: integer }
         nextReturnAt: { type: string, nullable: true }
         lastCheckAt: { type: string, nullable: true, description: Only in the outages issue list. Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices }
@@ -3735,6 +3735,7 @@ components:
         protectedDevices: { type: integer }
         knownFirmware: { type: integer }
         lastCheckAt: { type: string, nullable: true, description: Newest saved reachability check of any device or null when no check was ever saved. Left out when there are no devices }
+        serverTime: { type: string, description: Time of this reply on the server. Use it to tell how old lastCheckAt is }
         counts: { $ref: "#/components/schemas/IssueCounts" }
         trend: { type: array, items: { $ref: "#/components/schemas/FleetDay" } }
         activity: { type: array, items: { $ref: "#/components/schemas/FleetRecord" } }
@@ -3793,6 +3794,7 @@ components:
         stale: { type: boolean }
         status: { type: string }
         lastCheckAt: { type: string }
+        serverTime: { type: string, description: Time of this reply on the server. Use it to tell how old lastCheckAt is }
         reachable: { type: boolean }
         nextAt: { type: string }
         outages: { type: array, items: { $ref: "#/components/schemas/Outage" } }
@@ -3926,6 +3928,7 @@ components:
         lastFingerprintAt: { type: [string, "null"] }
         createdAt: { type: string }
         lastCheckAt: { type: [string, "null"] }
+        serverTime: { type: string, description: Time of this reply on the server. Use it to tell how old lastCheckAt is }
         driftedCount: { type: [integer, "null"] }
         reachable: { type: [boolean, "null"] }
         activity:

@@ -84,7 +84,7 @@ function SectionHeading({ title, order }: { title: string; order: string }) {
   );
 }
 export const selectStyle = "min-h-10 min-w-0 rounded-md border border-border bg-background px-3 text-sm";
-export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void }) {
+export function RecordLink({ row, mark, serverTime }: { row: FleetRecord; mark?: () => void; serverTime?: string }) {
   return (
     <Link
       href={row.href}
@@ -105,7 +105,7 @@ export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void 
         {formatDate(row.at)}
       </p>
       {/* Only the outages list has this field. Its time is the latest SSH-port check. */}
-      {row.outageStartedAt !== undefined && isStaleCheck(row.at) && (
+      {row.outageStartedAt !== undefined && isStaleCheck(row.at, serverTime) && (
         <p className="text-sm break-words text-amber-400 [.light_&]:text-amber-800">
           Not checked in the last {STALE_CHECK_MINUTES} minutes. The device may be back online.
         </p>
@@ -115,8 +115,8 @@ export function RecordLink({ row, mark }: { row: FleetRecord; mark?: () => void 
 }
 // Outages come from saved checks, so a short list proves nothing once checks stop. A
 // missing time means that there are no devices, or that the server does not send it yet.
-export function LateChecks({ lastCheckAt }: { lastCheckAt?: string | null }) {
-  if (lastCheckAt === undefined || (lastCheckAt && !isStaleCheck(lastCheckAt))) return null;
+export function LateChecks({ lastCheckAt, serverTime }: { lastCheckAt?: string | null; serverTime?: string }) {
+  if (lastCheckAt === undefined || (lastCheckAt && !isStaleCheck(lastCheckAt, serverTime))) return null;
   return (
     <p
       role="status"
@@ -171,7 +171,7 @@ export function AttentionList() {
           <p className="text-muted-foreground">
             {info[request.kind]} {kind === "failures" && `Last ${days} UTC days.`}
           </p>
-          {!isError && <LateChecks lastCheckAt={data?.lastCheckAt} />}
+          {!isError && <LateChecks lastCheckAt={data?.lastCheckAt} serverTime={data?.serverTime} />}
           <div className="rounded-xl border bg-card/60 p-4 divide-y">
             {isError ? (
               <p role="alert">Cannot load this list.</p>
@@ -185,7 +185,7 @@ export function AttentionList() {
                   return (
                     <Fragment key={row.key}>
                       {section && section !== sectionOf(data.items[i - 1]) && <SectionHeading {...section} />}
-                      <RecordLink row={row} />
+                      <RecordLink row={row} serverTime={data.serverTime} />
                     </Fragment>
                   );
                 })}

@@ -226,7 +226,11 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
       expect((await deviceHealth(live.id))?.status).toBe("partial");
       expect(connect).toHaveBeenCalledTimes(1);
       await db.update(samples).set({ at: older }).where(eq(samples.routerId, live.id));
-      expect((await deviceHealth(live.id))?.stale).toBe(true);
+      const asked = Date.now();
+      const reading = await deviceHealth(live.id);
+      expect(reading?.stale).toBe(true);
+      expect(Date.parse(reading!.serverTime!)).toBeGreaterThanOrEqual(asked);
+      expect(Date.parse(reading!.serverTime!)).toBeLessThanOrEqual(Date.now());
       await db.execute(
         sql`with fleet as (insert into routers(name,ip_address,ssh_username,vendor) select ${prefix}::text||'-device-'||i,'192.0.2.7','fixture','MikroTik' from generate_series(1,1500) i returning id) insert into health_monitors(router_id,enabled,interval_minutes) select id,true,5 from fleet`,
       );
@@ -242,7 +246,15 @@ it.skipIf(!process.env.HEALTH_TEST_DB)(
         for (const user of [a, admin]) {
           actor = user.id;
           for (const path of ["summary", "issues?kind=outages&days=7", "issues?kind=outages&days=7&offset=25"]) {
-            const { lastCheckAt } = (await (await api(path)).json()) as { lastCheckAt?: string | null };
+            const asked = Date.now();
+            const { lastCheckAt, serverTime } = (await (await api(path)).json()) as {
+              lastCheckAt?: string | null;
+              serverTime: string;
+            };
+            // The time of this reply, so a browser with a wrong clock can tell the age.
+            expect(serverTime, path).toMatch(/^\d{4}-\d\d-\d\dT.+Z$/);
+            expect(Date.parse(serverTime), path).toBeGreaterThanOrEqual(asked);
+            expect(Date.parse(serverTime), path).toBeLessThanOrEqual(Date.now());
             expect(lastCheckAt && new Date(lastCheckAt), path).toEqual(at);
             // Every browser can read this form. PostgreSQL's own text form is not ISO.
             if (at) expect(lastCheckAt).toMatch(/^\d{4}-\d\d-\d\dT/);

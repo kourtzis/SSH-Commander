@@ -14,6 +14,12 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ## [Unreleased]
 
+### Check warnings no longer depend on your computer's clock
+
+- The dashboard, its **Outages** page and the device page now [judge the age of a check](README.md#fleet-health-and-notifications) by the server's time. Before, a computer whose clock ran more than about 15 minutes ahead said that device checks had stopped although they ran normally. On one that ran behind, the warning came late or never.
+- The limit is still 15 minutes, and the warning still appears while a page stays open. Times on the page are shown as before.
+- `GET /api/fleet/summary`, `GET /api/fleet/issues?kind=outages`, `GET /api/fleet/devices/:id` and `GET /api/routers/:id/overview` now return `serverTime`, the time of the reply. Until the API is updated, the web app uses your computer's clock as before. No database changes.
+
 ### Starting a firmware upgrade says when it is not known whether it started
 
 - When no confirmation comes back, the start window in **Maintenance → Upgrades** now closes and the page says [**We can’t tell if this upgrade started**](README.md#start-a-firmware-upgrade), with the time and the targets. Before, the window stayed open with a plain error, so pressing the button again could start a second run for the same devices.

@@ -214,7 +214,12 @@ export async function fleetPage(
  (select count(*)::int from records where ${active} and not seen) as unread,
  coalesce((select json_agg(p) from (select * from filtered order by ${order}
    limit 25 offset ${offset}) p),'[]') as items`);
-  if (outages) page.lastCheckAt = await lastCheck();
+  if (outages) {
+    page.lastCheckAt = await lastCheck();
+    // Browsers judge the age of a check by this, because their own clock can be wrong.
+    // Use this process's clock, not the database's: the checks are saved with it.
+    page.serverTime = new Date().toISOString();
+  }
   return page;
 }
 export async function receipt(u: Viewer, { key, action, occurrence }: InboxAction) {
@@ -323,6 +328,7 @@ export async function summary(u: Viewer): Promise<FleetSummary> {
     knownFirmware: firmware,
     protectedDevices,
     lastCheckAt,
+    serverTime: new Date().toISOString(),
     trend: trend.rows,
     activity,
     frequent,

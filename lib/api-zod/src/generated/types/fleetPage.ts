@@ -12,6 +12,7 @@ export interface FleetPage {
   total: number;
   unread: number;
   viewerId?: number;
+  /** Time of this reply on the server. Only in the inbox and the outages issue list */
   serverTime?: string;
   snoozed?: number;
   /** @nullable */

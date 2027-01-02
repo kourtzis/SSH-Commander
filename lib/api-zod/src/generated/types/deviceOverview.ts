@@ -25,6 +25,8 @@ export interface DeviceOverview {
   createdAt: string;
   /** @nullable */
   lastCheckAt: string | null;
+  /** Time of this reply on the server. Use it to tell how old lastCheckAt is */
+  serverTime?: string;
   /** @nullable */
   driftedCount: number | null;
   /** @nullable */

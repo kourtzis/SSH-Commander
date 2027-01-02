@@ -23,6 +23,8 @@ export interface FleetSummary {
    * @nullable
    */
   lastCheckAt?: string | null;
+  /** Time of this reply on the server. Use it to tell how old lastCheckAt is */
+  serverTime?: string;
   counts: IssueCounts;
   trend: FleetDay[];
   activity: FleetRecord[];

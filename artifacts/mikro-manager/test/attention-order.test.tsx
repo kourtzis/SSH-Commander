@@ -34,7 +34,8 @@ type Row = {
 };
 let root: Root;
 let requests: string[];
-function open(path: string, rows: Row[]) {
+// "clock" is the server's own time. Without it the API is one that does not send it yet.
+function open(path: string, rows: Row[], clock?: () => number) {
   requests = [];
   vi.stubGlobal("scrollTo", vi.fn());
   vi.stubGlobal("fetch", async (url: string) => {
@@ -56,7 +57,8 @@ function open(path: string, rows: Row[]) {
       href: "/backups?device=1",
       ...row,
     }));
-    return Response.json({ items, total: rows.length, unread: rows.length });
+    const serverTime = clock && new Date(clock()).toISOString();
+    return Response.json({ items, total: rows.length, unread: rows.length, serverTime });
   });
   history.replaceState(null, "", path);
   root = createRoot(document.body.appendChild(document.createElement("main")));
@@ -189,6 +191,13 @@ it("counts a check as stale only when it is older than 15 minutes", () => {
   vi.setSystemTime("2026-06-01T12:15:00.001Z");
   expect(isStaleCheck(checkedAt)).toBe(true);
   expect(isStaleCheck(null)).toBe(false);
+  // The server's time wins over the local clock, whichever of them is later.
+  for (const local of ["2026-06-01T11:00:00Z", "2026-06-01T13:30:00Z"]) {
+    vi.setSystemTime(local);
+    expect(isStaleCheck(checkedAt, "2026-06-01T12:15:00.000Z")).toBe(false);
+    expect(isStaleCheck(checkedAt, "2026-06-01T12:15:00.001Z")).toBe(true);
+    expect(isStaleCheck(undefined, "2026-06-01T12:15:00.001Z")).toBe(false);
+  }
 });
 
 // Ten seconds either side of the limit. Each poll of a faked clock adds 20 ms.
@@ -236,18 +245,45 @@ it("marks a row while the page stays open and checks have stopped", async () => 
   expect(requests).toHaveLength(2);
 });
 
-it("uses the same limit on the device page", async () => {
+const wrongClocks = [
+  ["an hour ahead", 60 * 60000],
+  ["an hour behind", -60 * 60000],
+] as const;
+it.each(wrongClocks)("marks rows by the server's time when this computer is %s", async (_name, ahead) => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.setSystemTime(now + ahead);
+  const rows: Row[] = [
+    { title: "Old check", at: old, outageStartedAt: null },
+    { title: "Fresh check", at: fresh, outageStartedAt: null },
+  ];
+  open("/attention/outages?days=7", rows, () => Date.now() - ahead);
+  const marked = () =>
+    [...document.querySelectorAll("main a[href='/backups?device=1']")].map((el) => el.textContent?.includes(notChecked));
+  await wait(() => expect(marked()).toEqual([true, false]));
+  // Checks stop while the page stays open. Both clocks move on together.
+  vi.advanceTimersByTime(30000);
+  await wait(() => expect(marked()).toEqual([true, true]));
+  expect(requests).toHaveLength(2);
+});
+
+it.each([
+  ["has the right time and the API does not send its own", 0, false],
+  ["has the right time", 0, true],
+  ...wrongClocks.map(([name, ahead]) => [`is ${name}`, ahead, true] as const),
+] as const)("uses the same limit on the device page when this computer %s", async (_name, ahead, sent) => {
   vi.useFakeTimers({ toFake: ["Date"] });
+  const serverTime = sent ? new Date(now).toISOString() : undefined;
   for (const [lastCheckAt, stale] of [
     [fresh, false],
     [old, true],
   ] as const) {
-    vi.setSystemTime(now);
+    vi.setSystemTime(now + ahead);
     vi.stubGlobal("fetch", async (url: string) =>
       Response.json(
         url.includes("/fleet/devices/")
           ? {
               lastCheckAt,
+              serverTime,
               reachable: false,
               supported: false,
               status: "disabled",
@@ -256,7 +292,7 @@ it("uses the same limit on the device page", async () => {
               outages: [],
               uptime: [],
             }
-          : { id: 1, name: "Edge", ipAddress: "192.0.2.9", sshPort: 22, reachable: false, lastCheckAt, activity: [] },
+          : { id: 1, name: "Edge", ipAddress: "192.0.2.9", sshPort: 22, reachable: false, lastCheckAt, serverTime, activity: [] },
       ),
     );
     history.replaceState(null, "", "/routers/1");

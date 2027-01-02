@@ -159,7 +159,7 @@ export default function Dashboard() {
             Open inbox
           </Link>
         </div>
-        <LateChecks lastCheckAt={data.lastCheckAt} />
+        <LateChecks lastCheckAt={data.lastCheckAt} serverTime={data.serverTime} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           {(Object.keys(issues) as Array<keyof typeof issues>).map((kind) => {
             const Icon = icons[kind],

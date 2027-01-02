@@ -1358,6 +1358,7 @@ export interface FleetPage {
   total: number;
   unread: number;
   viewerId?: number;
+  /** Time of this reply on the server. Only in the inbox and the outages issue list */
   serverTime?: string;
   snoozed?: number;
   /** @nullable */
@@ -1441,6 +1442,8 @@ export interface FleetSummary {
    * @nullable
    */
   lastCheckAt?: string | null;
+  /** Time of this reply on the server. Use it to tell how old lastCheckAt is */
+  serverTime?: string;
   counts: IssueCounts;
   trend: FleetDay[];
   activity: FleetRecord[];
@@ -1483,6 +1486,8 @@ export interface DeviceHealth {
   stale: boolean;
   status: string;
   lastCheckAt?: string;
+  /** Time of this reply on the server. Use it to tell how old lastCheckAt is */
+  serverTime?: string;
   reachable?: boolean;
   nextAt?: string;
   outages: Outage[];
@@ -1605,6 +1610,8 @@ export interface DeviceOverview {
   createdAt: string;
   /** @nullable */
   lastCheckAt: string | null;
+  /** Time of this reply on the server. Use it to tell how old lastCheckAt is */
+  serverTime?: string;
   /** @nullable */
   driftedCount: number | null;
   /** @nullable */

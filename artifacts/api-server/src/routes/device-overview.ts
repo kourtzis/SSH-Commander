@@ -129,6 +129,7 @@ export async function deviceOverview(req: Request, res: Response): Promise<void>
         createdAt: router.createdAt.toISOString(),
         lastFingerprintAt: router.lastFingerprintAt?.toISOString() ?? null,
         lastCheckAt: check?.at?.toISOString() ?? null,
+        serverTime: new Date().toISOString(),
         reachable: check?.up ?? null,
         activity,
       }),

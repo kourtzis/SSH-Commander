@@ -177,7 +177,10 @@ it.skipIf(process.env.RUN_ISOLATED_FLEET_TESTS !== "yes")(
       expect(all.activity.filter((r: any) => r.kind === "job")).toHaveLength(2);
       expect((await api(previewPath)).status).toBe(200);
       actor = owner.id;
+      const asked = Date.now();
       const view = await (await api(overviewPath)).json();
+      expect(Date.parse(view.serverTime)).toBeGreaterThanOrEqual(asked);
+      expect(Date.parse(view.serverTime)).toBeLessThanOrEqual(Date.now());
       expect(view.activity.map((r: any) => r.kind).sort()).toEqual(["backup", "drift", "job", "upgrade"]);
       expect(view.reachable).toBe(false);
       expect(view.driftedCount).toBe(1);

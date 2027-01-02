@@ -25,19 +25,21 @@ const never =
 let root: Root;
 let reads: string[];
 // No outage is listed in either place, which is exactly when a stopped check is easy to miss.
-function open(path: string, devices: number, lastCheckAt?: string | null) {
+// "clock" is the server's own time. Without it the API is one that does not send it yet.
+function open(path: string, devices: number, lastCheckAt?: string | null, clock?: () => number) {
   reads = [];
   vi.stubGlobal("fetch", async (raw: string) => {
     const url = new URL(raw, location.origin);
     reads.push(url.pathname);
-    if (url.pathname === "/api/fleet/issues") return Response.json({ items: [], total: 0, unread: 0, lastCheckAt });
+    const serverTime = clock && new Date(clock()).toISOString();
+    if (url.pathname === "/api/fleet/issues") return Response.json({ items: [], total: 0, unread: 0, lastCheckAt, serverTime });
     if (url.pathname === "/api/fleet/summary")
       return Response.json({
         preferences: { days: 7, widgets: [] },
         counts: { prompts: 0, failures: 0, drift: 0, outages: 0, backups: 0, upgrades: 0 },
         devices, groups: 0, active: 0, snippets: 0, knownFirmware: 0, protectedDevices: 0,
         trend: [], activity: [], frequent: [], upcoming: [],
-        lastCheckAt,
+        lastCheckAt, serverTime,
       });
     return Response.json({ items: [], page: 1, pages: 1, total: 0, checked: 0, attention: 0 });
   });
@@ -87,6 +89,33 @@ for (const { place, path, endpoint, zero } of places) {
     await wait(() => expect(text()).toContain(zero));
     expect(warnings()).toEqual([]);
     // The next refresh returns exactly the same answer.
+    vi.advanceTimersByTime(30000);
+    await wait(() => expect(warnings()).toEqual([late.replace(formatDate(old), formatDate(fresh))]));
+    expect(reads.filter((read) => read === endpoint)).toHaveLength(2);
+  });
+
+  it.each([
+    ["an hour ahead", 60],
+    ["an hour behind", -60],
+  ])(`${place} goes by the server's time when this computer is %s`, async (_name, minutes) => {
+    const ahead = minutes * 60000;
+    vi.setSystemTime(now + ahead);
+    for (const [lastCheckAt, expected] of [
+      [fresh, []],
+      [old, [late]],
+      [null, [never]],
+    ] as const) {
+      open(path, 3, lastCheckAt, () => now);
+      await wait(() => expect(text()).toContain(zero));
+      expect(warnings()).toEqual(expected);
+      root.unmount();
+      document.body.replaceChildren();
+    }
+
+    // Checks stop while the page stays open. Both clocks move on together.
+    open(path, 3, fresh, () => Date.now() - ahead);
+    await wait(() => expect(text()).toContain(zero));
+    expect(warnings()).toEqual([]);
     vi.advanceTimersByTime(30000);
     await wait(() => expect(warnings()).toEqual([late.replace(formatDate(old), formatDate(fresh))]));
     expect(reads.filter((read) => read === endpoint)).toHaveLength(2);

@@ -17,9 +17,12 @@ export function formatDate(dateString: string | undefined | null) {
 
 // The server checks every 5 minutes, so an older result means that checks are late
 // or have stopped. It no longer says whether the device is reachable now.
+// "serverTime" comes with the same reply, because this computer's clock can be wrong.
+// Only an API from before that field is judged by the local clock.
 export const STALE_CHECK_MINUTES = 15;
-export function isStaleCheck(checkedAt: string | undefined | null) {
-  return !!checkedAt && Date.now() - Date.parse(checkedAt) > STALE_CHECK_MINUTES * 60000;
+export function isStaleCheck(checkedAt: string | undefined | null, serverTime?: string) {
+  const now = serverTime ? Date.parse(serverTime) : Date.now();
+  return !!checkedAt && now - Date.parse(checkedAt) > STALE_CHECK_MINUTES * 60000;
 }
 
 export function extractTags(scriptCode: string): string[] {

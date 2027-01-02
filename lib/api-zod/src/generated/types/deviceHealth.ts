@@ -16,6 +16,8 @@ export interface DeviceHealth {
   stale: boolean;
   status: string;
   lastCheckAt?: string;
+  /** Time of this reply on the server. Use it to tell how old lastCheckAt is */
+  serverTime?: string;
   reachable?: boolean;
   nextAt?: string;
   outages: Outage[];
