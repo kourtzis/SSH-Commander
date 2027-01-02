@@ -12,7 +12,7 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 
 ---
 
-## [Unreleased]
+## [3.18.0] - 2027-01-02
 
 ### Check warnings no longer depend on your computer's clock
 

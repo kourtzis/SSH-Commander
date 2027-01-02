@@ -1,5 +1,5 @@
-export const APP_VERSION = "3.17.1";
-export const APP_VERSION_DATE = "2027-01-01";
+export const APP_VERSION = "3.18.0";
+export const APP_VERSION_DATE = "2027-01-02";
 
 
 export interface ChangelogSection {
@@ -14,6 +14,32 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "3.18.0",
+    date: "2027-01-02",
+    sections: [
+      {
+        title: "Know whether a backup or upgrade started",
+        items: [
+          "If no confirmation comes back after you start a backup in Backups History or a firmware upgrade, the page says so, names the targets and says where to check. It never sends the request again by itself.",
+          "A refused request says why and keeps your targets. A double click sends only one request.",
+        ],
+      },
+      {
+        title: "Run Backup names devices that already have one",
+        items: [
+          "Before you start, Run Backup shows which chosen devices already have a backup waiting or running, also when they come from a group. You can still start.",
+        ],
+      },
+      {
+        title: "Device checks are judged the same way everywhere",
+        items: [
+          "Topology now shows a device as stale after 15 minutes without a check, like the dashboard, Outages and the device page. Before, it took up to an hour.",
+          "A wrong clock on your computer no longer shows or hides the warnings about late checks on the dashboard, Outages and the device page.",
+        ],
+      },
+    ],
+  },
   {
     version: "3.17.1",
     date: "2027-01-01",
