@@ -13,6 +13,7 @@ import {
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { STALE_CHECK_MINUTES } from "@/lib/utils";
 import { selectClass } from "./jobs/rollout-settings";
 import { muted, textLink, panel, Status, problem } from "./changes/shared";
 const place = (r: MapDevice) => r.site || "Unassigned";
@@ -278,8 +279,8 @@ function Inventory({ search: query }: { search: string }) {
           Topology
         </h1>
         <p className={"mt-1 " + muted}>
-          Managed inventory and documented connections only. Reachability reflects saved checks from the last
-          hour.
+          Managed inventory and documented connections only. Reachability comes from the last saved check and
+          shows as stale when that check is more than {STALE_CHECK_MINUTES} minutes old.
         </p>
       </header>
       <section className={panel} ref={results}>

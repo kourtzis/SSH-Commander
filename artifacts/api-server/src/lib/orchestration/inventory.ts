@@ -5,6 +5,9 @@ import type { TopologyEdit, TopologyInventory } from "@workspace/api-zod";
 import { denied, positive, type Access } from "../governance/access.js";
 import { PolicyError } from "../rollout-policy.js";
 export const signal = sql`left join lateral (select last_reachable, last_checked_at from device_reachability where router_id=r.id and last_checked_at is not null order by last_checked_at desc limit 1) h on true`;
+// The map's limit. Same as STALE_CHECK_MINUTES in the web app's lib/utils.ts, which
+// its introduction names. Change plans pass the age chosen in their runbook instead.
+const STALE_CHECK_MINUTES = 15;
 export function health(value: boolean | null, at: string | null, age: number) {
   if (!at || value === null) return "unknown";
   if (Date.now() - Date.parse(at) > age * 60000) return "stale";
@@ -39,7 +42,7 @@ export async function topology(a: Access): Promise<TopologyInventory> {
     links: documented,
     devices: rows.map(({ ok, at, ...d }) => ({
       ...d,
-      health: a.can("health", d.id) ? health(ok, at, 60) : "restricted",
+      health: a.can("health", d.id) ? health(ok, at, STALE_CHECK_MINUTES) : "restricted",
       affected: affected.has(d.id),
     })),
   };

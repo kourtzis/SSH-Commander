@@ -360,6 +360,22 @@ it.skipIf(!process.env.CHANGE_TEST_DB)(
       who = reviewer.id;
       await api("/topology", { action: "link", a: ids[0], b: ids[1], label: "Installed trunk" });
       await api("/topology", { action: "site", a: ids[0], label: "North" });
+      // The map has its own 15-minute limit. A plan keeps the age it asks for.
+      const { topology } = await import("../src/lib/orchestration/inventory.js");
+      const { facts } = await import("../src/lib/orchestration/plan.js");
+      const checked = (id: number, minutes: number) =>
+        db
+          .update(reach)
+          .set({ lastCheckedAt: new Date(Date.now() - minutes * 60000) })
+          .where(eq(reach.routerId, id));
+      await checked(ids[0], 14);
+      await checked(ids[1], 16);
+      const shown = (await topology(await access(reviewer))).devices;
+      expect(ids.map((id) => shown.find((d) => d.id === id)?.health)).toEqual(["reachable", "stale"]);
+      const planned = await facts(ids, 30, owner.id);
+      expect(ids.map((id) => planned.get(id)?.health)).toEqual(["reachable", "reachable"]);
+      await checked(ids[0], 0);
+      await checked(ids[1], 0);
       await db
         .insert(accessRules)
         .values({ userId: delegate.id, grants: [{ type: "device", id: ids[0], operations: ["view"] }] });

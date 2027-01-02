@@ -30,6 +30,13 @@ When a higher number increments, lower numbers reset to zero (e.g., `1.0.5` → 
 - If the list of runs cannot be loaded, the page says so. Before, it could say that there were no upgrade runs.
 - The rule for a refused or unknown request is the one that Run Backup and Coverage use. No API or database changes.
 
+### Topology marks a device as stale after 15 minutes without a check
+
+- **Fleet → Topology** now shows a device as [**stale**](README.md#runbooks-and-fleet-changes) when its last saved check is more than 15 minutes old, the same limit as the dashboard, **Outages** and the device page. Before, the map kept showing devices as reachable or unreachable for up to an hour after checks stopped.
+- The introduction on the page names the limit.
+- Runbooks keep the age that they set for their own reachability check. Accounts that may not see a device's health still see **restricted**.
+- `GET /api/orchestration/topology` has the same fields. Update the API and web app together, because an older API still uses one hour. No database changes.
+
 ### Run Backup points out devices that already have a backup waiting or running
 
 - Before you start, **Run Backup** in **Backups → History** now [names the chosen devices that already have a backup](README.md#run-a-backup-from-history) waiting or running, in the same words as Coverage. Devices that come from a chosen group are included, also through nested and Smart Groups. Before, you had to open Coverage to find out.

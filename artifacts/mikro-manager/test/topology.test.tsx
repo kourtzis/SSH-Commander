@@ -63,6 +63,13 @@ async function open(state: unknown, { path = "/topology", as = user, devices = [
 }
 const { actorId: _, accessRevision: __, ...chosen } = view;
 
+it("names the limit after which a saved check is stale", async () => {
+  await open(null);
+  expect(document.querySelector("header p")?.textContent).toBe(
+    "Managed inventory and documented connections only. Reachability comes from the last saved check and shows as stale when that check is more than 15 minutes old.",
+  );
+});
+
 it("restores this visit's filters, view and device, and focuses the device once", async () => {
   await open({ sshPosition: 4, topology: { ...view, focus: 2 } });
   expect(filters()).toEqual(chosen);
